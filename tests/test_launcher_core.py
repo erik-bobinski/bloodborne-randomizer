@@ -422,6 +422,64 @@ class LauncherCoreTests(unittest.TestCase):
             [name for name, _layer in install.content_backends()], ["base"]
         )
 
+    def test_image0_install_resolves_sources_and_matches_launcher_overlay_paths(self):
+        wrapper = self.root / SERIAL
+        base = wrapper / "Image0"
+        write_sfo(base / "sce_sys/param.sfo",
+                  {"TITLE_ID": SERIAL, "APP_VER": APP_VERSION})
+        binder = base / SUPPRESSION_PATH
+        binder.parent.mkdir(parents=True)
+        binder.write_bytes(b"original")
+        for selected in (self.root, wrapper, base):
+            with self.subTest(selected=selected):
+                install = GameInstall.from_root(selected)
+                self.assertEqual(install.base, base)
+                self.assertEqual(install.mods, wrapper / "Image0-mods")
+                self.assertEqual(install.user_mods, wrapper / "Image0-mods-user")
+                self.assertEqual(install.resolve_file(SUPPRESSION_PATH, include_mods=False),
+                                 ("base", binder))
+
+    def test_image0_update_precedes_base_and_mods_are_not_source(self):
+        base = self.root / SERIAL / "Image0"
+        write_sfo(base / "sce_sys/param.sfo",
+                  {"TITLE_ID": SERIAL, "APP_VER": "01.00"})
+        update = base.with_name("Image0-UPDATE")
+        write_sfo(update / "sce_sys/param.sfo",
+                  {"TITLE_ID": SERIAL, "APP_VER": APP_VERSION})
+        for layer, content in ((base, b"base"), (update, b"update"),
+                               (base.with_name("Image0-mods"), b"mod")):
+            binder = layer / SUPPRESSION_PATH
+            binder.parent.mkdir(parents=True)
+            binder.write_bytes(content)
+        install = GameInstall.from_root(base)
+        self.assertEqual(install.resolve_file(SUPPRESSION_PATH, include_mods=False)[1].read_bytes(), b"update")
+        self.assertEqual(install.resolve_file(SUPPRESSION_PATH)[1].read_bytes(), b"mod")
+
+    def test_image0_folder_name_does_not_bypass_title_validation(self):
+        base = self.root / SERIAL / "Image0"
+        write_sfo(base / "sce_sys/param.sfo",
+                  {"TITLE_ID": "CUSA00900", "APP_VER": APP_VERSION})
+        with self.assertRaisesRegex(ValidationError, "expected serial"):
+            GameInstall.from_root(base)
+
+    def test_image0_activation_and_deactivation_leave_original_binder_untouched(self):
+        base = self.root / SERIAL / "Image0"
+        write_sfo(base / "sce_sys/param.sfo",
+                  {"TITLE_ID": SERIAL, "APP_VER": APP_VERSION})
+        source = base / SUPPRESSION_PATH
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"original")
+        install = GameInstall.from_root(base)
+        _cache, build = make_build(self.root / "build", "seed", b"suppressed")
+        activate_build(install, build, process_is_running=lambda: False)
+        self.assertEqual((install.mods / SUPPRESSION_PATH).read_bytes(), b"suppressed")
+        disabled = deactivate_overlay(install, process_is_running=lambda: False)
+        self.assertEqual((disabled / SUPPRESSION_PATH).read_bytes(), b"suppressed")
+        self.assertFalse(install.mods.exists())
+        self.assertEqual(source.read_bytes(), b"original")
+        recover_activation(install, process_is_running=lambda: False)
+        self.assertFalse(install.mods.exists())
+
     def test_merged_dump_at_the_wrong_version_is_rejected(self):
         stale = self.root / "stale"
         write_sfo(
@@ -472,6 +530,31 @@ class LauncherCoreTests(unittest.TestCase):
             install.verify_source_hashes(
                 {relative: hashlib.sha256(b"different").hexdigest()}
             )
+
+    def test_missing_source_reports_searched_paths_without_using_mod_overlay(self):
+        install = make_install(self.root / "game")
+        mod = install.mods / SUPPRESSION_PATH
+        mod.parent.mkdir(parents=True)
+        mod.write_bytes(b"modified parameters are not a source")
+        with self.assertRaises(ValidationError) as caught:
+            install.resolve_file(SUPPRESSION_PATH, include_mods=False)
+        message = str(caught.exception)
+        self.assertIn(f"patch: {install.patch / SUPPRESSION_PATH}", message)
+        self.assertIn(f"base: {install.base / SUPPRESSION_PATH}", message)
+        self.assertNotIn(str(install.mods), message)
+        self.assertLess(message.index("patch:"), message.index("base:"))
+
+    def test_missing_file_in_merged_install_reports_only_existing_backends(self):
+        merged = self.root / "merged"
+        write_sfo(merged / SERIAL / "sce_sys" / "param.sfo",
+                  {"TITLE_ID": SERIAL, "APP_VER": APP_VERSION})
+        install = GameInstall.from_root(merged)
+        with self.assertRaises(ValidationError) as caught:
+            install.resolve_file(SUPPRESSION_PATH)
+        message = str(caught.exception)
+        self.assertIn(f"mods: {install.mods / SUPPRESSION_PATH}", message)
+        self.assertIn(f"base: {install.base / SUPPRESSION_PATH}", message)
+        self.assertNotIn("patch:", message)
 
     def test_discovery_is_validated_and_refuses_ambiguous_setups(self):
         first = make_install(self.root / "one")

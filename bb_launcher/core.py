@@ -1644,10 +1644,22 @@ class GameInstall:
     @classmethod
     def from_root(cls, root: Path | str) -> "GameInstall":
         candidate = Path(root).expanduser().resolve()
-        if candidate.name.casefold() == BASE_DIR_NAME.casefold():
-            candidate = candidate.parent
-        base = candidate / BASE_DIR_NAME
-        patches = [candidate / name for name in PATCH_DIR_NAMES if (candidate / name).is_dir()]
+        # BBLauncher passes the directory containing eboot.bin. Extracted
+        # packages commonly call that directory Image0, with Image0-mods
+        # beside it. Identify the game by PARAM.SFO, not its folder name.
+        if (candidate / "sce_sys" / "param.sfo").is_file():
+            base = candidate
+        elif (candidate / "Image0" / "sce_sys" / "param.sfo").is_file():
+            base = candidate / "Image0"
+        else:
+            base = candidate / BASE_DIR_NAME
+            if candidate.name.casefold() == BASE_DIR_NAME.casefold():
+                base = candidate
+            if (base / "Image0" / "sce_sys" / "param.sfo").is_file():
+                base = base / "Image0"
+        candidate = base.parent
+        patch_names = (f"{base.name}-patch", f"{base.name}-UPDATE")
+        patches = [candidate / name for name in patch_names if (candidate / name).is_dir()]
         if not base.is_dir():
             foreign = _foreign_serial_dirs(candidate)
             if foreign:
@@ -1685,13 +1697,13 @@ class GameInstall:
             raise ValidationError(
                 f"expected {SERIAL} AppVer {APP_VERSION}, {version_source} reports {version!r}"
             )
-        return cls(candidate, base, patch, candidate / MODS_DIR_NAME)
+        return cls(candidate, base, patch, candidate / f"{base.name}-mods")
 
     @property
     def user_mods(self) -> Path:
         """Player-owned mods directory. Read-only to the launcher, always."""
 
-        return self.root / USER_MODS_DIR_NAME
+        return self.root / f"{self.base.name}-mods-user"
 
     def content_backends(self) -> list[tuple[str, Path]]:
         """Patch-then-base layers holding source game content (never mods)."""
@@ -1711,7 +1723,15 @@ class GameInstall:
             candidate = root.joinpath(*path.parts)
             if candidate.is_file():
                 return name, candidate
-        raise ValidationError(f"game file is absent from every backend: {path.as_posix()}")
+        searched = "; ".join(
+            f"{name}: {root.joinpath(*path.parts)}" for name, root in backends
+        )
+        raise ValidationError(
+            f"game file is absent from every backend: {path.as_posix()}. "
+            f"Searched {searched}. "
+            "Check that the selected game folder contains the extracted game files "
+            "and its matching update."
+        )
 
     def source_hashes(self, relative_paths: Iterable[str]) -> dict[str, str]:
         hashes: dict[str, str] = {}
@@ -2420,7 +2440,7 @@ def activate_build(
         "mode": "activate",
         "id": transaction_id,
         "phase": "staged",
-        "target": MODS_DIR_NAME,
+        "target": install.mods.name,
         "stage": stage.name,
         "backup": None if backup is None else backup.name,
         "new_cache_key": build.cache_key,
@@ -2613,7 +2633,7 @@ def deactivate_overlay(
         "mode": "deactivate",
         "id": transaction_id,
         "phase": "prepared",
-        "target": MODS_DIR_NAME,
+        "target": install.mods.name,
         "disabled": disabled.name,
         "cache_key": owner["cache_key"],
     }

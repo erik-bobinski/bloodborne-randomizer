@@ -6,6 +6,10 @@ under `Unreleased` and move into a dated version section when released.
 
 ## Unreleased
 
+- BBLauncher supports game installations inside `CUSA03173/Image0`, including
+  matching update and mod folders. The AP server address remains visible and
+  editable even when restored from settings or supplied by the seed.
+
 - New enemy seeds use a versioned choice for each placement, so removing an
   unrelated placement leaves other choices stable when their candidate pools
   stay the same. Old AP requests and saved standalone setups retain the legacy
