@@ -1,0 +1,18 @@
+Microsoft Visual C++ Runtime
+
+The app-local vcruntime140.dll and vcruntime140_1.dll files are Microsoft
+components. Their use is subject to the accompanying Microsoft runtime terms
+in LICENSE.docx (with a text rendering in LICENSE.txt). They are not licensed
+under this project's MIT grant or the GPL grant covering its native writers.
+Those Microsoft terms apply to the Microsoft components, not to this project's
+original source code.
+
+The build copies these unmodified files from an installed Visual Studio 2022
+release-redist directory and records their hashes, versions and source product
+in provenance.json. It verifies Microsoft's signatures before copying them.
+
+The runtime end-user license is not a redistribution grant. Anyone distributing
+these components must meet the applicable Visual Studio distribution terms:
+https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
+Preserve these terms and notices with the Microsoft files; do not represent
+them as MIT-licensed or GPL-licensed components.

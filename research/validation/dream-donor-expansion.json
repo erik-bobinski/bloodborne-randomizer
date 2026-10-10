@@ -1,0 +1,509 @@
+{
+  "format": "bb-dream-donor-expansion-validation-v1",
+  "base_commit": "ed57271d2ec4d3deda2fb60aafe7b0ba94266bb0",
+  "route_count": 341,
+  "added_routes": 26,
+  "native_oracle": {
+    "version": "3.6.3",
+    "routes": 26,
+    "events": 319,
+    "statements": 5651
+  },
+  "writer_sha256": "b1a059d665a8ef698a2549805adc49fe2eba7caffeafb769fa24d7ce46f62ef9",
+  "writer_source_sha256": "182d5267a4b93e2d7bae40bbd99822122d6c33e4707945cc23dad0ce93e1681c",
+  "native_builds": [
+    {
+      "arena": "celestial-emissary",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "fd1f71f62d580b044123aa931265c7aa0aa88b61b3bb109ac9163f080a30d4c4",
+        "boss-encounters-report.json": "fbf28a5bc3235fa7f56966c9e5045b06a5c3f4976fc75f7414b87c0cb35028ce",
+        "dvdroot_ps4\\event\\m24_02_00_00.emevd.dcx": "d7be97d5ed46dd662c957279fcd8f8f499e80d43fc7ba8cb5651ca8796b5e70c",
+        "dvdroot_ps4\\map\\MapStudio\\m24_02_00_00.msb.dcx": "97018a7e0ec3d822d6503ca55b82fa9871a0b8295996916b08b62e23476a39cb",
+        "dvdroot_ps4\\map\\MapStudio\\m24_02_00_01.msb.dcx": "df9f5d8bb6d8ee1772f711361ecba1669182b2104dd96f0d895de55386c39155",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "141d62ce7d3428c79ef04fa8ada3b7d006d0d9e4abf670f486cc150291258519",
+        "dvdroot_ps4\\script\\m24_02_00_00.luabnd.dcx": "df6e37c704fc2b6ff1dbed5b39bde94144c890e8764af82367f11300a8751960",
+        "dvdroot_ps4\\script.json": "44fa95a51107764569ef8c5cf9ee37a8540ed85ac2256c1cbb439c69a9a16c40",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m24.ffxbnd.dcx": "015410ccbe1d2375c9b89650c9a20de69818a07522f011722be40f62492149f4",
+        "scaling-report.json": "7a88fb382dcd086c3a0c244354a47300be121993498da510f4b136f50137364d",
+        "source-enemizer-plan.json": "4730499aa5e38137f581ab7b3b2d24899cc3303ec0bfa948bcc0ae70e81a83a7"
+      }
+    },
+    {
+      "arena": "celestial-emissary",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "0e9a40fae89201129eae62d11428d80b00080fdcb2317d87ff24dcad41658e0e",
+        "boss-encounters-report.json": "b9e5e435b89eba21a9a32b380135e248fc8392e7779214540bd8558f065614e7",
+        "dvdroot_ps4\\event\\m24_02_00_00.emevd.dcx": "349b766ba61cc7e38e1c35bf8137e12e0a0f1756dad8946ac8eda5bac4591505",
+        "dvdroot_ps4\\map\\MapStudio\\m24_02_00_00.msb.dcx": "d16e1d7ee8a1364d0504c5ffcf42cf171319c120608a58bb24cb74a101cadf94",
+        "dvdroot_ps4\\map\\MapStudio\\m24_02_00_01.msb.dcx": "c3ebff590307ec2e27466843988d8e0441079de1d388bde5e2b8f39c1d69d3e1",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "5d157440a901ed0c1839a6ffbebc6365ea947bf34eb572aa129ba9475e0fdcfb",
+        "dvdroot_ps4\\script\\m24_02_00_00.luabnd.dcx": "d5ab731d347f0325419549284d792258ec17368bafc0eb5d0cc983303f4805c3",
+        "dvdroot_ps4\\script.json": "c460a47d60057119ed0f97278fc6ae1701013d8e1cbe0b5ffafe99a6024af690",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m24.ffxbnd.dcx": "015410ccbe1d2375c9b89650c9a20de69818a07522f011722be40f62492149f4",
+        "scaling-report.json": "52f3a27baa22900f68625b1ef5920105849aa7f90703ad19c30dd8fd6e82250f",
+        "source-enemizer-plan.json": "5037c47a73b0cc1d15b66becf758657d50dffde4fe93cb32fef21b28d4860250"
+      }
+    },
+    {
+      "arena": "father-gascoigne",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "6c56461fc3ee6c5604183554cd845c80011df90a210735433147adf5794855b5",
+        "boss-encounters-report.json": "e506856ab1c9d9deb12ffaff48bcfa988058820b1140bcf2c058b4b872f9bce8",
+        "dvdroot_ps4\\event\\m24_01_00_00.emevd.dcx": "6f62ab2416924369cdd0df46031313adde9cd40d9da2659d4963a8db4a978fa1",
+        "dvdroot_ps4\\map\\MapStudio\\m24_01_00_00.msb.dcx": "69937b70e68d9932323eead6144ac7fc85ecc2c2cfabc002a06971795c5dd2cd",
+        "dvdroot_ps4\\map\\MapStudio\\m24_01_00_01.msb.dcx": "4f647ffa736931ece8c80ac9388fb5ad149721fe10bcec13064893e4a4799151",
+        "dvdroot_ps4\\map\\MapStudio\\m24_01_00_11.msb.dcx": "c2798fff6e938994647eb4a841e08dc7c557f657ff02aa43d8295b3e9f8f7e4e",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "12a75ff59110d154e23a5c685c8b54ab18317975ed5f2f741c0a3ebd55389f4b",
+        "dvdroot_ps4\\script\\m24_01_00_00.luabnd.dcx": "dce8c18d4400468b13657bec558e03671cf7d8cb188eda524299a9933de27b74",
+        "dvdroot_ps4\\script.json": "b4a82ce680237f3e59316531db89c38b8cce3dd11d79698d3d8eff85f4d7c3b3",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m24.ffxbnd.dcx": "015410ccbe1d2375c9b89650c9a20de69818a07522f011722be40f62492149f4",
+        "scaling-report.json": "ce177c2dc8afbb9a7d930c4152cac401c4b3a37900a6c03292e8e7704ce749b1",
+        "source-enemizer-plan.json": "b33d02a9c810646346584f02a7c28e5c6c6b248a202f286d472717f2a47814a0"
+      }
+    },
+    {
+      "arena": "father-gascoigne",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "a15948949d10109e9eebf13759cc35cddd3102b7d842d2fc22e8b9264978eb15",
+        "boss-encounters-report.json": "a38c1c1766b7527c0b9c411e77c44a2e8ac2496b31947a680396994963a7a84e",
+        "dvdroot_ps4\\event\\m24_01_00_00.emevd.dcx": "2ec4f3cf2a27945a71d9fd396b12e78edeb072ac299ff0f37245f5f51df8566d",
+        "dvdroot_ps4\\map\\MapStudio\\m24_01_00_00.msb.dcx": "2d64502964a96087e69d81461acd921549afc050cae4282eee828f341238644b",
+        "dvdroot_ps4\\map\\MapStudio\\m24_01_00_01.msb.dcx": "7979d6aefdccf2f51179fe987e057e507fd1f692675dee05a3e000d888f78ff2",
+        "dvdroot_ps4\\map\\MapStudio\\m24_01_00_11.msb.dcx": "42bffd075a21b414e1cc174f595a0d4131d140bc37e2d36aa9d52d07ca7b31e4",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "dec03e936d157b8b242820803eff93c71744249ff000ccb4d41ecf97fd53fb30",
+        "dvdroot_ps4\\script\\m24_01_00_00.luabnd.dcx": "cd849c58cabae374cd1e2bc4e536077bba6c73fb0633ecb3b8549db99610ced8",
+        "dvdroot_ps4\\script.json": "746829f82fa4f8ca16218fa8f3a83a429a8e999d059520e09912920e0232bdc4",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m24.ffxbnd.dcx": "015410ccbe1d2375c9b89650c9a20de69818a07522f011722be40f62492149f4",
+        "scaling-report.json": "e5b6627db348dc7e05edd88960588314c0eec31f21528e64139fa2fbbf2db3db",
+        "source-enemizer-plan.json": "5e0d7c06ddb532a8f7384d85ff38b48ce6ea11e83659d3dc05996184859167e4"
+      }
+    },
+    {
+      "arena": "lady-maria",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "73de57f2be8454dae5500c53b8cd48b4722890f7a3b53b2ccc3a570f12dd43f2",
+        "boss-encounters-report.json": "5884bec702c29726c62801a35c7ab96c77353aff86a571aab194eda3ba6a47bf",
+        "dvdroot_ps4\\event\\m35_00_00_00.emevd.dcx": "edc708da57ea4ea6a8ab2023998657724ee723ec5442c56703939ae66023f8a8",
+        "dvdroot_ps4\\map\\MapStudio\\m35_00_00_00.msb.dcx": "f316d0b99523d30bcf79da67ad802d0a99bd5aa49d3275d7409104e95fca87a6",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "da509b948bc5fa7cbdc6ff77f82e7279146c71b8ff10f8796c087b39ceb434cc",
+        "dvdroot_ps4\\script\\m35_00_00_00.luabnd.dcx": "3a1a19d648071fc03ff51e90572fc5cdbdd1e03c00fc8aac97296c8a415a6cd3",
+        "dvdroot_ps4\\script.json": "a43ef4e47c40bc1a4eef4f63b934b530a2876627005acec822ce3f0bbcb500d4",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m35.ffxbnd.dcx": "b71cd178fd6f60e78a323d7f8f8abcc26e76ce233852c683f412f92d6ae3994a",
+        "scaling-report.json": "e50eca02676c88700d5c397476ff6cfccaa125cf18523f33d458ab39ec2272e5",
+        "source-enemizer-plan.json": "2e16c318cd85ee2b27eaa254463b685ac9d67fe835cdeeee0a4ec5cf599ba9f6"
+      }
+    },
+    {
+      "arena": "lady-maria",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "154ed15227c648909c141496d9d271ec0dbcd10192d1259db004016dc73e8113",
+        "boss-encounters-report.json": "6c3718c73ac9a88ce7f208eca8e7c2a6365d455a638556d61b7c8569c31288f3",
+        "dvdroot_ps4\\event\\m35_00_00_00.emevd.dcx": "b20506ea2567cc17f7f45d4f3415be44c3572223e5bfd895c4170934b16baab6",
+        "dvdroot_ps4\\map\\MapStudio\\m35_00_00_00.msb.dcx": "f6a6769e4f67d72b06e346485fff259b52a2e8b0fa2c8f5b30214f6942be6d70",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "85f78908b0cee7273fa9cc67919307d1f02c35cc803589a1943c9ed9c4b1dc6d",
+        "dvdroot_ps4\\script\\m35_00_00_00.luabnd.dcx": "a93342a42c0669440a2ff82d4d888c1e80d1e345f2c9f983987fdf3c4d2f5316",
+        "dvdroot_ps4\\script.json": "5fe9b96b96de038ef793a2ee5e9c35bfdd16cd4ada6597316047d81cbdf65fca",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m35.ffxbnd.dcx": "b71cd178fd6f60e78a323d7f8f8abcc26e76ce233852c683f412f92d6ae3994a",
+        "scaling-report.json": "7a984f0b451abe6c6abdd118b084de5c258bdb077d66761a8041469b717e504c",
+        "source-enemizer-plan.json": "b357ae60061e75ec31720899b4284d5d03f963d52e3abff837b2508750da03be"
+      }
+    },
+    {
+      "arena": "laurence",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "b235fd64b99d162db8e83a48b8ea4da1583175ded87db2a26eb6d1f03957ed75",
+        "boss-encounters-report.json": "90326063f12b36a406705b94770534f5be58b0bf71865838498887da1f699b5e",
+        "dvdroot_ps4\\event\\m34_00_00_00.emevd.dcx": "b4c1f83da04fd5b352f10c88f6608d34b3294d4db141cfe17e9e858f1e24796a",
+        "dvdroot_ps4\\map\\MapStudio\\m34_00_00_00.msb.dcx": "df6e6f0ac344d2113c8c2b65bd300b91eb66b3ae0cb27330d5b2d8a51894f167",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "141d62ce7d3428c79ef04fa8ada3b7d006d0d9e4abf670f486cc150291258519",
+        "dvdroot_ps4\\script\\m34_00_00_00.luabnd.dcx": "999f98d49d125c0beb8e4f63a94362637052bf397d2d1f6d8672114a4a2a0b98",
+        "dvdroot_ps4\\script.json": "270295b9f44e3fa0fa59ddaf3ba0fd3c07a501bb4ea72c65ca1a7ae9d96d22c9",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m34.ffxbnd.dcx": "fa2fbad60cbcba720b6e07dda61808688e2a2bb73646e5bff5119fb9679723f4",
+        "scaling-report.json": "6f4c2fbeb2dfcb96f37db3e369ce58b6c83f8813843947214b76347ba87403d2",
+        "source-enemizer-plan.json": "16d3bdadb64c684f88b8046ab35c8f829f5091b0e174b01c5629393f08544ef5"
+      }
+    },
+    {
+      "arena": "laurence",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "3c3a5793594bd63110f563040bb740f6de1566c14ec85d33b3efdea05a0e9f88",
+        "boss-encounters-report.json": "14591dc9e5aa3dfa724c1aee52ef664a0af3e51cb9b02d07e2d8c6f2e1661491",
+        "dvdroot_ps4\\event\\m34_00_00_00.emevd.dcx": "7dda064a0c089bedd3eda820aeb897ae15d635b1a970b851bf5a378d3f373c5c",
+        "dvdroot_ps4\\map\\MapStudio\\m34_00_00_00.msb.dcx": "7acca68b089a9442d85ad967690ac6404cfbbf9ffe0fd088613d23408df49fa2",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "5d157440a901ed0c1839a6ffbebc6365ea947bf34eb572aa129ba9475e0fdcfb",
+        "dvdroot_ps4\\script\\m34_00_00_00.luabnd.dcx": "49cfa4bc5e0dec95ba04630658da68dcbc2a4bfbc37abf65bcc7b7d7146505a0",
+        "dvdroot_ps4\\script.json": "bb5ac6f0b031c26a49c7c35b59cf1fd1c3d7b55c494497c8d0ca4774dc1a805c",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m34.ffxbnd.dcx": "fa2fbad60cbcba720b6e07dda61808688e2a2bb73646e5bff5119fb9679723f4",
+        "scaling-report.json": "a6defc02fd2fa4301f3ebc1d6b333055fc345997d1d5b1eef748eabd444da424",
+        "source-enemizer-plan.json": "4c46f07d3a9cbc9fb9660f16109ad297a257acea826072075a644ad91f4a8749"
+      }
+    },
+    {
+      "arena": "living-failures",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "15824214b821631449cf07087199b7f4edfd20d19d2ad0630cda86a42486edb4",
+        "boss-encounters-report.json": "8e143b40e0b7966b4d9c520ab96b47220ad56fda4d4ba4759c77c5b98583102c",
+        "dvdroot_ps4\\event\\m35_00_00_00.emevd.dcx": "392720c7bcef24ba298678af0229b2fb5ec2b17477229db48ccda07e7cbe8571",
+        "dvdroot_ps4\\map\\MapStudio\\m35_00_00_00.msb.dcx": "ba7bdcfe740d711735c2bd27a6188617df753eec8b93e061e98d2d20b4ca65ac",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "da509b948bc5fa7cbdc6ff77f82e7279146c71b8ff10f8796c087b39ceb434cc",
+        "dvdroot_ps4\\script\\m35_00_00_00.luabnd.dcx": "3a1a19d648071fc03ff51e90572fc5cdbdd1e03c00fc8aac97296c8a415a6cd3",
+        "dvdroot_ps4\\script.json": "a54aca01b60567a0f45e6a6441c8bbf26790a5a62a48ca77d3d38a37414846eb",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m35.ffxbnd.dcx": "b71cd178fd6f60e78a323d7f8f8abcc26e76ce233852c683f412f92d6ae3994a",
+        "scaling-report.json": "7f510b055a4aea0af311b5c43138d881e56839d1338ff2cd50d0d8883e139d3b",
+        "source-enemizer-plan.json": "46d3f3b7ad2655b4e30b1d08c3351624a139d9acf84ca71971049b06fb7bb377"
+      }
+    },
+    {
+      "arena": "living-failures",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "39a9daa25057ab9da41c72f31ba42f6ae0bf8eecd092b6aea1e055f94582ce50",
+        "boss-encounters-report.json": "9ccb4bd7785addee85673351a67f25cf3c3db0bd21dccba7616e63ffccd4c88d",
+        "dvdroot_ps4\\event\\m35_00_00_00.emevd.dcx": "f5e60fdd48b067dd639c51c36b9d280391c0f981876a96a30183ea9f63ead83f",
+        "dvdroot_ps4\\map\\MapStudio\\m35_00_00_00.msb.dcx": "7eaf32f0e65ecb13118f6172a0837ec3c189792b9c951986a6e2e1407115592d",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "85f78908b0cee7273fa9cc67919307d1f02c35cc803589a1943c9ed9c4b1dc6d",
+        "dvdroot_ps4\\script\\m35_00_00_00.luabnd.dcx": "a93342a42c0669440a2ff82d4d888c1e80d1e345f2c9f983987fdf3c4d2f5316",
+        "dvdroot_ps4\\script.json": "492db272d4a12729504a9adba69c2d4d04541a41d0d90d6b6c97d184c5131cbc",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m35.ffxbnd.dcx": "b71cd178fd6f60e78a323d7f8f8abcc26e76ce233852c683f412f92d6ae3994a",
+        "scaling-report.json": "99accdef5d5bd1a2245865f18f9d6aba84bddd5d9825df3786aeb824fd32775f",
+        "source-enemizer-plan.json": "ea79d49a8689fc0a4d4f72bfc534f2a5938e09785d5cb2869dc86720b5ca8036"
+      }
+    },
+    {
+      "arena": "ludwig",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "444c73ca54caf890e6440a40e539b75b9797d80730a1d1ff3a403cde6e8fd02b",
+        "boss-encounters-report.json": "d80a098d3843b177c2fca280ea8dd685a1f9f7b4508c6382248862a00b6dd2ca",
+        "dvdroot_ps4\\event\\m34_00_00_00.emevd.dcx": "ea7f1591be80de713f484211222a2a930e177746db3d7bca9beae0fa05c4d9ba",
+        "dvdroot_ps4\\map\\MapStudio\\m34_00_00_00.msb.dcx": "40c8e9549242a5f1a5a1493f803ba79a126915e24040dc5e2e87633c6fbd56c6",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "141d62ce7d3428c79ef04fa8ada3b7d006d0d9e4abf670f486cc150291258519",
+        "dvdroot_ps4\\script\\m34_00_00_00.luabnd.dcx": "999f98d49d125c0beb8e4f63a94362637052bf397d2d1f6d8672114a4a2a0b98",
+        "dvdroot_ps4\\script.json": "9043ea2d3dae578a5fb81fa2d12d6b6ed2ddee7f0cf3dfd3ae337bdfde106a75",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m34.ffxbnd.dcx": "fa2fbad60cbcba720b6e07dda61808688e2a2bb73646e5bff5119fb9679723f4",
+        "scaling-report.json": "448b6b58f32526be054e6e000aa11848006782dadcb3539b5d2d9766a3763321",
+        "source-enemizer-plan.json": "a38b610a9a95eebf8d7ccceff80c573f17bfd6898bc5bfb64727b818e3b189e2"
+      }
+    },
+    {
+      "arena": "ludwig",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "aca352b1b96e8a5831e9997be67d4dac6b0b1b7c8c2588bea2d9acff8ea61f43",
+        "boss-encounters-report.json": "57d0fe6ddbba86828e7ab5c047dcc712f975abcb0d3e286a22d1b62803905ff0",
+        "dvdroot_ps4\\event\\m34_00_00_00.emevd.dcx": "eb19735dc6275cb020df9c0bdd03bc0f93b45a67e1d9590fe425deae92308bb4",
+        "dvdroot_ps4\\map\\MapStudio\\m34_00_00_00.msb.dcx": "f2eb65e5ae892a38ccef3e0062c629f3bcfe7762b8de38227d6fadb9d4ea1b93",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "5d157440a901ed0c1839a6ffbebc6365ea947bf34eb572aa129ba9475e0fdcfb",
+        "dvdroot_ps4\\script\\m34_00_00_00.luabnd.dcx": "49cfa4bc5e0dec95ba04630658da68dcbc2a4bfbc37abf65bcc7b7d7146505a0",
+        "dvdroot_ps4\\script.json": "5c8184ba89e4e075b6aab9c3760abe181883f8895e2954c41d1fe79bffb87f21",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m34.ffxbnd.dcx": "fa2fbad60cbcba720b6e07dda61808688e2a2bb73646e5bff5119fb9679723f4",
+        "scaling-report.json": "cb25bc3a539cd6765254ae3ac88785a70643ce01109a15bc4fc30f488dadf461",
+        "source-enemizer-plan.json": "88cae298735c08f59e8bac02e6bcf76a0d1fdd8de3c793986d98420c547265b7"
+      }
+    },
+    {
+      "arena": "martyr-logarius",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "496f1379a5d320a2e5d05a9bdbb6b7e521997dfb0e11f093c5f1d26f690e2c6c",
+        "boss-encounters-report.json": "607f0e13ad164783180a46dd5c83f84f7ffdbe107847439641a87f4a575ff9d2",
+        "dvdroot_ps4\\event\\m25_00_00_00.emevd.dcx": "2287f752d7e50f668e4ab11ea48636eff1ea7946bb62078d733fdb4bc9e037f0",
+        "dvdroot_ps4\\map\\MapStudio\\m25_00_00_00.msb.dcx": "c5a80690e893ec9d936349b232b42728ad3cb613e38d7bf1dd7905c14d3bd957",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "4c6f14a35d73a79da22544d2e5c1da17c286aa2d29f1ed4bef2e5894f1aa621a",
+        "dvdroot_ps4\\script\\m25_00_00_00.luabnd.dcx": "153e08ad3a19c841d1a8d69a0a439e20ab009e89a9d140e20d7929f49c036f8e",
+        "dvdroot_ps4\\script.json": "090393b65b7c2544776e4992c575aea4913b22b6759e67bdd680deefa0e3dae8",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m25.ffxbnd.dcx": "72d079ccafa96b22548f70e6bb5f0dd2085c20b4c01b81f85c63b5d93799019e",
+        "scaling-report.json": "d3f4eceb9c653031d77aa2d5a91256650018faa944347edaea09eeed6ab33e27",
+        "source-enemizer-plan.json": "6519db02484ab366de6477dfb09173d31536587c0d29d3461db14814ed08cbc2"
+      }
+    },
+    {
+      "arena": "martyr-logarius",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "911d4b3a8f4099abfe3e23091bd8f6b3c81e441635ab6460daa5f2421bf0ed0f",
+        "boss-encounters-report.json": "c25911913d1b1ee6a2380a5826dc29dad896e0ea083a42c323841e7befa49ad9",
+        "dvdroot_ps4\\event\\m25_00_00_00.emevd.dcx": "de385701dc90812f2025f95dac904cc93058d642f676ff630c7dbd0dea2489d8",
+        "dvdroot_ps4\\map\\MapStudio\\m25_00_00_00.msb.dcx": "92b24d87aaa24102a482e20104b1c83c7dc664e88c35272bce75feda4c2fdd4c",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "ab4ebbee327642e60f33ea87e33cfe18e3d27d737d48c0653b487497263f7ea6",
+        "dvdroot_ps4\\script\\m25_00_00_00.luabnd.dcx": "78b6a680cf32610e65a0ba6803e73f4d0df57b181addfd107f6b528f082c014b",
+        "dvdroot_ps4\\script.json": "726f6c09ca1cd8f7b12c47922226f3736b6565cd1b87171ddda7a734f277e097",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m25.ffxbnd.dcx": "72d079ccafa96b22548f70e6bb5f0dd2085c20b4c01b81f85c63b5d93799019e",
+        "scaling-report.json": "87ac6e5dbbd67ce10bba0110425623aee8133f246a3eadfc3f6f0919cd8415d5",
+        "source-enemizer-plan.json": "f2af0536fe7268ed84c4be4952d3ea194d8ad728432dd4300605cff6ef2058e4"
+      }
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "8ba982390f278b37610b7ede1ab223106ab921cfa78bedb5b2afcf2a940963c5",
+        "boss-encounters-report.json": "b09dfe5c4324133037692e16df00a264c5bf6369723b1b1f15308822007036aa",
+        "dvdroot_ps4\\event\\m26_00_00_00.emevd.dcx": "fd53be03d743acd9beb0d8aeb5c8931e613ed7acae82b0d77a7762b2b08ae588",
+        "dvdroot_ps4\\map\\MapStudio\\m26_00_00_00.msb.dcx": "4e32437ccfcec4c3c7ca4eba5faad1a1e196d30f922697bf59801295528be8e8",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "da509b948bc5fa7cbdc6ff77f82e7279146c71b8ff10f8796c087b39ceb434cc",
+        "dvdroot_ps4\\script\\m26_00_00_00.luabnd.dcx": "cc9a78394cf1c7781dc1dde7e9ce82606c6c6351729d6db4b21b4e3f0a3cb909",
+        "dvdroot_ps4\\script.json": "43df734623f652acbcaf7401beb63e5eb042448f4fc8454f93568e677b1f67e7",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m26.ffxbnd.dcx": "a275cd086591ea0a7e55b4543b195d9d87cf24d75dbf4cc7cf166ac7ebd9cd1e",
+        "scaling-report.json": "e7a2c59a934047b060e70b1ef62895629c00fa3ce26ff93e3c365580a54526a1",
+        "source-enemizer-plan.json": "adb8bb7d1ae122472654bbd6c996ca35c976f87158d6206daaad368d5d5fe30f"
+      }
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "1e60266d21a4236af90593049bcd2c1c97354665a3a51ce9da8867cb58c65704",
+        "boss-encounters-report.json": "4a162b6560d724f4ab7023d92b3fbc28ee343a75dbf3295181abedf5b0afaa35",
+        "dvdroot_ps4\\event\\m26_00_00_00.emevd.dcx": "e226b9f2531cde5955afd0afbe1338669ff8a6fc8de68a48f70e8eba80394a7a",
+        "dvdroot_ps4\\map\\MapStudio\\m26_00_00_00.msb.dcx": "64c5b2de826c1dec9698f140cd36f3af0280c5d7f2f73b73190bb9df49199b56",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "85f78908b0cee7273fa9cc67919307d1f02c35cc803589a1943c9ed9c4b1dc6d",
+        "dvdroot_ps4\\script\\m26_00_00_00.luabnd.dcx": "8a6fbf507ef0176b0853a19e9101122bcc554362a0050f6cf1a525a833397e2b",
+        "dvdroot_ps4\\script.json": "caadf0386fc4c11fc164237ee6caf9c7b074614e441bebd1c4673ffe988edca4",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m26.ffxbnd.dcx": "a275cd086591ea0a7e55b4543b195d9d87cf24d75dbf4cc7cf166ac7ebd9cd1e",
+        "scaling-report.json": "b130abe26e56127b44432c6340923ad21b946c6dfa4c8d69e16602de5dabef69",
+        "source-enemizer-plan.json": "79961808da5d703dc7539e7b502a5ee86ee7959a4fe95ee3d43372262cfe0fc0"
+      }
+    },
+    {
+      "arena": "orphan-of-kos",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "f17392c0a5d84f71179ca8dfcbeb0308d7a98c3cd1beb48adc751a09dcf8fa68",
+        "boss-encounters-report.json": "f5ab0680f72487555e10543123959e53c566d606ae492d91dd2753d879c60de5",
+        "dvdroot_ps4\\event\\m36_00_00_00.emevd.dcx": "115c58545e359660979fa71bd267bb72e06deefc14e60eecfc8ee38e35b57452",
+        "dvdroot_ps4\\map\\MapStudio\\m36_00_00_00.msb.dcx": "694ed8813df6ad1716ba92119328bcc09b6f17e5c9a5128e9c922dcd12703409",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "ec23fb9e9e58fa95897e3eea0116be8f34ceb9defc6b3e55bfb4b3c1ca92c4f3",
+        "dvdroot_ps4\\script\\m36_00_00_00.luabnd.dcx": "f842b86a71ead810bee72d1923df84416a68e1a64c1422418f9a65b8be1dc945",
+        "dvdroot_ps4\\script.json": "1185a8f1e514caf31bab53875f4d4e4cadf5a11823038a77d33016949281269e",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m36.ffxbnd.dcx": "b0acb1272f6da7ad9a0cd4476e3f4865d8fa7f5e487351254d8bb2673ae1c8b9",
+        "scaling-report.json": "3372efb07642170d7d2f8d54992abcfed0f1faec98a534e631b7956ed889e0c6",
+        "source-enemizer-plan.json": "82f2d92b2eef57efb19adcfb8a5c05580f241cc9c80bbbda92948db07dfe856f"
+      }
+    },
+    {
+      "arena": "orphan-of-kos",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "018dc45bd279a5248130cbf6cbb926a7493618f8bfa28095b6ad1acdd7fd7e79",
+        "boss-encounters-report.json": "1b848e604a2a83064199c7325b0bcde33b565011f9986d62e16af774516978e9",
+        "dvdroot_ps4\\event\\m36_00_00_00.emevd.dcx": "a64554afd1b171a87f2469d1d989a23f16595ce90e450ea5e333f1b8259ae875",
+        "dvdroot_ps4\\map\\MapStudio\\m36_00_00_00.msb.dcx": "1e9ffc8cc6aca394c79310d2307fc66d86d14985f856a9dadbcd8924f6f64d1e",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "8103c80c03acd338b2e40c4a5ad5543a6905b2663d94926ee7090c80735aeecc",
+        "dvdroot_ps4\\script\\m36_00_00_00.luabnd.dcx": "39a6e9bb6035863e0fa6018df2efe2bf3435da07ba90f6029f05d5da8af7e7f4",
+        "dvdroot_ps4\\script.json": "fea6c6a5531006e5ccc32852a0fd65d3c17b651eb10bb482d988ed24c69e568f",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m36.ffxbnd.dcx": "b0acb1272f6da7ad9a0cd4476e3f4865d8fa7f5e487351254d8bb2673ae1c8b9",
+        "scaling-report.json": "740d2af3edf36c624713d0e17f627e8ba9e93e687a497defdf2af52784f96b59",
+        "source-enemizer-plan.json": "4f1e1741d2df899f2fec7c11196aa6d0cf9714b338be5425bd327c8e254e09f4"
+      }
+    },
+    {
+      "arena": "rom",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "f25f60324b74e55fc8059508a345142d9ebeaaa802675d3812a6a1f6ce6853e5",
+        "boss-encounters-report.json": "3c3da9989f54e1c1a5f1386c25fd3e80a529fe73a350e274b9cf5d1eac8e7807",
+        "dvdroot_ps4\\event\\m32_00_00_00.emevd.dcx": "c0b2e7b76ff9540d66ee2363c741f84ad35ea54cc0588fa1cd78f20f1c89ded5",
+        "dvdroot_ps4\\map\\MapStudio\\m32_00_00_00.msb.dcx": "806f60e7d47856f39b815e4921d2549a0fe77a2bc378cb8f6db01d16e487cd52",
+        "dvdroot_ps4\\map\\MapStudio\\m32_00_00_01.msb.dcx": "bdc41cc96f5bb99bcba51426008a49db3c0df7974b70614c9854745b950e452b",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "2916240b12f3bf1aacfe64c9adff9cae787b983b03d2bac98a8abbfec039e0bc",
+        "dvdroot_ps4\\script\\m32_00_00_00.luabnd.dcx": "3c3c59e084b646c3f582a4a399860b890246e976cb7b3d75cde84131ffb96a03",
+        "dvdroot_ps4\\script.json": "7bf4c9d720b340ce01a9309d2f6ee4936a202615bd6be48ce3d7554bdffe4c1e",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m32.ffxbnd.dcx": "f013ce7f05ce4ab0f11c3ffc5bd7527bb0dd49edf98bad26958db80c9b47f46d",
+        "scaling-report.json": "26aa4d5e6d54f1eb25f074b2370a03658b597372bf80066d844dc04bca7b73a1",
+        "source-enemizer-plan.json": "0734ca8c1de62ea2464ef4f2683b29b800479551f66fbad9f8c0fccba4f4e19f"
+      }
+    },
+    {
+      "arena": "rom",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "838c8a5d04691c9cf0359a4ce3526499c2aed44fc7f3c787993bb130028ee419",
+        "boss-encounters-report.json": "a603fbbe55dc951e658895a40ed0dc00493999a00097349553fc5a37d76f81e4",
+        "dvdroot_ps4\\event\\m32_00_00_00.emevd.dcx": "aa21c770bad0fe1f399ea1d935322cffb91fe6e94aac0fa0e9cf2e8a61089a8d",
+        "dvdroot_ps4\\map\\MapStudio\\m32_00_00_00.msb.dcx": "944606b3c7855de1616d22ee08037d2fad350cacdeab1794efb20cbc5ef0739c",
+        "dvdroot_ps4\\map\\MapStudio\\m32_00_00_01.msb.dcx": "90d2c69c9cf9a109310099c07287202eb608390894aad66b848ab3ac5e3bc813",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "dbbbb7127520c117f19fac9e3dd408d34bb2239fb9a21042b5d252aa6b5e847c",
+        "dvdroot_ps4\\script\\m32_00_00_00.luabnd.dcx": "c7da3d8041fe63f9c209fadefff127ae6ec2b756b158cf857bbe8a5927823373",
+        "dvdroot_ps4\\script.json": "d851763cce76dd754fd4a296c0b9938b53419e6b2451873191da55e25f4709cc",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m32.ffxbnd.dcx": "f013ce7f05ce4ab0f11c3ffc5bd7527bb0dd49edf98bad26958db80c9b47f46d",
+        "scaling-report.json": "663d6b16c546b7b1818a92031f28462767fd04534423dc5007d2de210dcd198e",
+        "source-enemizer-plan.json": "2c7bf68170b80560a8fc14ffd2b9e03c71f24981379909b9bfe39830044038ce"
+      }
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "5a3617bdf3be5cb65a123e8843d6e9cb11c5e38cb8f4e2484434e23f37de392a",
+        "boss-encounters-report.json": "0c6cf67e8d063df45dd72e26488587c13f0f6f52dc67dcda75a64e54f31378a7",
+        "dvdroot_ps4\\event\\m27_00_00_00.emevd.dcx": "ffb182bd78f3ec3eda4a56aafa33feef2260d8adf88c96bec7f2d053200fd023",
+        "dvdroot_ps4\\map\\MapStudio\\m27_00_00_00.msb.dcx": "7915414a4b1e5de11c0606895773b12efc84284e36844974e3becd16a8d3d857",
+        "dvdroot_ps4\\map\\MapStudio\\m27_00_00_01.msb.dcx": "5e94898be286b7bceaccff91ff08318155b5c95c8be1b0e4e970404d9545fae8",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "b062920d6bedbdd597d141a8a716556c18b9cf3088603178002ff3a71ca736bc",
+        "dvdroot_ps4\\script\\m27_00_00_00.luabnd.dcx": "b79995f5e27cef61486e1f157d981d71a18d47529a8b3e0bce034a33e7c3363c",
+        "dvdroot_ps4\\script.json": "3ecfc2929c778ae23dbe396910963b4611aedf6cfd00d5ea99531b89f14bec60",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m27.ffxbnd.dcx": "de9080382c613782c1fcdb6369cd98a786c15e93a29ace048d1ccaf31ce27495",
+        "scaling-report.json": "1ba4999826e9a95445daa31dde8d985a672547105c14b717864ebe36e301e55c",
+        "source-enemizer-plan.json": "4d90f2f9f669f3bb9bbfdfc79c59bff6ebcebdc844d804b4a5e35861bef8ab3d"
+      }
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "c9053ea1871264c44f19174381db82d337ccd9e227ebb2a2cb2f155e6baa7524",
+        "boss-encounters-report.json": "1ac67700646802db012c78a67b7fe7a3ef6f8fd81b8597cfc14752921ce4a44a",
+        "dvdroot_ps4\\event\\m27_00_00_00.emevd.dcx": "d5b593c65028d3ff50c0aba7625dd612585b08548434cbc9ee9ac8ca3f583e39",
+        "dvdroot_ps4\\map\\MapStudio\\m27_00_00_00.msb.dcx": "5aab80c66b93a95becdd14249299dbe1f5d063882e352fbf8418cfbec4a17709",
+        "dvdroot_ps4\\map\\MapStudio\\m27_00_00_01.msb.dcx": "5e9d13cb4f7f3c023d785a208912ba9006b4a3193b8088b476640c2b64592838",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "dcf9fcfdf95398b21ab7c4fab320475f982c878c69c7ce3183ab121119baaaaf",
+        "dvdroot_ps4\\script\\m27_00_00_00.luabnd.dcx": "5b3192ff45a65bd473ef53dff23d7bdb069538e456c7021f7927cc2b20a5525c",
+        "dvdroot_ps4\\script.json": "7106b6ce5ac6327aa8197ae203718459cbc8eaca4ca6b420990208e40ae5f4d2",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m27.ffxbnd.dcx": "de9080382c613782c1fcdb6369cd98a786c15e93a29ace048d1ccaf31ce27495",
+        "scaling-report.json": "95f4ecb6b814e1569aeb87c7ef368dbd22d4654f00a77458c6b9a63b261c1b99",
+        "source-enemizer-plan.json": "219982c858eb258e78e3831a716b1f6d223acbdf0b9548c69dbaa40e966fac9a"
+      }
+    },
+    {
+      "arena": "the-one-reborn",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "5bbaf3177fb44f79e780879dc35dccf26bb17d6334379d8efc4dd9de1ab258b9",
+        "boss-encounters-report.json": "5c31c7e67a895fe56b2eaee3104bd103e280376b53ef7d53cb09d0ed01d67841",
+        "dvdroot_ps4\\event\\m28_00_00_00.emevd.dcx": "e6739fb12ee0abc8388e2c49881890abbc0ca4e3e7acc474e6a22a9c4b4099cc",
+        "dvdroot_ps4\\map\\MapStudio\\m28_00_00_00.msb.dcx": "a5f63d038bbd73146fc02fd5e8d46f7ee3b6ab3aad70206c12c3a19d28fd2b92",
+        "dvdroot_ps4\\map\\MapStudio\\m28_00_00_01.msb.dcx": "68d4a9bf268e053ae0c8149f04f72ad3f162c24ef1b07e8a9d4bd2391fa659dc",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "e7231112d61ec2dfe800b6cbb4ebcf2b766dff94aabea7043b4e4dce49907bd2",
+        "dvdroot_ps4\\script\\m28_00_00_00.luabnd.dcx": "518386714b3fde8fba0ff4ebae268fa9c811a3e843fb8ef3bc57d46c8fe8988d",
+        "dvdroot_ps4\\script.json": "73b97a8e593e24fdcad4e596e115f2d49922efa9eb172adcdb0b10812025ee17",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m28.ffxbnd.dcx": "082f0e64bfa278c3a3df7f79f55833626ad574437a726fcf584b162475b2b317",
+        "scaling-report.json": "4570675fad13936ac85db46c0cd7f10d7c971c4a9c18ef274c55f63e61c43830",
+        "source-enemizer-plan.json": "88c2522717c1f0477200e92ab94d2feffc86a24a0b86d6fa96ce42a88b15c485"
+      }
+    },
+    {
+      "arena": "the-one-reborn",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "f4124fc7c7c8381854593c5342dc37ee238ed00e153cd62c8d6ebf50c8cf5a37",
+        "boss-encounters-report.json": "51812a0dbf51a3361ee37afe654424bc6fc933dd5603fc30048079a13df29e4d",
+        "dvdroot_ps4\\event\\m28_00_00_00.emevd.dcx": "e88c3bf6711e0e5de40d2a2892aef9ecc17bc976465ab1b84fbfb64895de9e6d",
+        "dvdroot_ps4\\map\\MapStudio\\m28_00_00_00.msb.dcx": "ef401779c14e25ca9a2e541ea41dc6c91d592e1e82737f95ce3d3f88b99dde80",
+        "dvdroot_ps4\\map\\MapStudio\\m28_00_00_01.msb.dcx": "ec218f94e8e4efce1596666a3fd1735cbf74d31cad1da05277d4cdbd195762f0",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "a094867a7aad02bbf8e96ea07b8139435b1a6cb8a0e10bfd5db4b19a426f02ac",
+        "dvdroot_ps4\\script\\m28_00_00_00.luabnd.dcx": "742d0361cc66c3e6484bbea84c2c14a2b43aefa951afbb49be5d48966f6b1778",
+        "dvdroot_ps4\\script.json": "0d38929b920adbf15ee7ab059982eb8013d5f303bec9254499fbc48b6ab025bb",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m28.ffxbnd.dcx": "082f0e64bfa278c3a3df7f79f55833626ad574437a726fcf584b162475b2b317",
+        "scaling-report.json": "fcd618145040599837855f9e94de90eccdc559fec2a8f3945b2b023233521c90",
+        "source-enemizer-plan.json": "8966ca84bca4d08f05aeb2e1bb4be49528cc01ae87fdb95350b6e84ba096d245"
+      }
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "donor": "gehrman",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "4320ee021a055b4c2bf2e07f23adda661ffc823a1d0ffbba94c2c8b57beeeb08",
+        "boss-encounters-report.json": "56f4f74415fc26c9f58ffdc28ced361e259332e6505e4b449aa72c90c8de6ec1",
+        "dvdroot_ps4\\event\\m22_00_00_00.emevd.dcx": "20ca8e8ec41acf3669f07883dc1153fa468b05ee51da72e8617af5300a9c3b74",
+        "dvdroot_ps4\\map\\MapStudio\\m22_00_00_00.msb.dcx": "6e4d714d3aafde4618b89faab14c5a3f97c83f3e2c437cc8ce14435d1c92ac7b",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "ed430046f5a499f0a2a404344d76dcd92902b655daeda0c1bd77c0b0995cbb61",
+        "dvdroot_ps4\\script\\m22_00_00_00.luabnd.dcx": "2b0758618baa64ebeb37015ef8d2c5bec569bd890c62e6aba934cde8dd86de73",
+        "dvdroot_ps4\\script.json": "c5b3c085dbe97ca5e985b44fe367ca6b9d2e5fa8f55c6bafea1da5b6c1838465",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m22.ffxbnd.dcx": "c96cda7b4cb5068b1838d6b4e3e29650a6324109480682e5d331fd9afd2798a3",
+        "scaling-report.json": "2188760cdeab0cd621e44c6ff0cb97cdefe389a0034de90af38f5ca3d946cd39",
+        "source-enemizer-plan.json": "ee0f70b8c2dc31f968b0dee263e8dd306b64bff02792084943d8999bb6f9354a"
+      }
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "donor": "moon-presence",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "68cc07e6427f8fc4eb3eb5e926b4dcf79346d7f260fd12a1cd823a412f63f24b",
+        "boss-encounters-report.json": "ec9f6d0f841fdd5c9b8ff5db44156479f3a78e04379b5ef579d6c803e97368b0",
+        "dvdroot_ps4\\event\\m22_00_00_00.emevd.dcx": "587723fabc752d7d66d0bdc35bce8ff49e482342406e942986c7d6a9ff209341",
+        "dvdroot_ps4\\map\\MapStudio\\m22_00_00_00.msb.dcx": "e04d74b0d9038986d4c413b869877d8f5aef169f999fd001cc9bd04602365483",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "5366c68f1bbd65d09c4dfd8de117c6b56d6cc055dd19d27dcc7cd82386449e96",
+        "dvdroot_ps4\\script\\m22_00_00_00.luabnd.dcx": "d20fec3a55a41d96144482566c3f849b591e89274b846b37b755f2bc8093d231",
+        "dvdroot_ps4\\script.json": "b36383655939aa73aad74a13d3fce7a954ac9d0eb20a4433be00149e2048a563",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m22.ffxbnd.dcx": "c96cda7b4cb5068b1838d6b4e3e29650a6324109480682e5d331fd9afd2798a3",
+        "scaling-report.json": "192f6265a8bcb8840c55f85b2926b55bb493c08d29f576dbac9f03f2ac18aeff",
+        "source-enemizer-plan.json": "e01528ae25c208404c2bec312d1a612128fc8d8d369291eccd4873f13bdd6ab0"
+      }
+    }
+  ],
+  "native_composition": {
+    "pairs": [
+      [
+        "father-gascoigne",
+        "gehrman"
+      ],
+      [
+        "witch-of-hemwick",
+        "moon-presence"
+      ]
+    ],
+    "output_files": {
+      "bb-enemizer-plan.json": "e8554e90dafe239144d37b1d5784a1459bcb57a5dc1100eceff2753eaa2bffff",
+      "boss-encounters-report.json": "5c753ecab609079bd6c7a320b342edf53c6aa8cd031a84736b53c8417602864e",
+      "dvdroot_ps4\\event\\m22_00_00_00.emevd.dcx": "587723fabc752d7d66d0bdc35bce8ff49e482342406e942986c7d6a9ff209341",
+      "dvdroot_ps4\\event\\m24_01_00_00.emevd.dcx": "6f62ab2416924369cdd0df46031313adde9cd40d9da2659d4963a8db4a978fa1",
+      "dvdroot_ps4\\map\\MapStudio\\m22_00_00_00.msb.dcx": "e04d74b0d9038986d4c413b869877d8f5aef169f999fd001cc9bd04602365483",
+      "dvdroot_ps4\\map\\MapStudio\\m24_01_00_00.msb.dcx": "001553aa470384319ab9acab91ff2cbafc09ce4c72852b68ce1671dfa799dedc",
+      "dvdroot_ps4\\map\\MapStudio\\m24_01_00_01.msb.dcx": "e099a8ccf258b4bab85d86afd8b5aae56ce63ded2e95cf6ad75d8de5504a5db4",
+      "dvdroot_ps4\\map\\MapStudio\\m24_01_00_11.msb.dcx": "a79dd4caad98a7ba9f68d334c5c2ca98f5a6f5649fbd8ccca51ecbb776a5bfb0",
+      "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "d4113dfbf681eecaceefc90460018d8bd2cca2a8139a76b631f9cce8dc6c7afd",
+      "dvdroot_ps4\\script\\m22_00_00_00.luabnd.dcx": "d20fec3a55a41d96144482566c3f849b591e89274b846b37b755f2bc8093d231",
+      "dvdroot_ps4\\script\\m24_01_00_00.luabnd.dcx": "dce8c18d4400468b13657bec558e03671cf7d8cb188eda524299a9933de27b74",
+      "dvdroot_ps4\\script.json": "d980078f5462a994ccfb6a3ddce055b4b33a68cf56a5ac1ea8bcb1227b6eec27",
+      "dvdroot_ps4\\sfx\\frpg_sfxbnd_m22.ffxbnd.dcx": "c96cda7b4cb5068b1838d6b4e3e29650a6324109480682e5d331fd9afd2798a3",
+      "dvdroot_ps4\\sfx\\frpg_sfxbnd_m24.ffxbnd.dcx": "015410ccbe1d2375c9b89650c9a20de69818a07522f011722be40f62492149f4",
+      "scaling-report.json": "fecfd40e07319bff42b14522e83f36476d5dffd34838d733651b7819cb2cc896",
+      "source-enemizer-plan.json": "6d5e01604a24b1d11d9b60f463c600315039c10a6f3265e5365fe79c89fe192c"
+    },
+    "runtime_validated": false
+  },
+  "python_validation": {
+    "adapter_registry_quality": 11,
+    "donor_native_pool_prior_expansion": 27,
+    "optional_compiler_fixture_skips": 1,
+    "composition_quality": 25
+  },
+  "native_writer_integration": "passed",
+  "runtime_validated": false
+}

@@ -1,0 +1,35 @@
+{
+  "format": "bb-private-research-inputs-v1",
+  "files": [
+    {
+      "path": "research/bb_inputs.db",
+      "sha256": "c2eb8050b45e64182ae7ad0b75020e6884b8507acf660fc559e46a9bbe894e80",
+      "size": 20144128
+    },
+    {
+      "path": "research/enemizer/archetype_facts.json",
+      "sha256": "d2f011768cc0b3f1754225acc0804d377b1fcb02579b599b7b497efaa6b4e22d",
+      "size": 273597
+    },
+    {
+      "path": "research/enemizer/standalone_boss_inputs.sqlite",
+      "sha256": "88c43a9d1856b2f6c3f044464da854c8be412630b368bea84b8b0fa1ece45623",
+      "size": 495616
+    },
+    {
+      "path": "research/enemizer/standalone_enemy_inventory.tsv",
+      "sha256": "48cf3363a6fbd9e8ce115ed51704e8973fdbd2fc9e875f5c1700b8817db91ff4",
+      "size": 458569
+    },
+    {
+      "path": "research/enemizer/standalone_scaling_params.json",
+      "sha256": "3f168c86a6b9a4e6a433aaa55da057424aecbf5b137e20be91e08f4a1c0ffdb2",
+      "size": 56666
+    },
+    {
+      "path": "tools/bb_enemizer/native_event_catalog.json",
+      "sha256": "84892263c5b741c4d731885d7e7aba4d91e59e94b2ad8598c567ea7cfc29e2fc",
+      "size": 8904712
+    }
+  ]
+}

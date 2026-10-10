@@ -1,0 +1,766 @@
+{
+  "banks": {
+    "frpg_sfxbnd_m21.ffxbnd.dcx": "ac9c86d74fe048b694f8b63940ae404404de6b78184d01d613362b3774258825",
+    "frpg_sfxbnd_m22.ffxbnd.dcx": "b02ae9d7086e1306c52abae497eedf2ad97abbde41d103190ca21589af79195e",
+    "frpg_sfxbnd_m23.ffxbnd.dcx": "b92037c5ae58ac81e5e59f7b9596966faf65ea56bf1b9ea9913045097213cfec",
+    "frpg_sfxbnd_m24.ffxbnd.dcx": "56103cdfe6b3f9298a32fc515be67c6117f555ae69cb87a8cbbb8bcba2abac99",
+    "frpg_sfxbnd_m25.ffxbnd.dcx": "4e1cc0ffb8a47b369ceb4dc57b095d42b4b302bc61952b3b1fe3c3102fe57584",
+    "frpg_sfxbnd_m26.ffxbnd.dcx": "3c6867267f838ed63d7071f95466ba90c3046b302d590ce2780161c32db70bfb",
+    "frpg_sfxbnd_m27.ffxbnd.dcx": "adb5b10fa4a7c6e02f007b4c9ccf087ceffc1b0956952ef839f341e12af2d5e4",
+    "frpg_sfxbnd_m28.ffxbnd.dcx": "5bd699c3256482caa252964c553356e957ca0ec259480d090f0b0040bf3c0f6c",
+    "frpg_sfxbnd_m29.ffxbnd.dcx": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+    "frpg_sfxbnd_m32.ffxbnd.dcx": "3a1a2b79c8fff0f13fdd4a6b65622f11946dda346cdf1768c17043ae18bdbf7b",
+    "frpg_sfxbnd_m33.ffxbnd.dcx": "850e8354601f85e59166aaeceb0dea48018fd21afbad005f78b7732fc3889a29",
+    "frpg_sfxbnd_m34.ffxbnd.dcx": "c02322d8ad0e50b18e5f678f3bbfe735971e24aa4c5484f3849ace93f1dfd3b3",
+    "frpg_sfxbnd_m35.ffxbnd.dcx": "fd656c4a23d3a45202e7d0a5aec1b4f3bea95f71d96af3d1b4b181bcf24b931e",
+    "frpg_sfxbnd_m36.ffxbnd.dcx": "6b3a7971712c29fb16a4eec322254447dba1d8add16e4311d03ae9b24e34be73"
+  },
+  "conflicting_bank_pairs": [
+    {
+      "banks": [
+        "frpg_sfxbnd_m22.ffxbnd.dcx",
+        "frpg_sfxbnd_m24.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m22.ffxbnd.dcx",
+        "frpg_sfxbnd_m35.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m23.ffxbnd.dcx",
+        "frpg_sfxbnd_m24.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m23.ffxbnd.dcx",
+        "frpg_sfxbnd_m34.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000620900.fxr",
+        "effect/f000620901.fxr",
+        "effect/f000620910.fxr",
+        "effect/f000620911.fxr",
+        "effect/f000620915.fxr",
+        "effect/f000620921.fxr",
+        "effect/f000620955.fxr",
+        "effect/f000620961.fxr",
+        "effect/f000620965.fxr",
+        "effect/f000620990.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m23.ffxbnd.dcx",
+        "frpg_sfxbnd_m35.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m24.ffxbnd.dcx",
+        "frpg_sfxbnd_m27.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000627300.fxr",
+        "effect/f000627305.fxr",
+        "effect/f000627306.fxr",
+        "effect/f000627307.fxr",
+        "effect/f000627308.fxr",
+        "effect/f000631310.fxr",
+        "effect/f000929225.fxr",
+        "effect/f000929226.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m24.ffxbnd.dcx",
+        "frpg_sfxbnd_m28.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000610502.fxr",
+        "effect/f000610516.fxr",
+        "effect/f000620203.fxr",
+        "effect/f000620213.fxr",
+        "effect/f000620252.fxr",
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr",
+        "effect/f000627300.fxr",
+        "effect/f000627305.fxr",
+        "effect/f000627306.fxr",
+        "effect/f000627307.fxr",
+        "effect/f000627308.fxr",
+        "effect/f000631310.fxr",
+        "effect/f000651217.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m24.ffxbnd.dcx",
+        "frpg_sfxbnd_m32.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000610610.fxr",
+        "effect/f000610611.fxr",
+        "effect/f000610612.fxr",
+        "effect/f000610615.fxr",
+        "effect/f000610616.fxr",
+        "effect/f000610617.fxr",
+        "effect/f000610621.fxr",
+        "effect/f000610622.fxr",
+        "effect/f000610625.fxr",
+        "effect/f000610626.fxr",
+        "effect/f000627300.fxr",
+        "effect/f000627305.fxr",
+        "effect/f000627306.fxr",
+        "effect/f000627307.fxr",
+        "effect/f000627308.fxr",
+        "effect/f000631310.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m24.ffxbnd.dcx",
+        "frpg_sfxbnd_m33.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000651217.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m26.ffxbnd.dcx",
+        "frpg_sfxbnd_m36.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000625601.fxr",
+        "effect/f000926023.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m28.ffxbnd.dcx",
+        "frpg_sfxbnd_m35.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m28.ffxbnd.dcx",
+        "frpg_sfxbnd_m36.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000926023.fxr"
+      ]
+    },
+    {
+      "banks": [
+        "frpg_sfxbnd_m33.ffxbnd.dcx",
+        "frpg_sfxbnd_m36.ffxbnd.dcx"
+      ],
+      "entries": [
+        "effect/f000625601.fxr",
+        "effect/f000926023.fxr"
+      ]
+    }
+  ],
+  "families": {
+    "105810/frpg_sfxbnd_m28.ffxbnd.dcx": {
+      "behavior_variation_id": 10500,
+      "required_effect_ids": [
+        610515,
+        610516,
+        610520,
+        610521
+      ]
+    },
+    "140010/frpg_sfxbnd_m32.ffxbnd.dcx": {
+      "behavior_variation_id": 14000,
+      "required_effect_ids": [
+        614000,
+        614001
+      ]
+    },
+    "209000/frpg_sfxbnd_m23.ffxbnd.dcx": {
+      "behavior_variation_id": 20900,
+      "required_effect_ids": [
+        620955,
+        620965
+      ]
+    },
+    "210020/frpg_sfxbnd_m22.ffxbnd.dcx": {
+      "behavior_variation_id": 21000,
+      "required_effect_ids": [
+        621001,
+        621002,
+        621011,
+        621012
+      ]
+    },
+    "212700/frpg_sfxbnd_m27.ffxbnd.dcx": {
+      "behavior_variation_id": 21200,
+      "required_effect_ids": [
+        621201,
+        621202,
+        621226,
+        621227,
+        621228
+      ]
+    },
+    "212710/frpg_sfxbnd_m27.ffxbnd.dcx": {
+      "behavior_variation_id": 21200,
+      "required_effect_ids": [
+        621201,
+        621202,
+        621226,
+        621227,
+        621228
+      ]
+    },
+    "212720/frpg_sfxbnd_m27.ffxbnd.dcx": {
+      "behavior_variation_id": 21200,
+      "required_effect_ids": [
+        621201,
+        621202,
+        621226,
+        621227,
+        621228
+      ]
+    },
+    "212750/frpg_sfxbnd_m27.ffxbnd.dcx": {
+      "behavior_variation_id": 0,
+      "required_effect_ids": [
+        929225,
+        929226
+      ]
+    },
+    "212751/frpg_sfxbnd_m27.ffxbnd.dcx": {
+      "behavior_variation_id": 0,
+      "required_effect_ids": [
+        929225,
+        929226
+      ]
+    },
+    "232000/frpg_sfxbnd_m25.ffxbnd.dcx": {
+      "behavior_variation_id": 23200,
+      "required_effect_ids": [
+        623221,
+        623222,
+        623224,
+        623225,
+        623227,
+        623229,
+        623231,
+        623232,
+        623235,
+        623237,
+        623238,
+        623240,
+        623241,
+        623242,
+        623243
+      ]
+    },
+    "232100/frpg_sfxbnd_m25.ffxbnd.dcx": {
+      "behavior_variation_id": 23210,
+      "required_effect_ids": [
+        623200,
+        623202,
+        623203
+      ]
+    },
+    "251001/frpg_sfxbnd_m24.ffxbnd.dcx": {
+      "behavior_variation_id": 0,
+      "required_effect_ids": [
+        929225,
+        929226,
+        929304
+      ]
+    },
+    "403000/frpg_sfxbnd_m35.ffxbnd.dcx": {
+      "behavior_variation_id": 40300,
+      "required_effect_ids": [
+        640306,
+        640307,
+        640331,
+        640332,
+        640333
+      ]
+    },
+    "403010/frpg_sfxbnd_m35.ffxbnd.dcx": {
+      "behavior_variation_id": 40300,
+      "required_effect_ids": [
+        640306,
+        640307,
+        640331,
+        640332,
+        640333
+      ]
+    },
+    "403020/frpg_sfxbnd_m35.ffxbnd.dcx": {
+      "behavior_variation_id": 40300,
+      "required_effect_ids": [
+        640306,
+        640307,
+        640331,
+        640332,
+        640333
+      ]
+    },
+    "403030/frpg_sfxbnd_m35.ffxbnd.dcx": {
+      "behavior_variation_id": 40300,
+      "required_effect_ids": [
+        640306,
+        640307,
+        640331,
+        640332,
+        640333
+      ]
+    },
+    "403050/frpg_sfxbnd_m35.ffxbnd.dcx": {
+      "behavior_variation_id": 40300,
+      "required_effect_ids": [
+        640306,
+        640307,
+        640331,
+        640332,
+        640333
+      ]
+    },
+    "403100/frpg_sfxbnd_m35.ffxbnd.dcx": {
+      "behavior_variation_id": 40310,
+      "required_effect_ids": [
+        640321,
+        640322
+      ]
+    },
+    "450000/frpg_sfxbnd_m34.ffxbnd.dcx": {
+      "behavior_variation_id": 45000,
+      "required_effect_ids": [
+        645010,
+        645011,
+        645022,
+        645024,
+        645026
+      ]
+    },
+    "451000/frpg_sfxbnd_m34.ffxbnd.dcx": {
+      "behavior_variation_id": 45100,
+      "required_effect_ids": [
+        645106,
+        645107,
+        645122,
+        645126,
+        645129,
+        645151,
+        645152
+      ]
+    },
+    "451001/frpg_sfxbnd_m34.ffxbnd.dcx": {
+      "behavior_variation_id": 45100,
+      "required_effect_ids": [
+        645106,
+        645107,
+        645122,
+        645126,
+        645129,
+        645151,
+        645152
+      ]
+    },
+    "452000/frpg_sfxbnd_m35.ffxbnd.dcx": {
+      "behavior_variation_id": 45200,
+      "required_effect_ids": [
+        645211,
+        645212,
+        645227,
+        645228
+      ]
+    },
+    "454000/frpg_sfxbnd_m36.ffxbnd.dcx": {
+      "behavior_variation_id": 45400,
+      "required_effect_ids": [
+        645406,
+        645407,
+        645408,
+        645409,
+        645423,
+        645424
+      ]
+    },
+    "454100/frpg_sfxbnd_m36.ffxbnd.dcx": {
+      "behavior_variation_id": 45410,
+      "required_effect_ids": [
+        645406,
+        645407,
+        645408,
+        645421,
+        645422,
+        645425,
+        645426
+      ]
+    },
+    "454300/frpg_sfxbnd_m36.ffxbnd.dcx": {
+      "behavior_variation_id": 45430,
+      "required_effect_ids": [
+        651102,
+        651112,
+        651114
+      ]
+    },
+    "507000/frpg_sfxbnd_m28.ffxbnd.dcx": {
+      "behavior_variation_id": 50700,
+      "required_effect_ids": [
+        650700,
+        650701
+      ]
+    },
+    "507200/frpg_sfxbnd_m28.ffxbnd.dcx": {
+      "behavior_variation_id": 50720,
+      "required_effect_ids": [
+        650711,
+        650712,
+        650713,
+        650716,
+        650717,
+        650721
+      ]
+    },
+    "508000/frpg_sfxbnd_m23.ffxbnd.dcx": {
+      "behavior_variation_id": 50800,
+      "required_effect_ids": [
+        650825,
+        650831,
+        650832,
+        650833,
+        650834,
+        650835,
+        650836
+      ]
+    },
+    "510000/frpg_sfxbnd_m32.ffxbnd.dcx": {
+      "behavior_variation_id": 51000,
+      "required_effect_ids": [
+        651012,
+        651013,
+        651014
+      ]
+    },
+    "512000/frpg_sfxbnd_m33.ffxbnd.dcx": {
+      "behavior_variation_id": 51200,
+      "required_effect_ids": [
+        651206,
+        651207,
+        651216,
+        651217
+      ]
+    },
+    "540000/frpg_sfxbnd_m21.ffxbnd.dcx": {
+      "behavior_variation_id": 54000,
+      "required_effect_ids": [
+        654001,
+        654002,
+        654003,
+        654006,
+        654007,
+        654008,
+        654009,
+        654061
+      ]
+    },
+    "805000/frpg_sfxbnd_m21.ffxbnd.dcx": {
+      "behavior_variation_id": 80500,
+      "required_effect_ids": [
+        680501,
+        680502,
+        680511,
+        680512,
+        680522,
+        680531,
+        680532
+      ]
+    }
+  },
+  "format": "bb-boss-bullet-effect-proof-v1",
+  "source_behavior_param_sha256": "88eb5a37f0cebc9d010bcefa35e2e85ad2207b25558639a9173280af0ade6e8d",
+  "source_bullet_param_sha256": "11413904b7718facdeb5a23af9afffcde0504279c28dabf49ac7c97f761336dd",
+  "literal_isolation_proofs": {
+    "frpg_sfxbnd_m23.ffxbnd.dcx->frpg_sfxbnd_m24.ffxbnd.dcx": {
+      "source_file": "frpg_sfxbnd_m23.ffxbnd.dcx",
+      "destination_file": "frpg_sfxbnd_m24.ffxbnd.dcx",
+      "source_sha256": "b92037c5ae58ac81e5e59f7b9596966faf65ea56bf1b9ea9913045097213cfec",
+      "destination_sha256": "56103cdfe6b3f9298a32fc515be67c6117f555ae69cb87a8cbbb8bcba2abac99",
+      "conflicting_entries": [
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr"
+      ],
+      "excluded_effect_ids": [
+        626200,
+        626210,
+        626217,
+        626220,
+        626221,
+        626223,
+        626224
+      ],
+      "retained_fxr_count": 270,
+      "source_npc_param_ids": [
+        209000
+      ]
+    },
+    "frpg_sfxbnd_m23.ffxbnd.dcx->frpg_sfxbnd_m35.ffxbnd.dcx": {
+      "source_file": "frpg_sfxbnd_m23.ffxbnd.dcx",
+      "destination_file": "frpg_sfxbnd_m35.ffxbnd.dcx",
+      "source_sha256": "b92037c5ae58ac81e5e59f7b9596966faf65ea56bf1b9ea9913045097213cfec",
+      "destination_sha256": "fd656c4a23d3a45202e7d0a5aec1b4f3bea95f71d96af3d1b4b181bcf24b931e",
+      "conflicting_entries": [
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr"
+      ],
+      "excluded_effect_ids": [
+        626200,
+        626210,
+        626217,
+        626220,
+        626221,
+        626223,
+        626224
+      ],
+      "retained_fxr_count": 270,
+      "source_npc_param_ids": [
+        209000
+      ]
+    },
+    "frpg_sfxbnd_m24.ffxbnd.dcx->frpg_sfxbnd_m22.ffxbnd.dcx": {
+      "source_file": "frpg_sfxbnd_m24.ffxbnd.dcx",
+      "destination_file": "frpg_sfxbnd_m22.ffxbnd.dcx",
+      "source_sha256": "56103cdfe6b3f9298a32fc515be67c6117f555ae69cb87a8cbbb8bcba2abac99",
+      "destination_sha256": "b02ae9d7086e1306c52abae497eedf2ad97abbde41d103190ca21589af79195e",
+      "conflicting_entries": [
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr"
+      ],
+      "excluded_effect_ids": [
+        626200,
+        626210,
+        626217,
+        626220,
+        626221,
+        626223,
+        626224
+      ],
+      "retained_fxr_count": 346,
+      "source_npc_param_ids": [
+        251001
+      ]
+    },
+    "frpg_sfxbnd_m36.ffxbnd.dcx->frpg_sfxbnd_m26.ffxbnd.dcx": {
+      "source_file": "frpg_sfxbnd_m36.ffxbnd.dcx",
+      "destination_file": "frpg_sfxbnd_m26.ffxbnd.dcx",
+      "source_sha256": "6b3a7971712c29fb16a4eec322254447dba1d8add16e4311d03ae9b24e34be73",
+      "destination_sha256": "3c6867267f838ed63d7071f95466ba90c3046b302d590ce2780161c32db70bfb",
+      "conflicting_entries": [
+        "effect/f000625601.fxr",
+        "effect/f000926023.fxr"
+      ],
+      "excluded_effect_ids": [
+        625601,
+        926023
+      ],
+      "retained_fxr_count": 436,
+      "source_npc_param_ids": [
+        454000,
+        454100,
+        454300
+      ]
+    },
+    "frpg_sfxbnd_m36.ffxbnd.dcx->frpg_sfxbnd_m28.ffxbnd.dcx": {
+      "source_file": "frpg_sfxbnd_m36.ffxbnd.dcx",
+      "destination_file": "frpg_sfxbnd_m28.ffxbnd.dcx",
+      "source_sha256": "6b3a7971712c29fb16a4eec322254447dba1d8add16e4311d03ae9b24e34be73",
+      "destination_sha256": "5bd699c3256482caa252964c553356e957ca0ec259480d090f0b0040bf3c0f6c",
+      "conflicting_entries": [
+        "effect/f000926023.fxr"
+      ],
+      "excluded_effect_ids": [
+        926023
+      ],
+      "retained_fxr_count": 437,
+      "source_npc_param_ids": [
+        454000,
+        454100,
+        454300
+      ]
+    },
+    "frpg_sfxbnd_m36.ffxbnd.dcx->frpg_sfxbnd_m33.ffxbnd.dcx": {
+      "source_file": "frpg_sfxbnd_m36.ffxbnd.dcx",
+      "destination_file": "frpg_sfxbnd_m33.ffxbnd.dcx",
+      "source_sha256": "6b3a7971712c29fb16a4eec322254447dba1d8add16e4311d03ae9b24e34be73",
+      "destination_sha256": "850e8354601f85e59166aaeceb0dea48018fd21afbad005f78b7732fc3889a29",
+      "conflicting_entries": [
+        "effect/f000625601.fxr",
+        "effect/f000926023.fxr"
+      ],
+      "excluded_effect_ids": [
+        625601,
+        926023
+      ],
+      "retained_fxr_count": 436,
+      "source_npc_param_ids": [
+        454000,
+        454100,
+        454300
+      ]
+    },
+    "frpg_sfxbnd_m24.ffxbnd.dcx->frpg_sfxbnd_m28.ffxbnd.dcx": {
+      "source_file": "frpg_sfxbnd_m24.ffxbnd.dcx",
+      "destination_file": "frpg_sfxbnd_m28.ffxbnd.dcx",
+      "source_sha256": "56103cdfe6b3f9298a32fc515be67c6117f555ae69cb87a8cbbb8bcba2abac99",
+      "destination_sha256": "5bd699c3256482caa252964c553356e957ca0ec259480d090f0b0040bf3c0f6c",
+      "conflicting_entries": [
+        "effect/f000610502.fxr",
+        "effect/f000610516.fxr",
+        "effect/f000620203.fxr",
+        "effect/f000620213.fxr",
+        "effect/f000620252.fxr",
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr",
+        "effect/f000627300.fxr",
+        "effect/f000627305.fxr",
+        "effect/f000627306.fxr",
+        "effect/f000627307.fxr",
+        "effect/f000627308.fxr",
+        "effect/f000631310.fxr",
+        "effect/f000651217.fxr"
+      ],
+      "excluded_effect_ids": [
+        610502,
+        610516,
+        620203,
+        620213,
+        620252,
+        626200,
+        626210,
+        626217,
+        626220,
+        626221,
+        626223,
+        626224,
+        627300,
+        627305,
+        627306,
+        627307,
+        627308,
+        631310,
+        651217
+      ],
+      "retained_fxr_count": 334,
+      "source_npc_param_ids": [
+        251001
+      ]
+    },
+    "frpg_sfxbnd_m35.ffxbnd.dcx->frpg_sfxbnd_m22.ffxbnd.dcx": {
+      "source_file": "frpg_sfxbnd_m35.ffxbnd.dcx",
+      "destination_file": "frpg_sfxbnd_m22.ffxbnd.dcx",
+      "source_sha256": "fd656c4a23d3a45202e7d0a5aec1b4f3bea95f71d96af3d1b4b181bcf24b931e",
+      "destination_sha256": "b02ae9d7086e1306c52abae497eedf2ad97abbde41d103190ca21589af79195e",
+      "conflicting_entries": [
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr"
+      ],
+      "excluded_effect_ids": [
+        626200,
+        626210,
+        626217,
+        626220,
+        626221,
+        626223,
+        626224
+      ],
+      "retained_fxr_count": 338,
+      "source_npc_param_ids": [
+        452000
+      ]
+    },
+    "frpg_sfxbnd_m35.ffxbnd.dcx->frpg_sfxbnd_m28.ffxbnd.dcx": {
+      "source_file": "frpg_sfxbnd_m35.ffxbnd.dcx",
+      "destination_file": "frpg_sfxbnd_m28.ffxbnd.dcx",
+      "source_sha256": "fd656c4a23d3a45202e7d0a5aec1b4f3bea95f71d96af3d1b4b181bcf24b931e",
+      "destination_sha256": "5bd699c3256482caa252964c553356e957ca0ec259480d090f0b0040bf3c0f6c",
+      "conflicting_entries": [
+        "effect/f000626200.fxr",
+        "effect/f000626210.fxr",
+        "effect/f000626217.fxr",
+        "effect/f000626220.fxr",
+        "effect/f000626223.fxr"
+      ],
+      "excluded_effect_ids": [
+        626200,
+        626210,
+        626217,
+        626220,
+        626221,
+        626223,
+        626224
+      ],
+      "retained_fxr_count": 338,
+      "source_npc_param_ids": [
+        452000
+      ]
+    }
+  }
+}

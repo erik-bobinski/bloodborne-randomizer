@@ -1,0 +1,14 @@
+description: Bloodborne vertical slice test
+name: Tester
+game: Bloodborne
+Bloodborne:
+  progression_balancing: 50
+  accessibility: items
+  enemizer: true
+  auto_upgrade: false
+  randomize_starting_weapons: true
+  remove_weapon_requirements: true
+  randomize_shops: false
+  goal: moon_presence
+  include_dlc: true
+  auto_equip: false

@@ -1,0 +1,74 @@
+{
+  "runtime_validated": false,
+  "release_validation": {
+    "gascoigne_tests_run": 21,
+    "optional_native_fixture_skips": 1,
+    "native_event_tests_run": 8,
+    "failures": 0,
+    "diff_check_passed": true
+  },
+  "source_oracle_sha256": "12faa49eee6db84479ac7805dbd1642c652e2b169dbbb9eaac964fc174075753",
+  "routes": [
+    [
+      "amygdala",
+      "father-gascoigne"
+    ],
+    [
+      "blood-starved-beast",
+      "father-gascoigne"
+    ],
+    [
+      "cleric-beast",
+      "father-gascoigne"
+    ],
+    [
+      "darkbeast-paarl",
+      "father-gascoigne"
+    ],
+    [
+      "ebrietas",
+      "father-gascoigne"
+    ],
+    [
+      "vicar-amelia",
+      "father-gascoigne"
+    ],
+    [
+      "witch-of-hemwick",
+      "father-gascoigne"
+    ]
+  ],
+  "added_native_templates": [
+    {
+      "arena": "amygdala",
+      "event": 12414784,
+      "body_sha256": "461ee33b01104bcc58889c4a330f78110de9bd9d40dfc6341d0b7c101afd38f4"
+    },
+    {
+      "arena": "blood-starved-beast",
+      "event": 12414784,
+      "body_sha256": "7b25a339b90e20fed6908b6f40ae2e60cb40af69e27b6e3ca1cc17f076ca6419"
+    },
+    {
+      "arena": "cleric-beast",
+      "event": 12414784,
+      "body_sha256": "1cbe62b66ead38d42f56499da396b0a51436246bba8d0db805c30f06754bed64"
+    },
+    {
+      "arena": "darkbeast-paarl",
+      "event": 12414784,
+      "body_sha256": "fc3fd0d26e0ccb0468bf1378a516877ae9479500de68d3f422e9318362303364"
+    },
+    {
+      "arena": "ebrietas",
+      "event": 12414784,
+      "body_sha256": "095fd95802f402c42f9a7a18bfd1a0920e64dcebc2634b35ce701155a1454d94"
+    },
+    {
+      "arena": "vicar-amelia",
+      "event": 12414784,
+      "body_sha256": "c41b726ab7a4ef435b55cb887daca89a4b538245186574e7d3b4f256530aeb9a"
+    }
+  ],
+  "coverage_unchanged": true
+}

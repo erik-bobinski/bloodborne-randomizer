@@ -1,0 +1,910 @@
+{
+  "format": "bb-late-donor-expansion-validation-v1",
+  "base_commit": "314a9657518dd601572a4e8fdb27cbb04177f248",
+  "routes": 368,
+  "added_routes": 27,
+  "native_oracle": {
+    "version": "3.6.3",
+    "routes": 27,
+    "events": 393,
+    "statements": 5644
+  },
+  "character_proof_sha256": "521ffd8f5ed1c634d176c7943643edcb3c4bcda49b549e24dbdbac71a17e7852",
+  "character_effect_audit": {
+    "c4540": {
+      "area_roots": 12,
+      "shared_global_roots": {}
+    },
+    "c4541": {
+      "area_roots": 10,
+      "shared_global_roots": {
+        "650008": [
+          {
+            "file": "frpg_sfxbnd_patcheffects.ffxbnd.dcx",
+            "bank_sha256": "3dbe37f2d2c07b8e52754e5c429aef4a8b88ec010806b83967f62e4c10b42e48",
+            "root_sha256": "d5a320b0c020a021a01fba61ac1a049c302b030dbb3e47f4ecfb7a15b5ad3e95"
+          }
+        ],
+        "650090": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "c324797fdcf57eb1fc2be4e6c22129e4047a57b3cb8714f3dd5e128e1785f180"
+          },
+          {
+            "file": "frpg_sfxbnd_patcheffects.ffxbnd.dcx",
+            "bank_sha256": "3dbe37f2d2c07b8e52754e5c429aef4a8b88ec010806b83967f62e4c10b42e48",
+            "root_sha256": "c324797fdcf57eb1fc2be4e6c22129e4047a57b3cb8714f3dd5e128e1785f180"
+          }
+        ],
+        "650091": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "e216f5139309a230ec1fb6dbdaa0c995751241cfc7494721d9364409aba0e248"
+          },
+          {
+            "file": "frpg_sfxbnd_patcheffects.ffxbnd.dcx",
+            "bank_sha256": "3dbe37f2d2c07b8e52754e5c429aef4a8b88ec010806b83967f62e4c10b42e48",
+            "root_sha256": "e216f5139309a230ec1fb6dbdaa0c995751241cfc7494721d9364409aba0e248"
+          }
+        ],
+        "1000500": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "3984faf8d0f75bdae946de829856ccba8b92628dbb8e279d19c4278a407fe213"
+          }
+        ]
+      }
+    },
+    "c4543": {
+      "area_roots": 0,
+      "shared_global_roots": {}
+    },
+    "c4520": {
+      "area_roots": 46,
+      "shared_global_roots": {
+        "251": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "186137b975cb4f27352103de87d29d303214b60c1c34e81ad7e835270c43c4e5"
+          }
+        ],
+        "3400": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "42d7705d2803026de73ff3305f5d81f95617a16f2cb5a5321da7db24a7df7379"
+          }
+        ],
+        "204006": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "d7ba50eb9e8b1bbe5b1559bf648269832c478d691edab41832ae570bdef5facf"
+          }
+        ],
+        "650093": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "c6da23dfa49280eedb2161e7107ad10e88db61fa5a38d4f3803c3289e7da09d1"
+          },
+          {
+            "file": "frpg_sfxbnd_patcheffects.ffxbnd.dcx",
+            "bank_sha256": "3dbe37f2d2c07b8e52754e5c429aef4a8b88ec010806b83967f62e4c10b42e48",
+            "root_sha256": "c6da23dfa49280eedb2161e7107ad10e88db61fa5a38d4f3803c3289e7da09d1"
+          }
+        ],
+        "650094": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "88646298ea73f8d5f9e29b854cef5092f0d498aa2c2c93c786cf113c22f05ce6"
+          },
+          {
+            "file": "frpg_sfxbnd_patcheffects.ffxbnd.dcx",
+            "bank_sha256": "3dbe37f2d2c07b8e52754e5c429aef4a8b88ec010806b83967f62e4c10b42e48",
+            "root_sha256": "88646298ea73f8d5f9e29b854cef5092f0d498aa2c2c93c786cf113c22f05ce6"
+          }
+        ],
+        "1032000": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "10d0152061522b861bcea4b57565d2a3a4d490f607fcfa18584600a9945ebdbb"
+          }
+        ],
+        "1040200": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "d394461f317cab28eaa05ef6da78f1d1efeb658303b3786fcf242d4413f2756a"
+          }
+        ],
+        "1040203": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "f8c634f0e36f51f707aef4bd0f1b77061f8cc5e23d9a1ae64e6b759b5cd10fd5"
+          }
+        ],
+        "1040204": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "339855fc711002d61aa47e2f53ab127d175bbe897f4fa735b634f6d00242a77a"
+          }
+        ],
+        "1040206": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "ac1f746615d0ec819d50fce8c9a64ce618bdc9c33de09df8cdbd774950b2717e"
+          }
+        ],
+        "1040207": [
+          {
+            "file": "frpg_sfxbnd_commoneffects.ffxbnd.dcx",
+            "bank_sha256": "d7a08853690cd47a1d843127a9de0028eb518d2e45efb26afee19ced1669919c",
+            "root_sha256": "e7db81fc8a32d3b7b3dd4ab08547066e675fe3157adeb4799dce300ba26bd793"
+          }
+        ]
+      }
+    }
+  },
+  "native_builds": [
+    {
+      "arena": "celestial-emissary",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "935f381a66c7918eb9fbdc1392a58737d5e7cce20b629902a7a6f36cf65b3c6d",
+        "boss-encounters-report.json": "f96176c8a4a13d118f58f7cc63ce511c15e19ba2e4dc4ea041cb0369fd6dd4a9",
+        "dvdroot_ps4\\event\\m24_02_00_00.emevd.dcx": "f8d6cc62362c99f5f287d5eaca0ff96304cdf49146b39f44e34cd93aa8d80a29",
+        "dvdroot_ps4\\map\\MapStudio\\m24_02_00_00.msb.dcx": "51ef7d4662d271214bca744de2f5b8b5cf4252dba1f3ce315a63c674e66a52f5",
+        "dvdroot_ps4\\map\\MapStudio\\m24_02_00_01.msb.dcx": "a6eeb41fa190ae4b0fd96f56cd30de3938778a515de5b96a20fb5d8428f77ee5",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "5efe19048799bffa7fd89902373040807a99f2057c9dba1c2a163d5163c3b87f",
+        "dvdroot_ps4\\script\\m24_02_00_00.luabnd.dcx": "ba1e3a69053745a7ff38de88df31b03a15f9eeb2788445693237d3b1a066ce5f",
+        "dvdroot_ps4\\script.json": "3dffce481527d9eac28e190c0b1a0032698744d7a8dc916776fdc879b4ff4eab",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m24.ffxbnd.dcx": "7553249d50a96b5eab6234e71027ebd815d4971e53162534749266185a19b8ae",
+        "scaling-report.json": "24387fe620c795d84c0961f4128fde3d2168cc6c86a96515961aac3801924259",
+        "source-enemizer-plan.json": "0438caacbdea716506faced298e7581444c895662d11dbb54b969c695db65c89"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 92,
+        "projectile_actor_bindings": 2,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "father-gascoigne",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "4aca9c5d7099e0c92dce39e7b36529f8a3034a3ea71f105fc504fac021e5d03f",
+        "boss-encounters-report.json": "61c2f669a19c26054b842e90278f080486b27a24174f5c30eeafdaa60767c6df",
+        "dvdroot_ps4\\event\\m24_01_00_00.emevd.dcx": "e7abd35413d687747efada2109e95872cb870821e4072973dae396c405d85040",
+        "dvdroot_ps4\\map\\MapStudio\\m24_01_00_00.msb.dcx": "e74148a8296adcdd98136303740a60c7c1fc25c8457e5a3f974ee7162bb13a3b",
+        "dvdroot_ps4\\map\\MapStudio\\m24_01_00_01.msb.dcx": "088d57062851e90a656a1c31ae3cd4b200e4a4d8183437c646db573985d9d3af",
+        "dvdroot_ps4\\map\\MapStudio\\m24_01_00_11.msb.dcx": "d36ae6881f5fed45d24b4127633c027655257de5495de64db69dbc3bafac6f5e",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "7fa0467c2a2c161dea491fa699f3a55f48913825a29c0bacebde99d5d8e39015",
+        "dvdroot_ps4\\script\\m24_01_00_00.luabnd.dcx": "27f9a0a3574a6ce290e62c66cee045f750795058571dd188d05dfd635f743442",
+        "dvdroot_ps4\\script.json": "e243c13fe1ecc68ac90cbcee85f7dd2b023483e6cea5bcbd6c0e744ae4696010",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m24.ffxbnd.dcx": "7553249d50a96b5eab6234e71027ebd815d4971e53162534749266185a19b8ae",
+        "scaling-report.json": "eeee3b39792f4e9ed624381ba03cd4f6e653b40be6c9380cf88c774cf07b1e8a",
+        "source-enemizer-plan.json": "4353100cbb84fc02870dbb70a93100e6173d5c338de054e04af4fb73415dd2e6"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 138,
+        "projectile_actor_bindings": 3,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "gehrman",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "d069d3cb783f037f321cdcbe9895b5153908b361cd355c42f542329900661d51",
+        "boss-encounters-report.json": "3975875edfa64f9b831c64e32fa000216176405ca63248c27a608aee18ef1aa7",
+        "dvdroot_ps4\\event\\m21_00_00_00.emevd.dcx": "738b23ee76b4979497d7292a969dd6937c1ea2c113e1b09cc15dd8f8484329a6",
+        "dvdroot_ps4\\map\\MapStudio\\m21_00_00_00.msb.dcx": "b67d3a8e41107d1b0f35501ba072087826c2835730da1930a78d8f26b7d6114d",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "1e187eb7a5394cf92043208957a94eb517d97f6ebcf69ef9336dc6aa1edfc34c",
+        "dvdroot_ps4\\script\\m21_00_00_00.luabnd.dcx": "11e9f95ffe0c19d4c44d8c1545818ba73fe66d39bd1061b21f060c2baa675921",
+        "dvdroot_ps4\\script.json": "514811d0847a7702175460dfe133bb3bb49b1cbdf6069d2e93759d8396612d93",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m21.ffxbnd.dcx": "d6383140c622e753327fd22ad336d061c69f40a7f23bcba938c0d97e6d7a14fb",
+        "scaling-report.json": "0ea9e967ae61deba860b81e5e03a009556035deecb80e13ea1ef199dfb565a6a",
+        "source-enemizer-plan.json": "fa63ef45334a1760fa915bd1a607fddd7a64afeef84a1f3286a3cb95f669110b"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 46,
+        "projectile_actor_bindings": 1,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "ludwig",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "1f10f7f263ff54bd0f4b389442b17d889de18b9b6b4137b5bb6c4ce3e7a9a5b1",
+        "boss-encounters-report.json": "6b98d9c303051ab09936f4596a6c796d95e00dab3a4241907bdb0b8b219c6cf9",
+        "dvdroot_ps4\\event\\m34_00_00_00.emevd.dcx": "6f72b21ff6f2fed13d7f58e3c8317b92fa00d939cff428e205bc91be4563c72e",
+        "dvdroot_ps4\\map\\MapStudio\\m34_00_00_00.msb.dcx": "42db8fde6dd526f6f7c246fadb7dec204e561cfd7cedbe003e9096d69d86f151",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "5efe19048799bffa7fd89902373040807a99f2057c9dba1c2a163d5163c3b87f",
+        "dvdroot_ps4\\script\\m34_00_00_00.luabnd.dcx": "46d9c6f82c1b41c46c25f8ee09418b283b7d74833c1d490506e05908bf6e4328",
+        "dvdroot_ps4\\script.json": "93e87f3c7f0450216f8713a1642218ada6704b83df2531d35306b414ea925dfd",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m34.ffxbnd.dcx": "519c58958553af77050740f7d7dc71b48be06770666a70df95037e0470000362",
+        "scaling-report.json": "557292a2ee0f8771151a94af65055df1328d1a3b321b7474957a82718517d59f",
+        "source-enemizer-plan.json": "450293a1996aade14e60dfe54db6e42addfd88c45dccc2e8ca1f5d70d186a347"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 46,
+        "projectile_actor_bindings": 1,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "martyr-logarius",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "264cd2eb2d13c0103ec3c3ead5f9d70b5f6bb70d2105838e67bfd3fd0bffe742",
+        "boss-encounters-report.json": "a71528164882c14dae4970f20bfea2d6dc2e547177864d51355fcbdd3ccb2883",
+        "dvdroot_ps4\\event\\m25_00_00_00.emevd.dcx": "2f597f8930e5f6e444985bec4a3443bfdd7f7ef5b0a2e8d00cacf865f4c69587",
+        "dvdroot_ps4\\map\\MapStudio\\m25_00_00_00.msb.dcx": "aacac3432c374d0877efc5d183b30f84849c749b70e681bcc398685c605efd21",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "22c1a3e56b1f0e6f8c61cedaf119367473b05de00e239d9b7d8772894eb4f04e",
+        "dvdroot_ps4\\script\\m25_00_00_00.luabnd.dcx": "7b81372355fbe51dad597fbf389c24b79d5baba4568fddf64f67eb703de48acb",
+        "dvdroot_ps4\\script.json": "848918737307c3c7b2ab63935cdb36cc01a96c4fa277b9eb4298546293c9e85e",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m25.ffxbnd.dcx": "9a83621175b1a8c5ece65df363bbb3ee2e85d9ebc16ae977f76ab21e55f23a1b",
+        "scaling-report.json": "b7591991a21877ef10709c431e7fc87d7df96a9d5648d1728770f8b3ed2cb8a2",
+        "source-enemizer-plan.json": "66e2c00ec86f582d459088d8ec7420a079aefbbae33ce6f13561ae4b88663d6d"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 46,
+        "projectile_actor_bindings": 1,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "2898cfa6a93e7959234dd43e9309f19b9e7174fdf50608c8691f89f123dc87f0",
+        "boss-encounters-report.json": "66e24a34a91a036a0c5d1a4004ee764b6a9890b191def0ad2a30bcfd91e5b9b6",
+        "dvdroot_ps4\\event\\m26_00_00_00.emevd.dcx": "91aa7417f3c128fd3f7e76a07dbb83b8098e43ac0404d08ead80582b06fbfcf7",
+        "dvdroot_ps4\\map\\MapStudio\\m26_00_00_00.msb.dcx": "c77a1d0df7cf93f51a7890e0206e136d42cf9a6ae99356cfef4b1badf6c56778",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "732ffea00d8b1c43c70c66f9c53c0fc2a70974dd0515975d4e6dcf47132f1aed",
+        "dvdroot_ps4\\script\\m26_00_00_00.luabnd.dcx": "c1d693b6307340e5fd71174b0828a58721fb5981170a2b1fb07ecb10a947e994",
+        "dvdroot_ps4\\script.json": "130c8302de245e3c3f76bd0368414149fc5cea051357c940d8e9fd0c22f935dd",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m26.ffxbnd.dcx": "c0a061bca12d9b0a9a3f7893920ef49083bee6e413b17a9003753af8d8f8406b",
+        "scaling-report.json": "6b6c570c91381c8006b1cfb0971db055d92605d1a1c2d57966d3b1de0b2a84e7",
+        "source-enemizer-plan.json": "4d38358c4890162f4c38a793f0a8274ff44c8f92c0406b3eda603f5dbf387ab6"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 46,
+        "projectile_actor_bindings": 1,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "micolash",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "c53d1c547d70afef9e239e024a8f283b01fd6661d55ea854fdbd6d89ac9da2ac",
+        "boss-encounters-report.json": "91186744022826b3ae240e9c668bfa6d7dc776235d4fabda9224b7a4dc480de1",
+        "dvdroot_ps4\\event\\m26_00_00_00.emevd.dcx": "e4f6277e2e3cbabd5d70a4604326878cac6a8ce40a61583ed18f6df353bddfc9",
+        "dvdroot_ps4\\map\\MapStudio\\m26_00_00_00.msb.dcx": "d30a725b2ebd79112374e889385404760ec7c0f0d38f7c6b458e136f8198dd9c",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "732ffea00d8b1c43c70c66f9c53c0fc2a70974dd0515975d4e6dcf47132f1aed",
+        "dvdroot_ps4\\script\\m26_00_00_00.luabnd.dcx": "c1d693b6307340e5fd71174b0828a58721fb5981170a2b1fb07ecb10a947e994",
+        "dvdroot_ps4\\script.json": "cb84ffd939a4ca4230221c998631fdb93f3382c229d591221cd34481b3f33207",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m26.ffxbnd.dcx": "c0a061bca12d9b0a9a3f7893920ef49083bee6e413b17a9003753af8d8f8406b",
+        "scaling-report.json": "8d6188e0ce0bb615513592bc6ab1ed90d306f93cfe188f8ce4d70a8fc04f77c8",
+        "source-enemizer-plan.json": "f6426830f3d0b71b3dfc22e28b9601e80b28054aa0b09eda0713f379ff6c9d84"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 46,
+        "projectile_actor_bindings": 1,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "moon-presence",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "ef02cd9e9e04e2ad0ade73320ea6234dfb26aa8a345ee7bdc10b76168e1b7c5b",
+        "boss-encounters-report.json": "568bbbbbd2723c9229aacea5f7d9043e19e1dd9cdd8ae1bce9645eb860141df1",
+        "dvdroot_ps4\\event\\m21_00_00_00.emevd.dcx": "2617069fc43954e2397b5fba1f0ddebf6a3b58cad8862676e6af2bd195526262",
+        "dvdroot_ps4\\map\\MapStudio\\m21_00_00_00.msb.dcx": "c244017608779227e9110a45379b814dff085593bd4f75fadd3796954f8a710c",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "1e187eb7a5394cf92043208957a94eb517d97f6ebcf69ef9336dc6aa1edfc34c",
+        "dvdroot_ps4\\script\\m21_00_00_00.luabnd.dcx": "11e9f95ffe0c19d4c44d8c1545818ba73fe66d39bd1061b21f060c2baa675921",
+        "dvdroot_ps4\\script.json": "bfb0b5b88e057d63c36a0c0743235c214e2ad809e7885a492d7991bcb25382ed",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m21.ffxbnd.dcx": "d6383140c622e753327fd22ad336d061c69f40a7f23bcba938c0d97e6d7a14fb",
+        "scaling-report.json": "b2a668c23d7b28758dc89d30014a48a2b6d44bc1782b48e66f6641a2fb70da9f",
+        "source-enemizer-plan.json": "41ecadfaa99eb2c44f93e8fb2eac76ff7f70c99c23daa9bb5204cd209b382f6f"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 46,
+        "projectile_actor_bindings": 1,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "orphan-of-kos",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "42fdb365827d5f699f4c6e64abe2e742a918b83025d93c2947f7f2170b1ab7a2",
+        "boss-encounters-report.json": "79e49ede1649875c542fb8e5be48b11969ea1c1ccfa89597f8feeac656e1b3f3",
+        "dvdroot_ps4\\event\\m36_00_00_00.emevd.dcx": "88cfc441902ba339f93936da85f730e82aa4210caa69f45af88f29bef26560f0",
+        "dvdroot_ps4\\map\\MapStudio\\m36_00_00_00.msb.dcx": "14d7c8edc55d27442f41ace9a075067eb1eede1b6219a4fb87279e6b0a20d153",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "1e187eb7a5394cf92043208957a94eb517d97f6ebcf69ef9336dc6aa1edfc34c",
+        "dvdroot_ps4\\script\\m36_00_00_00.luabnd.dcx": "43b1076df6254ec59042da5b3bde347683e068065b4953b9f481f7a1425ac29a",
+        "dvdroot_ps4\\script.json": "c6d3d347d697eeb61a7130fd79344bdb7af4ef4a506d389aad6f422ebc89c2e3",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m36.ffxbnd.dcx": "2e8532290477eb1bead73be03904989d55fab775df3712acdb8f0c5932b9cacc",
+        "scaling-report.json": "bd77dd17a81a057722d9b726cf7b0e3624360cb91ca24d93ee9059eaffe947cc",
+        "source-enemizer-plan.json": "537914547ee7b2695f115af24488e04b6d0d754e12b3f76a41dd72d12c109936"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 46,
+        "projectile_actor_bindings": 1,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "rom",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "4792ba09aa8b02952c31ec0380bfeef9a5ea947faec54a5893843944afe145c8",
+        "boss-encounters-report.json": "e0a472d4b7e6c9bf98d7caec6cd39f3ac5f24d8ba436ac7a6447ffb9cc3235dd",
+        "dvdroot_ps4\\event\\m32_00_00_00.emevd.dcx": "07e0d26643c94d30f602a51230c6116259407b10323bdee32b6cc6c44427452c",
+        "dvdroot_ps4\\map\\MapStudio\\m32_00_00_00.msb.dcx": "f5d43936c3e9c11da7e4d3335cba109d44755cfcabf31a9f172ede2e46504857",
+        "dvdroot_ps4\\map\\MapStudio\\m32_00_00_01.msb.dcx": "5bb2935692241986b5fedb0b1110fa3298837f9d688e5f3f68a89caf430b3465",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "65fcc0319e6f02ce32e59c6a3262eaf4a6b1228c0e098b9d373f97bc2db24ebf",
+        "dvdroot_ps4\\script\\m32_00_00_00.luabnd.dcx": "9c0fa730ae77d99d49be24ce2052c8e30c0b4394735afc5e79c7bc7ff97609ed",
+        "dvdroot_ps4\\script.json": "69599f1c69456c9b7100029ce17fe2d287ab331d28c823beec80e4c4b7f692d3",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m32.ffxbnd.dcx": "2c94f5f033682ad71bee73a6507885067891805a957fd57fd867cdd060fdcd04",
+        "scaling-report.json": "e5c740f6d7a9f96d36b33245ad132bc2318ee6074abf1278822887567d96b377",
+        "source-enemizer-plan.json": "1e34b489a976256de34d80e2ddcb16f404b8fbaa7d419b557e62f60401edcc3e"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 92,
+        "projectile_actor_bindings": 2,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "34bb1ea44c70a9f664d1dc1b114ba846d4598f31623aef0c0b165e6ba8c99353",
+        "boss-encounters-report.json": "2342b6664f711ec4da7019cc87d2139b96fa0c8ed16d522b7385de2c00c12e77",
+        "dvdroot_ps4\\event\\m27_00_00_00.emevd.dcx": "d54e4afe4218487e55cce409dda9bb415495a1f0354505e35be1a84e0cfd6c50",
+        "dvdroot_ps4\\map\\MapStudio\\m27_00_00_00.msb.dcx": "5dee1dcc60249bbd823cccc030c25346f8c48bb48d2d52ac0b072866bd9dc0e4",
+        "dvdroot_ps4\\map\\MapStudio\\m27_00_00_01.msb.dcx": "4314c9b4928cb1be23ca41a1166ab611b3a37f88397813482e99baa49e763d74",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "33bdae8cee3ad645974d6a87f1198700f62adc27d47b0223c8a5c4283828e418",
+        "dvdroot_ps4\\script\\m27_00_00_00.luabnd.dcx": "14dd96c673759df89da69fed74e30fa495949faa9fe7580e77c0aea2b1398627",
+        "dvdroot_ps4\\script.json": "1fa095daf0680fa3d0739aa9f99ef7d7370ff9fbfa33bab7e752ab7189f2718e",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m27.ffxbnd.dcx": "3d729ea7d7a1ac485781e6cefa5c6a1fdd48499abda60ac3e26ee9f6f1854a4c",
+        "scaling-report.json": "2108b2bc61bbae561e64d5d8592f98919cc2b50d1fc0479dd5c082b189f17e7c",
+        "source-enemizer-plan.json": "33cbcf73a0ee37bcf556ee549fa2c84c6019c15c1fe89ceca219c0a6e59ed8c1"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 92,
+        "projectile_actor_bindings": 2,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "the-one-reborn",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "b2e51f69874b4b871da5a72423bd969186a00cd9b7477dbb4e570fc2756d5231",
+        "boss-encounters-report.json": "ecdadaa7e0d1a376d1f7d9e784a7b4c9083dcf56ace3501477cf4f347557b664",
+        "dvdroot_ps4\\event\\m28_00_00_00.emevd.dcx": "98f7cf0d6fdb3b2cd3225700281e4ab077c4a5d6630b37fc19967c171f1119ae",
+        "dvdroot_ps4\\map\\MapStudio\\m28_00_00_00.msb.dcx": "882698db5bb183dadce0056d70d03dd560518fdb56fd634155aa7e37909afefd",
+        "dvdroot_ps4\\map\\MapStudio\\m28_00_00_01.msb.dcx": "4b8d3726eaa5a9187b5bf0d06fef434f9e9504a5f55f9498bed6d37cbcba596a",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "132b9c078664bd1edd7be769c63cc1c58a527166938abf81534039a309f91917",
+        "dvdroot_ps4\\script\\m28_00_00_00.luabnd.dcx": "211e3d10ba8bf7292d3d8f5b70412c16d5225d13bb880dffa9ea8433d273cfdf",
+        "dvdroot_ps4\\script.json": "fd034ca77300d2238e5d4d6e832be7e46ee7f7721b31258e2aa606ec61085e0e",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m28.ffxbnd.dcx": "c8f247fa40bfafa0e22e08845991272aa36d69954ccc408e39752d78753b1814",
+        "scaling-report.json": "3e10006389708db64877a2e838a98b3695e7c50a905ae13c218b1cb06d98930e",
+        "source-enemizer-plan.json": "53ed74336e228d190d8f3f3a3415a3544cf346be6ae085af74a3ea98f48a6a59"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 92,
+        "projectile_actor_bindings": 2,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "donor": "lady-maria",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "778fcbf7007b91587426432a0a8de9e6e41df6eeb95ad7dde85a26553d8d80e7",
+        "boss-encounters-report.json": "e44c4ac6cb0f649f69246b055c70b49c2f6f1b2be8810852f87c1d71e58071de",
+        "dvdroot_ps4\\event\\m22_00_00_00.emevd.dcx": "d5d5b17cb6b33a639d609d5ab05e49d75bbb3d0df36c6b9da8255f6b216f6c89",
+        "dvdroot_ps4\\map\\MapStudio\\m22_00_00_00.msb.dcx": "667f8cac92e0fda7b26f7fd31c5a246246c7edbae434bd95738308f6211be290",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "c48064987689c62c0f7a330d77eb59c668c4de7fbb18589700c7dfdec13b5e9b",
+        "dvdroot_ps4\\script\\m22_00_00_00.luabnd.dcx": "515cdf364ada6d77dd259b2390c00556445aa9d69e775cf081e5cc5ed0697824",
+        "dvdroot_ps4\\script.json": "334be7fe2d44e5fb289a772d8b6123270db39e397bd55ad505666803bb17c263",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m22.ffxbnd.dcx": "9740a8f7bb16a839aba7268830321ecf7eb4db898c64defe53fc725c5f127bc0",
+        "scaling-report.json": "739a1ccb360cc400e9f1738140acfd5487f2aefc274d8baecae86f0e9617d4b1",
+        "source-enemizer-plan.json": "9f5a304c5117590f4579932e2e7a01ebdaac2c71c96837a3e013f8e4cbe511b2"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4520"
+        ],
+        "area_roots_delivered": 46,
+        "projectile_actor_bindings": 1,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "celestial-emissary",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "3b6b0338f8cf3396a0e6eb7ca22dbe6cc6f5e0308ea44c259c7ea899970f5401",
+        "boss-encounters-report.json": "979364fc13bc6bce13950c2dd2abe9f74b87e198f095c1df5b8cf639baf3a845",
+        "dvdroot_ps4\\event\\m24_02_00_00.emevd.dcx": "a93bd1278445f40d5acf77569d936af24de8251d29bbbe6442a94cc1e655e9ad",
+        "dvdroot_ps4\\map\\MapStudio\\m24_02_00_00.msb.dcx": "002c25dbb374c9c9ab3f7d2c7fcbc5d451aeff8fd79208646b050b9e75462c91",
+        "dvdroot_ps4\\map\\MapStudio\\m24_02_00_01.msb.dcx": "7452f29030500af3791ec7a2573f10018ab9f74603dba9a9ae4b939d886ba154",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "cc5371d5ad9a97e179aeeab4a79f97307f9adfa7bf33065f1a6f32aeb54224e6",
+        "dvdroot_ps4\\script\\m24_02_00_00.luabnd.dcx": "156bc4e14d7b0681f1b2dc23ed943f37967fe8370b5a3ecbddf3480bc85dba80",
+        "dvdroot_ps4\\script.json": "68f875e6b3f54e328df74dfdbfbb1d8f489be15bd8fbd566e7e4b5a94fe8943c",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m24.ffxbnd.dcx": "9eb651e4ce57f11a4060b2c577b0f2b1d4a7cd799b420aa5e568a0e5444848a9",
+        "scaling-report.json": "953412ee21af496c656ddc54df68bece8909afabb469aa419af720e49b91ca3b",
+        "source-enemizer-plan.json": "55fddb94587d99e9136c2ae5020a9c9b5009fa8ba8f60c21cab1a8db07793fa7"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 44,
+        "projectile_actor_bindings": 6,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "gehrman",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "007f78fc7c3b6d7fee74bdadd9883c19d1560e2903d8157716f199605b709693",
+        "boss-encounters-report.json": "9ccc81e9949f1ef89799c7fe83b35d2655551a1e615eb6d1cae18f3974317ef1",
+        "dvdroot_ps4\\event\\m21_00_00_00.emevd.dcx": "8d1e24f35229fef806d845cf35e32759faecb0a861249a54971bd8b5d648878b",
+        "dvdroot_ps4\\map\\MapStudio\\m21_00_00_00.msb.dcx": "bdf64cb5b6c1ff688cf760f5ee8b955cb679178e7e197e1dd2aa14d234baf7bb",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "9b15615a6eca17b61b01fc194758cb90d5ab92d81f1d69200d738a32fa0c93a7",
+        "dvdroot_ps4\\script\\m21_00_00_00.luabnd.dcx": "82d84aa3dbfb823822202656aeb4915401be182e1bb933676b9de7302fef988d",
+        "dvdroot_ps4\\script.json": "adf136d99adb33879d4532669d4cb83646db5607b36066fdf65b78e29e3fd238",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m21.ffxbnd.dcx": "00d7e2c826107ed9edc75ea8cd25c3122be1ea1f79379cb6d25265fd3c118b66",
+        "scaling-report.json": "41038ea90a606cf27e1493269b96d0c969e1088e0c70b4461acc5a85f954b29f",
+        "source-enemizer-plan.json": "1b917286aa3ec590571a7f20b2bc90f65762a7051f8ab00914a83d450ca05ec6"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 22,
+        "projectile_actor_bindings": 3,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "lady-maria",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "df5b6def6721fc8cb33869dfbf28ab70e270941f183ea05ef5d5fb9a3d306f46",
+        "boss-encounters-report.json": "1f4ed5214056514a9856e028880d96e60bd99e87945eadd0226638682051c90e",
+        "dvdroot_ps4\\event\\m35_00_00_00.emevd.dcx": "45ac7cc50772c9e5d00cf8e38aa79a05a525284a8c89e9ef2b396b9d0be51b5d",
+        "dvdroot_ps4\\map\\MapStudio\\m35_00_00_00.msb.dcx": "a84c868060e91c456e5bdfae9f3b42c0ab09e415867e2524a3136917cf4c646b",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "55abba519ecb3643cfce1ac88cba894b145e81b405d4db82de33ab7b18e000a5",
+        "dvdroot_ps4\\script\\m35_00_00_00.luabnd.dcx": "09112bbdd070ebb222345aadb04a39c6944de85c74d4c8feb9d3d1d6fd1d35b0",
+        "dvdroot_ps4\\script.json": "b545f15c96b043a5c4d37194d262ddece0535259a2971374e5003c29ea622fbf",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m35.ffxbnd.dcx": "e8d000e544530a480a6265b353d9f1a9fecb51f5e31ce7db19e3d78a0dc864f6",
+        "scaling-report.json": "3828578e34fbd65bc9158837f28d410d447b73e7a9008d9dd9f495df4c41fb94",
+        "source-enemizer-plan.json": "7be3ca6919d0cb4c975cea4ffb1c0d58077ef31b5f1987ac8f90ec87f2f6943d"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 22,
+        "projectile_actor_bindings": 3,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "laurence",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "87915c86d9f915999b473e97b39b7b3ba18bd186ddfa223d3c5caf25111371fe",
+        "boss-encounters-report.json": "2afcfff23f681f5a16f26f750dc97fbb7e7ac8e7159ae7a578a203c0302db00e",
+        "dvdroot_ps4\\event\\m34_00_00_00.emevd.dcx": "70d7a3c5126832b5f8bc0d4cc352d259520ed639a2c262cb31eb5f0b74f7ca36",
+        "dvdroot_ps4\\map\\MapStudio\\m34_00_00_00.msb.dcx": "6534f823515e2679d0d745e84f357924c6d9d9e96d5359f1252fa9eea77daff3",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "cc5371d5ad9a97e179aeeab4a79f97307f9adfa7bf33065f1a6f32aeb54224e6",
+        "dvdroot_ps4\\script\\m34_00_00_00.luabnd.dcx": "c2c3cdf04674d641d08d7e6f2fb4a3bfb9319b96c38467c5fcad264df1a3508a",
+        "dvdroot_ps4\\script.json": "eb6d329b5dda4684587695838110170fdf13c7303122e09c75d3e0c6d4ddd7b1",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m34.ffxbnd.dcx": "f4123c07415d5585f85c295feb2cc47c5df1bd73324878baed4951eb7aeb9ff2",
+        "scaling-report.json": "c8e07eb9163ec3c49cc0533d4c99cad5ccb7d06bf750c387308473c43ee26916",
+        "source-enemizer-plan.json": "017f0efa2dbbaf2c8fb7b240d42efd65157793c38d0d22339b1b31da28ee30c0"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 22,
+        "projectile_actor_bindings": 3,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "living-failures",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "7f1889506e354597f3a0309b57b51d4890904877732d0c2388840e85d8fd692e",
+        "boss-encounters-report.json": "6b84f29b09c6107ded5237ebbb784085f5dc04d5045db0cc9e2e3d59f88ff1ca",
+        "dvdroot_ps4\\event\\m35_00_00_00.emevd.dcx": "62231e5e2eed9e7ba0f3784a4ab1b736960a36a24e63765381df185ea7e224bf",
+        "dvdroot_ps4\\map\\MapStudio\\m35_00_00_00.msb.dcx": "412b81fd97e10f909f1bb8bfbd10dbe60bb101ce569e66cc7f51abaf134b6a59",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "55abba519ecb3643cfce1ac88cba894b145e81b405d4db82de33ab7b18e000a5",
+        "dvdroot_ps4\\script\\m35_00_00_00.luabnd.dcx": "09112bbdd070ebb222345aadb04a39c6944de85c74d4c8feb9d3d1d6fd1d35b0",
+        "dvdroot_ps4\\script.json": "695c019f8a3af070ad64cfa7c8176820349325bda659e33e2b35fcb30ac9b861",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m35.ffxbnd.dcx": "e8d000e544530a480a6265b353d9f1a9fecb51f5e31ce7db19e3d78a0dc864f6",
+        "scaling-report.json": "5bc0c671c34074336fe8bdd84d0a693a59e217fffb5b9e715d464e3452bf3e0f",
+        "source-enemizer-plan.json": "13012c1003e27a6b4ddfce1655b5747b236ba01ac8b879c9c5d136b88a8d4885"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 22,
+        "projectile_actor_bindings": 3,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "ludwig",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "bc2055ed35efd2951ae228cb7b31f04137c37f20c5b2de6174672a27fef50ade",
+        "boss-encounters-report.json": "fc7ac66913e47666f1b26302957adc781270bcc8c6eb0deb7d8e28e10f3f3305",
+        "dvdroot_ps4\\event\\m34_00_00_00.emevd.dcx": "777271d46e3dc2fc088c4f57b6016a04bdc1a36b0a683af0af2bd4751e940e47",
+        "dvdroot_ps4\\map\\MapStudio\\m34_00_00_00.msb.dcx": "f099071a9ab8d406ef3a15ddae7b104b48c1f77f4f0a0e9ca7aacfbe16fc4965",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "cc5371d5ad9a97e179aeeab4a79f97307f9adfa7bf33065f1a6f32aeb54224e6",
+        "dvdroot_ps4\\script\\m34_00_00_00.luabnd.dcx": "c2c3cdf04674d641d08d7e6f2fb4a3bfb9319b96c38467c5fcad264df1a3508a",
+        "dvdroot_ps4\\script.json": "dd43a25590c2333264e0cd25238aa54343ddf39d411afaa4297b022a97d9ef8d",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m34.ffxbnd.dcx": "f4123c07415d5585f85c295feb2cc47c5df1bd73324878baed4951eb7aeb9ff2",
+        "scaling-report.json": "d7fd9442f180135952a4d5b64adfa9e93e22941e39456af183a3c974970e4cad",
+        "source-enemizer-plan.json": "6a525d7b325603ac7682c22d0ef4c0acc59311596283d8ba838c5574508fef66"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 22,
+        "projectile_actor_bindings": 3,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "martyr-logarius",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "15afeb18b685a9b726e0392a5538319a5d3a445cf09eca951c0295c9446a696c",
+        "boss-encounters-report.json": "7a6f344870d7a8f77b2faa7c0b7beb28785127cbe1b4ae1086b6e6cf8703070f",
+        "dvdroot_ps4\\event\\m25_00_00_00.emevd.dcx": "ffbf8367a37265adc79f91360c7eab1d5e6adc1e1a4fa2c4505bedb75cacbd3f",
+        "dvdroot_ps4\\map\\MapStudio\\m25_00_00_00.msb.dcx": "014f8ed7e37615567ac55df559822793af29007cbce572d04c52eb63971c2e05",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "2d512a0eff4f116f1c88cd6a05ff53519d5897c99b0a7fdb1fb2d11f595fc2c9",
+        "dvdroot_ps4\\script\\m25_00_00_00.luabnd.dcx": "bef774a409864a8487193b055eae3f404e8029264fb461568aff32e6588f89c6",
+        "dvdroot_ps4\\script.json": "063b57ee9045e036167ed13453c039ccb42eb1ec7925efe0dd6b8703b8ff2ff2",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m25.ffxbnd.dcx": "2811df1770f3de395cd5a5cfa54975a27740e0f937b52be6fb4202cde908bcd2",
+        "scaling-report.json": "665418905a8ba48688dbe77c6d7d38f7812fefc48c9cd0df113f6b93c553abfe",
+        "source-enemizer-plan.json": "5f01e227c3e69b62fd973f694ce09bd2ac24fe6f425831b4471ae94667b30004"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 22,
+        "projectile_actor_bindings": 3,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "37a7200b7ee4b255ef53efbbf708fa01c39a12015124b5c65d8249e664adfa0e",
+        "boss-encounters-report.json": "111f058b588f552ff51e8c83b4924f79927b1e33b1723326170f01c9d07dec42",
+        "dvdroot_ps4\\event\\m26_00_00_00.emevd.dcx": "6fbbbdb7efc5c98d999c8ee68940cbf173c24f258f9890aa34a4dcc2b3a97c79",
+        "dvdroot_ps4\\map\\MapStudio\\m26_00_00_00.msb.dcx": "5413891dd8f32910d9d896273379096e63f57a13b19348800b1210497506ffe1",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "55abba519ecb3643cfce1ac88cba894b145e81b405d4db82de33ab7b18e000a5",
+        "dvdroot_ps4\\script\\m26_00_00_00.luabnd.dcx": "738c042e82fd8969e66359c9bb6ff3a5e166b8d1f2e571b31710c0a8b5864a55",
+        "dvdroot_ps4\\script.json": "f3bdd6d63e1029d5d3418fd5040e41b406ec411092945b8df05b04376d1c69b2",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m26.ffxbnd.dcx": "3dddb3dbc045c15f21b54f74b6b8bd25c998a642a37e85ff836a8100870104df",
+        "scaling-report.json": "2f57d366acc3835aaf52fbf162aca93769d093b96d5086025b6811016c065efd",
+        "source-enemizer-plan.json": "347c68a767d35c513229bab22c4ed1f031125748f96d2afb5670e712885cb394"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 22,
+        "projectile_actor_bindings": 3,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "micolash",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "70d038a55687fbe24bf8e63416b2fe9ab199bfb12237fab55cf236e09e5433b8",
+        "boss-encounters-report.json": "95ea83bba76177659de65865dd98720af62fc8cedb475d96821406fb75641f5b",
+        "dvdroot_ps4\\event\\m26_00_00_00.emevd.dcx": "f0234c9e897bd263b55e23176d6f3d7b39f4b7980fe1345fc4b289cfc2df476e",
+        "dvdroot_ps4\\map\\MapStudio\\m26_00_00_00.msb.dcx": "878ec5d088a0d85a5fa64b04052356a9dc4ecd0dac5d36a072fb6e55452ec5a6",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "55abba519ecb3643cfce1ac88cba894b145e81b405d4db82de33ab7b18e000a5",
+        "dvdroot_ps4\\script\\m26_00_00_00.luabnd.dcx": "738c042e82fd8969e66359c9bb6ff3a5e166b8d1f2e571b31710c0a8b5864a55",
+        "dvdroot_ps4\\script.json": "7b3d400275da1b51e6cc93ba9883adcd039025e4456494c4372a9b1c57d000c8",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m26.ffxbnd.dcx": "3dddb3dbc045c15f21b54f74b6b8bd25c998a642a37e85ff836a8100870104df",
+        "scaling-report.json": "d520009cc58129ce50f07758a37a1d44ec24eb197de3699e12aec0d908636efd",
+        "source-enemizer-plan.json": "d7d275560c991f27f267a03a5572b1e43b8bc953f19fe6a4bba95b7572c8178a"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 22,
+        "projectile_actor_bindings": 3,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "moon-presence",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "2763170311e42df050fafa271b919beb853eceb0f009cc7c362929be3633bcdc",
+        "boss-encounters-report.json": "97947237c27535876240ccc588343fd56bc525dc44ee71f3660f7599bb6c365c",
+        "dvdroot_ps4\\event\\m21_00_00_00.emevd.dcx": "af7ba48a292682bf6e4fd58ae71362f4b3b24f829dff5fd8e12a0b9841aa6f59",
+        "dvdroot_ps4\\map\\MapStudio\\m21_00_00_00.msb.dcx": "7b144aa218437d5fe644f217d668f0c2ab585d4019a1dbddeb30be8d09e41067",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "9b15615a6eca17b61b01fc194758cb90d5ab92d81f1d69200d738a32fa0c93a7",
+        "dvdroot_ps4\\script\\m21_00_00_00.luabnd.dcx": "82d84aa3dbfb823822202656aeb4915401be182e1bb933676b9de7302fef988d",
+        "dvdroot_ps4\\script.json": "97983bad0363bbc0adf13dd4e178230bd87d2764b1a4ca770b798e19d1fb8e92",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m21.ffxbnd.dcx": "00d7e2c826107ed9edc75ea8cd25c3122be1ea1f79379cb6d25265fd3c118b66",
+        "scaling-report.json": "b653a7d0c057e13157de10dfa5e0e0979115e268818e130ba7aa3051d9c3cfb4",
+        "source-enemizer-plan.json": "4ce00b3d5eebf0f7ed81a4492130b3eaf6ad6a28d70728830914d7af7156a62a"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 22,
+        "projectile_actor_bindings": 3,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "rom",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "2155d65bd8d1a3af6f9d36ab53f2ec38dc7d3b5de53c573b2a75b8ec1fc49115",
+        "boss-encounters-report.json": "2ab50d2c2fc1b0eb520c8f687e06dc261a43010035993351b74dd92edbf39ab9",
+        "dvdroot_ps4\\event\\m32_00_00_00.emevd.dcx": "5c1d48bc6bcde0adda7edb66fdb6458ed2576ed1f01946cdb54c846114102f05",
+        "dvdroot_ps4\\map\\MapStudio\\m32_00_00_00.msb.dcx": "b60edf2bb202bcc7245c8951d211fd48841f15620a54f51de3c0803e30f5d79d",
+        "dvdroot_ps4\\map\\MapStudio\\m32_00_00_01.msb.dcx": "c7eaa47b4ce6ec7648c29aad8a3019d7b4d6b789d9b189771a412d67bdd434bb",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "15132fe20d8134128b5fe8d07f0d95ebcbfee98b6ff774b2c8fb5bd9e7976434",
+        "dvdroot_ps4\\script\\m32_00_00_00.luabnd.dcx": "603aa0257b450a9bc7a5592f31c14ceaf31e6d0c5185ccc41255d30853c5e14c",
+        "dvdroot_ps4\\script.json": "3b2886ca0d2aff36c8554fc4aaab4180023866dd04582d779c96d638e05f1681",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m32.ffxbnd.dcx": "0d28f7a989f46c14523297e5ef2ade959e6d3aab0057e76e55fb003fd0a33e10",
+        "scaling-report.json": "907e1a1aedb9d1e67f6bea956e9b93876fe086c8c4c998265747f2f7af74dd8e",
+        "source-enemizer-plan.json": "41ccc36dcc10f3b1e3df2cd6b3a891710fa5abe452bd62efc029fe2ea2fb41a9"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 44,
+        "projectile_actor_bindings": 6,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "e64b6b9420776795cc4963f5aaba9c56f3e3325ef2a520f544b5cb71c4e3382d",
+        "boss-encounters-report.json": "2e3a01a7ac47c8d25dd0c407cb1ecd2848f68195444953361807a8d12ade8c35",
+        "dvdroot_ps4\\event\\m27_00_00_00.emevd.dcx": "b11a3f59796f3e149e3478ade7571504898a86a9ae0c3687fe75a9853f1cc668",
+        "dvdroot_ps4\\map\\MapStudio\\m27_00_00_00.msb.dcx": "c6b5134f25e91af270ac8d39ab6c0d71eddb8b786fa524084f36406f65bc6bd1",
+        "dvdroot_ps4\\map\\MapStudio\\m27_00_00_01.msb.dcx": "65faddaf3c3590a21543b9312a043bd3ae98066d0170a999e745bd0cfd46e417",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "4219a2e4fa652708ffa90befc9684d63c4a703771cb28b57c232bf4fb518110b",
+        "dvdroot_ps4\\script\\m27_00_00_00.luabnd.dcx": "4e52430632f1e661b48a1cf2ead93e8ac74dfd658d2c4d1c6725168e496a7cda",
+        "dvdroot_ps4\\script.json": "a095aaad4914e0d3f3d8df7735339176e22a0f3e7fd0e0f6b5bc9095eaaf1c23",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m27.ffxbnd.dcx": "7248feb2a16acec45498a75fd73ab94e46cb1bcd779568f9eecb1abd7c9ea976",
+        "scaling-report.json": "700c34e6266c43401bc22201f8e97529f3b5af78af9226363cf19a5975da22c9",
+        "source-enemizer-plan.json": "21798f26d5883faa27fab9d54a6a51605c2b97abbd294f095cd829540af8aad7"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 44,
+        "projectile_actor_bindings": 6,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "the-one-reborn",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "b15ee6c2fd91dab3bc78328863f01209cefe2285e9244ee561fca6bd7b424d0b",
+        "boss-encounters-report.json": "05c8c2f9c2bd70c4e407fd8640bcca9373c4a424d6fb46bfc5ea3f6e14aa0a25",
+        "dvdroot_ps4\\event\\m28_00_00_00.emevd.dcx": "7a452f1b7a5cd9f34193e8a3e49403e54d22b028e9bf52f37ceb1f709e2044f8",
+        "dvdroot_ps4\\map\\MapStudio\\m28_00_00_00.msb.dcx": "fae28d8baa296cd1bcbb87a2913e69f2c3fc7f038b70f5e0d9b34e627dff0c0f",
+        "dvdroot_ps4\\map\\MapStudio\\m28_00_00_01.msb.dcx": "7ece86b3e38e4c281a34724f4f80acc4bce0309c9b6bf819e654f055805f4143",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "a6fc8a2e43b345767d8ed0f18a9f4aa87bebd7d93ccf9dbfb026929204a93550",
+        "dvdroot_ps4\\script\\m28_00_00_00.luabnd.dcx": "b09eaba85d2d1ceaf118e331ac674ca2e8ea708de8aaf982dc205171bf004b00",
+        "dvdroot_ps4\\script.json": "387cd042bcd6a5bfc5cbccd615301dd088a13d10fd6bccb6cb70093b07656f66",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m28.ffxbnd.dcx": "6234764a352c0ce3833ad154c4225695eae4ee0800405113648ebc3559d38851",
+        "scaling-report.json": "38ae1c906b6c947fd1086303170948fe70321f2c52d43b795be7b31e31b3b5aa",
+        "source-enemizer-plan.json": "ad9ff26b682688e638b856ba0eb0d472abf4d1fbebdaad9e75e0db412499ca27"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 44,
+        "projectile_actor_bindings": 6,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "donor": "orphan-of-kos",
+      "exit_code": 0,
+      "output_files": {
+        "bb-enemizer-plan.json": "ae3eec28bfe593ddcd19671c974c3623ec6058cb8c5597e4c838a6580cb6b533",
+        "boss-encounters-report.json": "f1f63e1451791bd42faad07937ed01e46f1f98f6b216507c3af207912e6254d9",
+        "dvdroot_ps4\\event\\m22_00_00_00.emevd.dcx": "fd1df33ea7a603287f376bd1d419e46945af9bd165957faa3a1f2650a8931d55",
+        "dvdroot_ps4\\map\\MapStudio\\m22_00_00_00.msb.dcx": "ed42fb11d2c9ddb15e5e9c4a631bda251f4c442601e6f2221c04546c344b39f9",
+        "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "17e2aa53435fc8ee64da8ceba9073fc49fc6e24fd2ac57d0f5ce553b6360bad8",
+        "dvdroot_ps4\\script\\m22_00_00_00.luabnd.dcx": "ebde0c2afed7aa455f47dfa16736ac790682c5bcf87d9f5ac0d38e1aeef6247d",
+        "dvdroot_ps4\\script.json": "d6827770fb916a6e64e17363306b2dc0d45c606b72051fc45b31ceada1dff93a",
+        "dvdroot_ps4\\sfx\\frpg_sfxbnd_m22.ffxbnd.dcx": "97355858516bba52f33b6f4fb5172a2aad3c2100dfc3127d42c40f5fe0e241b7",
+        "scaling-report.json": "974d7b4d53bbd79797aa4725c4c5fd91479c155f359487a36815bb8b38427f03",
+        "source-enemizer-plan.json": "8e57f91698b79e81b24f6bd0760e36c5d276bda905533e317a953953e47114a7"
+      },
+      "vfx_verified": {
+        "character_models": [
+          "c4540",
+          "c4541",
+          "c4543"
+        ],
+        "area_roots_delivered": 22,
+        "projectile_actor_bindings": 3,
+        "shared_global_banks": "audited original dependencies; receiving overlays do not modify them"
+      }
+    }
+  ],
+  "native_composition": {
+    "pairs": [
+      [
+        "micolash",
+        "orphan-of-kos"
+      ],
+      [
+        "witch-of-hemwick",
+        "lady-maria"
+      ]
+    ],
+    "output_files": {
+      "bb-enemizer-plan.json": "0da9441d3d9d4894b38573ab3335bf72043735e6d4d220173bab7a1233f1f45a",
+      "boss-encounters-report.json": "811e2e8fc5bb18de887d031f7b17658051cb0aab562a64fb388326d0ca10ddad",
+      "dvdroot_ps4\\event\\m22_00_00_00.emevd.dcx": "d5d5b17cb6b33a639d609d5ab05e49d75bbb3d0df36c6b9da8255f6b216f6c89",
+      "dvdroot_ps4\\event\\m26_00_00_00.emevd.dcx": "f0234c9e897bd263b55e23176d6f3d7b39f4b7980fe1345fc4b289cfc2df476e",
+      "dvdroot_ps4\\map\\MapStudio\\m22_00_00_00.msb.dcx": "667f8cac92e0fda7b26f7fd31c5a246246c7edbae434bd95738308f6211be290",
+      "dvdroot_ps4\\map\\MapStudio\\m26_00_00_00.msb.dcx": "1d205672637412a894c8143496666e42b4bd7d2adf0f92e2ba43cf4b5cb68161",
+      "dvdroot_ps4\\param\\gameparam\\gameparam.parambnd.dcx": "81a60c87800bb392b7ff56a4ba9e5b9ad161340313247d589dc56e61b0d71074",
+      "dvdroot_ps4\\script\\m22_00_00_00.luabnd.dcx": "515cdf364ada6d77dd259b2390c00556445aa9d69e775cf081e5cc5ed0697824",
+      "dvdroot_ps4\\script\\m26_00_00_00.luabnd.dcx": "738c042e82fd8969e66359c9bb6ff3a5e166b8d1f2e571b31710c0a8b5864a55",
+      "dvdroot_ps4\\script.json": "49025ab16013868ac79c7ef29a4118d964365d7133267b6602c39dbd790ca4fe",
+      "dvdroot_ps4\\sfx\\frpg_sfxbnd_m22.ffxbnd.dcx": "9740a8f7bb16a839aba7268830321ecf7eb4db898c64defe53fc725c5f127bc0",
+      "dvdroot_ps4\\sfx\\frpg_sfxbnd_m26.ffxbnd.dcx": "3dddb3dbc045c15f21b54f74b6b8bd25c998a642a37e85ff836a8100870104df",
+      "scaling-report.json": "46e7bb66475d86abb5aed6494fd3c8e7ee376814d43713e7de638e16d34a0abc",
+      "source-enemizer-plan.json": "762bacce5d590cd47876c83d86b16e5ece1651bb5e09c7c76703084187d59446"
+    },
+    "area_roots_delivered": 68,
+    "projectile_actor_bindings": 4
+  },
+  "python_validation": {
+    "adapter_and_quality_tests": 8,
+    "regression_tests": 48,
+    "optional_compiler_skips": 3
+  },
+  "runtime_validated": false,
+  "scope": "direct typed character roots, projectile roots and original whole-bank/literal-isolation delivery; recursive FXR and live visual closure unproven"
+}

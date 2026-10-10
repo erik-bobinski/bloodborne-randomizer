@@ -1,0 +1,440 @@
+{
+  "format": "bb-native-grant-contract-v5",
+  "harness": "bb-native-grant-v7",
+  "build": "bb-0.1.0-r10",
+  "bridge_protocol": "BBGRANT1",
+  "target": {
+    "serial": "CUSA03173",
+    "app_ver": "01.09",
+    "eboot_sha256": "d65f0b4f01d59166aed16f8604196d8b7dd805abbf0758b356e8f1354c9429f9",
+    "emulator": "shadPS4 0.18.x",
+    "provenance": "validated",
+    "note": "CUSA00900 01.09 reproduced the six published hook-site byte sequences read-only, but no grant path has ever been installed there. Every other serial and app version must fail closed."
+  },
+  "base_resolution": {
+    "strategy": [
+      "read the last eboot base_virtual_addr from shad_log.txt",
+      "verify it against both hook originals",
+      "otherwise AOB-scan the consume-return signature and require exactly one candidate"
+    ],
+    "consume_signature": "44 89 E0 48 83 C4 28 5B 41 5C 41 5D 41 5E 41 5F",
+    "provenance": "validated",
+    "note": "shadPS4 0.18 maps the eboot below 4 GiB at a launch-dependent address; v0.17 absolutes such as 0x8014DA0A0 are not a portable binding."
+  },
+  "hook_sites": [
+    {
+      "name": "consume_return",
+      "rva": 21861749,
+      "original_bytes": "44 89 E0 48 83 C4 28",
+      "return_rva": 21861756,
+      "provenance": "validated",
+      "note": "the accepted game-thread context for the native grant"
+    },
+    {
+      "name": "idle_heartbeat",
+      "rva": 29354114,
+      "original_bytes": "48 81 C4 E8 07 00 00",
+      "return_rva": 29354121,
+      "provenance": "validated",
+      "note": "runs every frame; calls quantity_delta with slot FFFFFFFF and zero delta, which takes the pre-record bounds exit into the consume hook without requiring an item stack. Its patch window is the atomicity hazard."
+    },
+    {
+      "name": "hp_capture",
+      "rva": 29345271,
+      "original_bytes": "8B 97 F8 00 00 00",
+      "return_rva": 29345277,
+      "provenance": "published",
+      "note": "captures the validated player status pointer; incoming DeathLink writes current HP at +0xF8"
+    }
+  ],
+  "native_routines": [
+    {
+      "name": "allocate_equipment_instance",
+      "rva": 27816544,
+      "provenance": "validated",
+      "signature": "(rdi=descriptor, rsi=equipment registry, edx=raw id) -> descriptor handle",
+      "note": "live-validated with a Beast Claw whose allocated handle resolved to a weapon object"
+    },
+    {
+      "name": "allocate_armor_instance",
+      "rva": 27816848,
+      "provenance": "validated",
+      "signature": "(rdi=descriptor, rsi=equipment registry, edx=raw id) -> armor handle",
+      "note": "Charred Hunter Garb appeared in inventory and equipped successfully"
+    },
+    {
+      "name": "resolve_descriptor",
+      "rva": 27824240,
+      "provenance": "validated",
+      "signature": "(rdi=descriptor) -> backing equipment object"
+    },
+    {
+      "name": "lookup_weapon_param",
+      "rva": 32676512,
+      "provenance": "validated",
+      "signature": "(rdi=lookup result, esi=normalized weapon id) -> param row at result+8"
+    },
+    {
+      "name": "ItemGrant",
+      "rva": 21864608,
+      "provenance": "validated",
+      "signature": "(rdi=inventory, rsi=descriptor, edx=quantity) -> slot|-1"
+    },
+    {
+      "name": "quantity_delta",
+      "rva": 21861536,
+      "provenance": "validated",
+      "signature": "(rdi=inventory, esi=slot, edx=delta, rcx=overflow, r8=metadata, r9=0)"
+    },
+    {
+      "name": "find_slot_by_descriptor",
+      "rva": 21865152,
+      "provenance": "validated",
+      "signature": "(rdi=inventory, rsi=descriptor) -> slot|-1"
+    }
+  ],
+  "descriptor": {
+    "size": 24,
+    "staged_size": 32,
+    "fields": [
+      {
+        "offset": 0,
+        "width": 4,
+        "name": "raw_id"
+      },
+      {
+        "offset": 8,
+        "width": 8,
+        "name": "internal_pointer",
+        "note": "game-filled; staged zero"
+      },
+      {
+        "offset": 16,
+        "width": 4,
+        "name": "normalized_id"
+      }
+    ],
+    "goods_formula": {
+      "raw": "0xB0000000 | goods_id",
+      "normalized": "0x40000000 | goods_id",
+      "provenance": "inferred",
+      "note": "holds for the validated category-4 canaries (Pebble 0x4CE, Bullets 0x384, Vials 0x3E8). It is NOT a general runtime-descriptor formula: Torch and Rifle Spear ItemLot ids produced invisible records."
+    },
+    "source_selection": {
+      "test": "raw_id & 0xF0000000 == 0x80000000",
+      "true": "persistent descriptor cell after native equipment-instance allocation; the backing object's durability is initialized from EquipParamWeapon +0xBE",
+      "false": "24 bytes materialized in the consume frame (category 4, goods)",
+      "provenance": "validated"
+    }
+  },
+  "state_cells": {
+    "region_rva": 84786688,
+    "region_size": 112,
+    "cells": [
+      {
+        "name": "request",
+        "rva": 84786688,
+        "width": 4,
+        "values": {
+          "0": "idle",
+          "1": "native insert",
+          "2": "existing-stack delta",
+          "3": "read-only generated-instance resolver probe"
+        }
+      },
+      {
+        "name": "quantity",
+        "rva": 84786692,
+        "width": 4
+      },
+      {
+        "name": "result",
+        "rva": 84786696,
+        "width": 4,
+        "note": "native slot, or 0xFFFFFFFF"
+      },
+      {
+        "name": "done",
+        "rva": 84786700,
+        "width": 4
+      },
+      {
+        "name": "inventory",
+        "rva": 84786704,
+        "width": 8,
+        "note": "refreshed every idle heartbeat from read64(read64(eboot+0x553B130)+8)+0x328 or cached from R13 by the consume hook; storage and invalid geometry are rejected"
+      },
+      {
+        "name": "overflow",
+        "rva": 84786736,
+        "width": 4
+      },
+      {
+        "name": "slot_index",
+        "rva": 84786740,
+        "width": 4
+      },
+      {
+        "name": "item_quantity_pointer",
+        "rva": 84786744,
+        "width": 8,
+        "note": "quantity pointer for request 2; resolved backing-object pointer for diagnostic request 3"
+      },
+      {
+        "name": "heartbeat_descriptor",
+        "rva": 84786752,
+        "width": 12,
+        "note": "legacy seeded Bullet descriptor; the sentinel-slot heartbeat no longer reads it"
+      },
+      {
+        "name": "manual_trigger",
+        "rva": 84786768,
+        "width": 4
+      },
+      {
+        "name": "descriptor",
+        "rva": 84786784,
+        "width": 32
+      },
+      {
+        "name": "player_status",
+        "rva": 84786480,
+        "width": 8,
+        "note": "latest RDI observed at the HP hook; current HP is player_status+0xF8"
+      }
+    ],
+    "provenance": "validated"
+  },
+  "inventory_geometry": {
+    "storage_mode": 140,
+    "split": 36,
+    "last": 136,
+    "primary_array": 88,
+    "secondary_array": 72,
+    "record_stride": 16,
+    "record_id": 4,
+    "record_quantity": 8,
+    "provenance": "observed"
+  },
+  "inventory_bootstrap": {
+    "strategy": "idle-heartbeat root refresh",
+    "root_rva": 89370928,
+    "pointer_chain": [
+      "read64(root_rva)",
+      "read64(root + 8)",
+      "player + 0x328"
+    ],
+    "validators": [
+      "root and player are non-null",
+      "inventory mode byte at +0x8C is zero (held, not storage)",
+      "last slot at +0x88 is below 4096",
+      "both inventory banks at +0x58 and +0x48 are non-null"
+    ],
+    "static_reference_rva": 24951074,
+    "static_reference_bytes": "48 8D 05 07 F8 D6 03 48 8B 00 48 8B 58 08",
+    "offset_reference_rva": 24951640,
+    "offset_reference_bytes": "48 8D BB 28 03 00 00",
+    "provenance": "validated",
+    "note": "validated live 2026-09-22 in a fresh no-consume session: the chain resolved held inventory, automatically reacquired a deliberately cleared cache, drove a zero-delta Bullet heartbeat with no count change, and completed an absent-stack Pebble grant. After a full emulator restart at a different eboot base, the item persisted and an existing-stack Pebble grant completed without consumption. Death and character-switch validation remain pending"
+  },
+  "asserts": [
+    {
+      "name": "consume_hook",
+      "rva": 21861749,
+      "bytes": "44 89 E0 48 83 C4 28",
+      "provenance": "validated",
+      "note": "hook originals are validated; zeroed cave regions are an unused-space claim"
+    },
+    {
+      "name": "heartbeat_hook",
+      "rva": 29354114,
+      "bytes": "48 81 C4 E8 07 00 00",
+      "provenance": "validated",
+      "note": "hook originals are validated; zeroed cave regions are an unused-space claim"
+    },
+    {
+      "name": "hp_hook",
+      "rva": 29345271,
+      "bytes": "8B 97 F8 00 00 00",
+      "provenance": "published",
+      "note": "instruction observed by the validated HP capture table; install fails closed until it matches the live image"
+    },
+    {
+      "name": "inventory_root_reference",
+      "rva": 24951074,
+      "bytes": "48 8D 05 07 F8 D6 03 48 8B 00 48 8B 58 08",
+      "provenance": "validated",
+      "note": "static instruction witness for the inventory-root pointer chain"
+    },
+    {
+      "name": "inventory_offset_reference",
+      "rva": 24951640,
+      "bytes": "48 8D BB 28 03 00 00",
+      "provenance": "validated",
+      "note": "static instruction witness for the inventory-root pointer chain"
+    },
+    {
+      "name": "consume_cave",
+      "rva": 84785664,
+      "bytes": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "provenance": "observed",
+      "note": "hook originals are validated; zeroed cave regions are an unused-space claim"
+    },
+    {
+      "name": "heartbeat_cave",
+      "rva": 84786176,
+      "bytes": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "provenance": "observed",
+      "note": "hook originals are validated; zeroed cave regions are an unused-space claim"
+    },
+    {
+      "name": "hp_cave",
+      "rva": 84786432,
+      "bytes": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "provenance": "inferred",
+      "note": "spare gap between the heartbeat cave and state region; a mismatch refuses the native install"
+    },
+    {
+      "name": "state_region",
+      "rva": 84786688,
+      "bytes": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "provenance": "observed",
+      "note": "hook originals are validated; zeroed cave regions are an unused-space claim"
+    },
+    {
+      "name": "descriptor",
+      "rva": 84786784,
+      "bytes": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "provenance": "observed",
+      "note": "hook originals are validated; zeroed cave regions are an unused-space claim"
+    }
+  ],
+  "payload": {
+    "assembled_at_base": 0,
+    "source": "tools/bb_native_delivery/payload.py",
+    "source_of_truth": "historical Cheat Engine autoAssemble template plus native-only inventory-root heartbeat extension",
+    "provenance": "validated",
+    "note": "VALIDATED 2026-08-24 against a live shadPS4 process. The CE table was loaded and armed, both caves read back with tools/compare_ce_payload.py, and the only differences were MR-form vs RM-form encodings of three reg-to-reg movs (mov rdi,r13 x2; mov rsi,rsp; mov esi,eax) -- semantically identical instructions. The assembler was switched to CE's RM-form encoding, so the historical grant core remains byte-identical to what CE emits. The heartbeat now adds a hash-guarded static root refresh and sentinel-slot call. Its exact SELF path and assembled guards pass Unicorn; on 2026-09-22 the exact 190-byte heartbeat reacquired inventory without consumption, completed a no-change Bullet heartbeat, and delivered one absent-stack Pebble.",
+    "blobs": [
+      {
+        "name": "state_region",
+        "rva": 84786688,
+        "size": 112,
+        "bytes": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000FFFFFFFF0000000000000000840300B08403004000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "relocations": [],
+        "provenance": "validated",
+        "note": "initial request/state block"
+      },
+      {
+        "name": "consume_cave",
+        "rva": 84785664,
+        "size": 484,
+        "bytes": "4180BD8C000000000F85CA0100004C892DFB030000833DE4030000000F84B6010000833DD7030000030F8428010000833DCA030000020F8456010000C705BA030000000000008B051404000089042448C7442408000000008B051204000089442410C744241400000000498BFD488BF48B05EA03000025000000F03D000000800F84100000003D000000900F8414000000E9AA00000048B86072A80100000000E90F00000048B89073A80100000000E9000000008B15A6030000488D3D9F030000488B35C82E4600FFD08B059003000025000000F03D000000800F8556000000488D3D7903000048B87090A80100000000FFD0C70424FFFFFFFF48C744240800000000C7442410FFFFFFFF488BFC8B355C03000048B8A09AF20100000000FFD0488B4424080FB788BE000000488B0535030000894818498BFD488D35200300008B15BE02000048B8A0A04D0100000000FFD0E971000000C7059F02000000000000488B3DD0020000488B35F90200008B158F020000B9FFFFFFFF48B89075A80100000000FFD0488905D3020000E936000000C7056402000000000000498BFD8B358F0200008B1559020000488D0D7E0200004C8B057F0200004531C948B8A0944D0100000000FFD089053A020000C70534020000010000004489E04883C428E998D93FFC",
+        "relocations": [
+          {
+            "offset": 152,
+            "width": 8,
+            "target_rva": 27816544
+          },
+          {
+            "offset": 167,
+            "width": 8,
+            "target_rva": 27816848
+          },
+          {
+            "offset": 233,
+            "width": 8,
+            "target_rva": 27824240
+          },
+          {
+            "offset": 278,
+            "width": 8,
+            "target_rva": 32676512
+          },
+          {
+            "offset": 328,
+            "width": 8,
+            "target_rva": 21864608
+          },
+          {
+            "offset": 380,
+            "width": 8,
+            "target_rva": 27817360
+          },
+          {
+            "offset": 446,
+            "width": 8,
+            "target_rva": 21861536
+          }
+        ],
+        "provenance": "validated",
+        "note": "consume-return detour cave"
+      },
+      {
+        "name": "heartbeat_cave",
+        "rva": 84786176,
+        "size": 190,
+        "bytes": "833D49020000000F85A500000050488B051BF545004885C00F8488000000488B40084885C00F847B00000048052803000080B88C000000000F856800000081B888000000001000000F83580000004883B858000000000F844A0000004883B848000000000F843C0000004889059F01000058833D87010000000F8433000000488B3D8A010000BEFFFFFFFF31D231C94531C04531C948B8A0944D0100000000FFD0E90C00000048C7055F01000000000000584881C4E8070000E9CB2BB2FC",
+        "relocations": [
+          {
+            "offset": 151,
+            "width": 8,
+            "target_rva": 21861536
+          }
+        ],
+        "provenance": "validated",
+        "note": "idle root refresh and sentinel-slot heartbeat cave"
+      },
+      {
+        "name": "hp_cave",
+        "rva": 84786432,
+        "size": 56,
+        "bytes": "48893D290000008B97F8000000E9EB08B2FC0000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "relocations": [],
+        "provenance": "inferred",
+        "note": "capture RDI, replay mov edx,[rdi+F8], return; pointer cell is at cave+0x30"
+      },
+      {
+        "name": "consume_detour",
+        "rva": 21861749,
+        "size": 7,
+        "bytes": "E98624C0039090",
+        "relocations": [],
+        "provenance": "validated",
+        "note": "E9 rel32 + NOP pad over the original"
+      },
+      {
+        "name": "heartbeat_detour",
+        "rva": 29354114,
+        "size": 7,
+        "bytes": "E979D34D039090",
+        "relocations": [],
+        "provenance": "validated",
+        "note": "E9 rel32 + NOP pad over the original"
+      },
+      {
+        "name": "hp_detour",
+        "rva": 29345271,
+        "size": 6,
+        "bytes": "E904F74D0390",
+        "relocations": [],
+        "provenance": "inferred",
+        "note": "E9 rel32 + NOP over the HP read"
+      }
+    ]
+  },
+  "policy": {
+    "absent_blood_vial": "refused",
+    "absent_blood_vial_reason": "live reproduction created raw 0xF00003E8 '?ItemInfo?' instead of 0xB00003E8",
+    "equipment": "allowlist only; allocate a category-0 instance, resolve its backing object, and initialize current durability at object+0x18 from durabilityMax at EquipParamWeapon row+0xBE before ItemGrant",
+    "armor": "exact allowlist; category-1 allocator; Charred Hunter Garb insert and equip validated",
+    "blood_gems": "refused; category-8 lot ids require generation semantics not yet mapped",
+    "excluded": [
+      "Torch (ItemLot 20100000)",
+      "Rifle Spear (ItemLot 10000000)"
+    ],
+    "verify_polls": 20,
+    "hydration_verify_polls": 240,
+    "min_absent_polls": 40
+  }
+}

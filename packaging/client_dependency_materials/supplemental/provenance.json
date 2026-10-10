@@ -1,0 +1,104 @@
+{
+  "format": "bb-client-supplemental-notices-v1",
+  "notices": [
+    {
+      "file": "DoumanAsh_clipboard-win-3b27cf2bfd1a-LICENSE",
+      "packages": [
+        "clipboard-win"
+      ],
+      "repository": "DoumanAsh/clipboard-win",
+      "revision": "3b27cf2bfd1adcfa6e0264eb51c1025ddaf0f342",
+      "upstream_path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/DoumanAsh/clipboard-win/3b27cf2bfd1adcfa6e0264eb51c1025ddaf0f342/LICENSE",
+      "git_blob": "36b7cd93cdfbac762f5be4c6ce276df2ea6305c2",
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+    },
+    {
+      "file": "emilk_egui-af96e0373c18-LICENSE-APACHE",
+      "packages": [
+        "ecolor",
+        "eframe",
+        "egui",
+        "egui-winit",
+        "egui_glow",
+        "emath",
+        "epaint",
+        "epaint_default_fonts"
+      ],
+      "repository": "emilk/egui",
+      "revision": "af96e0373c18477b77236e2bfc89735af007b1c2",
+      "upstream_path": "LICENSE-APACHE",
+      "url": "https://raw.githubusercontent.com/emilk/egui/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-APACHE",
+      "git_blob": "11069edd79019f7dafbe3138841cf289209270dd",
+      "sha256": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90"
+    },
+    {
+      "file": "emilk_egui-af96e0373c18-LICENSE-MIT",
+      "packages": [
+        "ecolor",
+        "eframe",
+        "egui",
+        "egui-winit",
+        "egui_glow",
+        "emath",
+        "epaint",
+        "epaint_default_fonts"
+      ],
+      "repository": "emilk/egui",
+      "revision": "af96e0373c18477b77236e2bfc89735af007b1c2",
+      "upstream_path": "LICENSE-MIT",
+      "url": "https://raw.githubusercontent.com/emilk/egui/af96e0373c18477b77236e2bfc89735af007b1c2/LICENSE-MIT",
+      "git_blob": "673ea5f0505d6fa65c6a2b6a753c93b8e19d11b9",
+      "sha256": "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c"
+    },
+    {
+      "file": "brendanzab_gl-rs-ea503e8d5fb6-LICENSE",
+      "packages": [
+        "gl_generator"
+      ],
+      "repository": "brendanzab/gl-rs",
+      "revision": "ea503e8d5fb6d73c6030e6191ce738cd3bf3433e",
+      "upstream_path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/brendanzab/gl-rs/ea503e8d5fb6d73c6030e6191ce738cd3bf3433e/LICENSE",
+      "git_blob": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "brendanzab_gl-rs-f150967b1c44-LICENSE",
+      "packages": [
+        "khronos_api"
+      ],
+      "repository": "brendanzab/gl-rs",
+      "revision": "f150967b1c44ae888e6676f93f639ebc82771bdc",
+      "upstream_path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/brendanzab/gl-rs/f150967b1c44ae888e6676f93f639ebc82771bdc/LICENSE",
+      "git_blob": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "aclysma_profiling-8271551172eb-LICENSE-APACHE",
+      "packages": [
+        "profiling"
+      ],
+      "repository": "aclysma/profiling",
+      "revision": "8271551172eb6fa4cba47369aedd93790c623df9",
+      "upstream_path": "LICENSE-APACHE",
+      "url": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-APACHE",
+      "git_blob": "139dce95d473c201a8561ef17536314d8b8cda65",
+      "sha256": "10d30a673cd5e9349bdc02aeb48f14b3386d27d0da32df8f0a555d4aa16aa551"
+    },
+    {
+      "file": "aclysma_profiling-8271551172eb-LICENSE-MIT",
+      "packages": [
+        "profiling"
+      ],
+      "repository": "aclysma/profiling",
+      "revision": "8271551172eb6fa4cba47369aedd93790c623df9",
+      "upstream_path": "LICENSE-MIT",
+      "url": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT",
+      "git_blob": "6a84e059ad8b43e03c2b06bc2af4dc1d8442808d",
+      "sha256": "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333"
+    }
+  ],
+  "scope": "Exact upstream root notices missing from registry archives; vendored components and final distribution still need review."
+}

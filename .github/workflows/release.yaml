@@ -1,0 +1,758 @@
+# Manual review candidate: automatic push, PR, schedule, and tag triggers are disabled.
+name: release
+
+# Tag-triggered player release: pushing v* builds the full Windows launcher
+# package -- launcher, native tools, CE table, and the bb-ap-client built from
+# the pinned client commit -- and attaches the zip plus bloodborne.apworld to a
+# GitHub release, so a player needs no GitHub login to download.
+#
+# Two tag forms ship from here. A four-part vV.R.M.F tag (v0.1.0.0), the
+# Version.Release.Modification.Fixpack scheme, is a player release: published
+# as a normal, latest release, paired with the clients repo's bb-V.R.M.F tag.
+# Every other form (v0.1.0-beta.1, v0.1.0-signing-canary.2) is published as a
+# prerelease.
+#
+# The suppression regression build below is test output only. Player packages
+# carry an authored template and reconstruct the plan and binder locally.
+# Neither the regression binder nor extracted research inputs may be shipped.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create (e.g. v0.1.0.0 or v0.1.0-beta.1)"
+        required: true
+      client_ref:
+        description: "Reviewed client source ref (blank: packaging/client-public-source.json)"
+        default: ""
+      client_repository:
+        description: "Owner/repository of the published clean client source candidate"
+        required: true
+      allow_stale_client:
+        description: "Build even though the pin is behind the clients repo's main"
+        type: boolean
+        default: false
+      scan_only:
+        description: "Rescan an existing release without rebuilding it"
+        type: boolean
+        default: false
+      draft:
+        description: "Keep the release private to repository collaborators while it is tested"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  source-compliance:
+    name: public source contains no known game payloads
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python packaging/source_audit.py
+      - run: python -m unittest tests.test_source_audit tests.test_distribution_audit
+
+  # A release must ship a BBLauncher-AP fork that contains the one players
+  # already have. v0.2.0.9 and v0.2.0.10 shipped an older fork main without
+  # the shadPS4 IPC START fix that v0.2.0.8 had (#520), and the build and the
+  # fork's tests passed. The baseline is the release published most recently,
+  # not the nearest tag: v0.2.0.10 was tagged on a release branch, not on
+  # main, and a tag whose release never published shipped nothing.
+  # This runs first, so a backwards pin stops the release in seconds. A
+  # deliberate rollback is an Allow-BBLauncher-Pin-Rollback trailer
+  # (CONTRIBUTING.md, "The BBLauncher-AP pin").
+  bblauncher-pin:
+    name: BBLauncher pin contains the last release's
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.scan_only }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The previous release's pin and any rollback trailer since it come
+          # from history, and the check refuses a shallow checkout.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: The BBLauncher pin contains the previous release's pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          tag="$DISPATCH_TAG"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi
+          gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1000 \
+            --json tagName,publishedAt,isDraft > "$RUNNER_TEMP/releases.json"
+          python tools/check_bblauncher_pin.py --previous-release "$RUNNER_TEMP/releases.json" \
+            --release-tag "$tag"
+
+  package:
+    name: player release package
+    needs: [bblauncher-pin, source-compliance]
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.scan_only }}
+    runs-on: windows-latest
+    environment: release-signing
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve the release tag
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          if ("${{ github.ref_type }}" -eq "tag") { $tag = "${{ github.ref_name }}" }
+          if (-not $tag.StartsWith("v")) { throw "release tags must start with v: $tag" }
+          # Two tag forms ship from here. vV.R.M.F (v0.1.0.0) is a player
+          # release under the Version.Release.Modification.Fixpack scheme and
+          # is published as the latest, non-prerelease GitHub release. Anything
+          # else -- v0.1.0-beta.8, v0.1.0-signing-canary.2 -- stays a
+          # prerelease. packaging/version_metadata.py accepts both.
+          $prerelease = if ($tag -match '^v\d+\.\d+\.\d+\.\d+$') { "false" } else { "true" }
+          $draft = if ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ inputs.draft }}" -eq "true") { "true" } else { "false" }
+          "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_PRERELEASE=$prerelease" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_DRAFT=$draft" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.401
+
+      # THE SITE IS DEPLOYED FROM THIS TAG. tools/deploy_site.sh fetches site/wizard.html,
+      # site/checks.html and site/options-metadata.json at whatever release/CHANNELS.tsv calls
+      # stable, so a tag carrying a stale site/ publishes a wizard describing the PREVIOUS
+      # apworld -- and Archipelago does not error on an option the installed world has never
+      # heard of, it prints one buried line and generates the seed without it. Fail the release
+      # instead. The generators parse the world and import no Archipelago, so this costs nothing.
+      - name: site/ is current for this tag
+        shell: bash
+        run: |
+          python tools/dump_options_metadata.py
+          python tools/build_wizard.py
+          python tools/build_check_browser.py
+          python tools/gen_latest_json.py
+          git diff --exit-code -- site release || {
+            echo "::error::site/ is stale at ${RELEASE_TAG}. Regenerate it and re-tag: a release"
+            echo "::error::whose wizard describes the previous apworld is worse than no wizard."
+            exit 1
+          }
+
+      - name: Fetch the pinned SoulsFormatsNEXT packaging dependency
+        shell: pwsh
+        run: |
+          git clone https://github.com/soulsmods/SoulsFormatsNEXT.git _soulsformats
+          git -C _soulsformats checkout f2192ec0de9ec81b975cc5e622481daad0945d67
+
+      # The client commit a release ships is chosen in this repository, in a
+      # reviewed commit: packaging/client-ref.txt. A manual dispatch may
+      # override it for an experiment; the package manifest records whichever
+      # was used.
+      - name: Resolve the pinned AP client ref
+        id: client-pin
+        shell: pwsh
+        run: |
+          $mapping = Get-Content -LiteralPath packaging/client-public-source.json -Raw | ConvertFrom-Json
+          $pin = $mapping.public_source_revision
+          if ($pin -notmatch '^[0-9a-f]{40}$') { throw 'Public client source mapping must hold one full commit SHA' }
+          if (-not "${{ inputs.client_repository }}") { throw 'Publish the clean client source and supply client_repository before building' }
+          $override = "${{ github.event.inputs.client_ref }}"
+          $ref = if ($override) { $override } else { $pin }
+          "pin=$pin" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "ref=$ref" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Check out the AP client
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.client_repository }}
+          ref: ${{ steps.client-pin.outputs.ref }}
+          path: _client
+
+      - name: Resolve the AP client build stamp
+        id: client-sha
+        shell: pwsh
+        run: |
+          $sha = git -C _client rev-parse HEAD
+          "sha=$sha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          if (-not "${{ github.event.inputs.client_ref }}" -and $sha -ne "${{ steps.client-pin.outputs.pin }}") {
+            throw "checked-out client $sha is not the pinned ${{ steps.client-pin.outputs.pin }}"
+          }
+
+      # Shipping the pinned commit is not enough: the pin also has to be
+      # current. v0.1.0-beta.6 shipped the beta.5 client because nobody bumped
+      # packaging/client-ref.txt, and nothing in the release noticed. A pin
+      # behind the clients repo's main head is now a loud failure. A manual
+      # client_ref is an explicit experiment, and allow_stale_client is the
+      # deliberate escape hatch for re-cutting an old client on purpose.
+      - name: The client pin is current
+        if: ${{ !inputs.allow_stale_client && !github.event.inputs.client_ref }}
+        shell: pwsh
+        env:
+          PIN: ${{ steps.client-pin.outputs.pin }}
+        run: |
+          git -C _client fetch --depth=1 origin main
+          if ($LASTEXITCODE -ne 0) {
+            throw "could not fetch the selected public client repository main to check the pin"
+          }
+          $head = "$(git -C _client rev-parse FETCH_HEAD)".Trim()
+          if ($head -ne $env:PIN) {
+            $lines = @(
+              "packaging/client-public-source.json is behind selected client main.",
+              "  reviewed public client source: $env:PIN",
+              "  clients repo main head:   $head",
+              "",
+              "Fix it before tagging:",
+              "  1. Review and update packaging/client-public-source.json in its own pull request and let",
+              "     the packaging smoke prove the world/client pair before it merges.",
+              "  2. Re-tag the next beta from main once that pull request has landed.",
+              "     Never move a tag that has already been published.",
+              "",
+              "To ship the older client on purpose, dispatch this workflow with",
+              "allow_stale_client, or build a one-off with an explicit client_ref."
+            )
+            throw ($lines -join [Environment]::NewLine)
+          }
+          Write-Host "client pin $head is the clients repo's main head"
+
+      - name: Build the AP client (cargo release)
+        shell: pwsh
+        env:
+          BB_BUILD_SHA: ${{ steps.client-sha.outputs.sha }}
+          BB_RELEASE_VERSION: ${{ env.RELEASE_TAG }}
+        run: |
+          rustup toolchain install nightly-2026-09-30-x86_64-pc-windows-msvc --profile minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Rust toolchain installation failed' }
+          python packaging/build_client_materials.py --repository _client --work build/client-evidence --output build/client-materials
+          if ($LASTEXITCODE -ne 0) { throw 'Client build/material collection failed' }
+
+      - name: The built client carries the commit it was built from
+        shell: pwsh
+        run: |
+          $version = & _client\target\release\bb-ap-client.exe --version
+          $stamp = "${{ steps.client-sha.outputs.sha }}".Substring(0, 12)
+          if ($version -notmatch [regex]::Escape($stamp)) { throw "client --version '$version' does not carry build stamp $stamp" }
+          Write-Host "client $version"
+
+      - name: Install the pinned Windows packager
+        run: python -m pip install --disable-pip-version-check -r packaging/requirements-build.txt
+
+      - name: Restore reviewed private research inputs
+        env:
+          BB_PRIVATE_INPUTS_ZIP_URL: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_URL }}
+          BB_PRIVATE_INPUTS_ZIP_SHA256: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_SHA256 }}
+        run: python tools/fetch_private_ci_inputs.py
+      - name: Build the suppression binder from the inputs bundle
+        shell: pwsh
+        run: |
+          python tools/bb_inputs.py --verify
+          python tools/bb_inputs.py --extract work/inputs
+          ./tools/build_vanilla_suppression.ps1 `
+            -GameParam work/inputs/parambnd/gameparam.parambnd.dcx `
+            -Paramdef work/inputs/parambnd/paramdef.paramdefbnd.dcx `
+            -OutputRoot work/release-binder `
+            -SoulsFormatsNextRoot $PWD\_soulsformats `
+            -Apply
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: The binder plan matches the pin the world ships
+        shell: pwsh
+        run: python tools/check_suppression_plan_pin.py --manifest work/release-binder/build-manifest.json
+
+      # Before the launcher package, not after it: the package carries this file
+      # at worlds/bloodborne.apworld so the launcher can install it into a
+      # player's Archipelago installation. It is still attached to the release
+      # on its own for anyone who prefers to copy it by hand.
+      - name: Package the apworld
+        shell: pwsh
+        run: ./build.ps1 -Apworld
+
+      - name: Build the launcher package
+        shell: pwsh
+        run: >-
+          ./packaging/build_launcher.ps1
+          -SoulsFormatsNextRoot $PWD\_soulsformats
+          -ClientPath $PWD\_client\target\release\bb-ap-client.exe
+          -ClientMaterials $PWD\build\client-materials
+          -ClientRef ${{ steps.client-sha.outputs.sha }}
+          -ApworldPath $PWD\build\bloodborne.apworld
+          -ReleaseVersion $env:RELEASE_TAG
+          -NoArchive
+
+      - name: Reject extracted game inputs in the launcher package
+        shell: pwsh
+        run: |
+          python packaging/distribution_audit.py build/BloodborneAPLauncher
+          if ($LASTEXITCODE -ne 0) { throw "launcher distribution data audit failed" }
+
+      - name: Packaging smoke - the frozen launcher loads every apworld table and finds its tools
+        shell: pwsh
+        run: |
+          $process = Start-Process `
+            -FilePath "$PWD\build\BloodborneAPLauncher\BloodborneAPLauncher.exe" `
+            -ArgumentList @("--self-check", "$PWD\work\self-check.json") `
+            -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            if (Test-Path work\self-check.json) { Get-Content work\self-check.json }
+            throw "launcher self-check failed with exit code $($process.ExitCode)"
+          }
+          $report = Get-Content work\self-check.json -Raw | ConvertFrom-Json
+          if (-not $report.ok) { Get-Content work\self-check.json; throw "launcher self-check reported problems" }
+          Get-Content work\self-check.json
+      - name: Packaging smoke - the built client accepts the widest contract this apworld emits
+        shell: pwsh
+        run: |
+          python tools/export_runtime_contract.py --output work\contract.json
+          & "$PWD\build\BloodborneAPLauncher\tools\bb-ap-client.exe" --check-contract "$PWD\work\contract.json"
+          if ($LASTEXITCODE -ne 0) { throw "the built client refuses or would park items from the built apworld's contract" }
+      - name: Verify Windows version metadata
+        shell: pwsh
+        run: >-
+          ./packaging/verify_version_metadata.ps1
+          -PackageRoot $PWD\build\BloodborneAPLauncher
+          -ReleaseVersion $env:RELEASE_TAG
+
+      - name: Read pinned BBLauncher source
+        id: bblauncher
+        shell: pwsh
+        run: |
+          $ref = (Get-Content packaging/bblauncher-ref.txt -Raw).Trim()
+          if ($ref -notmatch '^[0-9a-f]{40}$') { throw 'BBLauncher pin must be a full commit SHA' }
+          "ref=$ref" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/checkout@v4
+        with:
+          repository: 4laric/BB_Launcher-AP
+          ref: ${{ steps.bblauncher.outputs.ref }}
+          path: _bblauncher
+          submodules: recursive
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.0'
+          arch: win64_msvc2022_64
+          modules: 'qtmultimedia qtimageformats qtwebview qtwebsockets'
+          setup-python: false
+          cache: true
+
+      - name: Build and test BBLauncher against this release backend
+        shell: pwsh
+        run: |
+          python -m pip install pathspec pyyaml schema jellyfish websockets platformdirs typing_extensions orjson colorama certifi bsdiff4 jinja2
+          if ($LASTEXITCODE -ne 0) { throw 'BBLauncher test dependencies failed to install' }
+          ./packaging/build_bblauncher.ps1 -ForkSourceRoot $PWD\_bblauncher -QtRoot $env:QT_ROOT_DIR
+
+      - name: Acquire matching Qt source archives
+        shell: pwsh
+        run: |
+          python -m pip install aqtinstall==3.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'Qt source acquisition dependency failed' }
+          python packaging/prepare_qt_sources.py build/qt-source-materials
+          if ($LASTEXITCODE -ne 0) { throw 'Qt source acquisition or hash verification failed' }
+
+      - name: Package and smoke BBLauncher with the matching release tools
+        shell: pwsh
+        run: >-
+          ./packaging/build_fork_bundle.ps1
+          -ForkExecutable $PWD\_bblauncher\build-ap-release\BB_Launcher.exe
+          -ForkSourceRoot $PWD\_bblauncher
+          -QtBin "$env:QT_ROOT_DIR\bin"
+          -QtSourceArchives $PWD\build\qt-source-materials\archives
+          -ToolsDirectory $PWD\build\BloodborneAPLauncher\tools
+          -ClientPath $PWD\_client\target\release\bb-ap-client.exe
+          -ClientRef ${{ steps.client-sha.outputs.sha }}
+          -ReleaseVersion $env:RELEASE_TAG
+          -ApworldPath $PWD\build\bloodborne.apworld
+          -OutputRoot $PWD\build\fork-release
+
+      - name: Reject extracted game inputs in the BBLauncher bundle
+        shell: pwsh
+        run: |
+          python packaging/distribution_audit.py build/fork-release/BBLauncher-AP
+          if ($LASTEXITCODE -ne 0) { throw "BBLauncher distribution data audit failed" }
+
+      - name: Azure login for Artifact Signing
+        uses: azure/login@8216e11d8cd9b42fe925c852af8e76311ff067ac
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Authenticode-sign first-party executables
+        uses: azure/artifact-signing-action@c0ae2c1d0c1847ab81ac0ab8521bee597cfedd30
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_CERTIFICATE_PROFILE_NAME }}
+          files: |
+            ${{ github.workspace }}\build\BloodborneAPLauncher\BloodborneAPLauncher.exe
+            ${{ github.workspace }}\build\BloodborneAPLauncher\tools\bb-ap-client.exe
+            ${{ github.workspace }}\build\BloodborneAPLauncher\tools\BBEnemizerPlanner\BBEnemizerPlanner.exe
+            ${{ github.workspace }}\build\BloodborneAPLauncher\tools\BBEnemizerWriter.exe
+            ${{ github.workspace }}\build\BloodborneAPLauncher\tools\BBSuppressionWriter.exe
+            ${{ github.workspace }}\build\BloodborneAPLauncher\tools\BBToastWriter.exe
+            ${{ github.workspace }}\build\BloodborneAPLauncher\tools\BBEventWriter.exe
+            ${{ github.workspace }}\build\BloodborneAPLauncher\tools\MSBBMiner.exe
+            ${{ github.workspace }}\build\BloodborneAPLauncher\tools\BBBossEncounterBuilder\BBBossEncounterBuilder.exe
+            ${{ github.workspace }}\build\fork-release\BBLauncher-AP\BBLauncher-AP.exe
+            ${{ github.workspace }}\build\fork-release\BBLauncher-AP\ap_backend\bb-ap-backend.exe
+            ${{ github.workspace }}\build\fork-release\BBLauncher-AP\ap_backend\ap-client\bb-ap-client.exe
+            ${{ github.workspace }}\build\fork-release\BBLauncher-AP\ap_backend\tools\bb-ap-client.exe
+            ${{ github.workspace }}\build\fork-release\BBLauncher-AP\ap_backend\tools\BBEnemizerPlanner\BBEnemizerPlanner.exe
+            ${{ github.workspace }}\build\fork-release\BBLauncher-AP\ap_backend\tools\BBBossEncounterBuilder\BBBossEncounterBuilder.exe
+            ${{ github.workspace }}\build\fork-release\BBLauncher-AP\ap_backend\tools\BBEnemizerWriter.exe
+            ${{ github.workspace }}\build\fork-release\BBLauncher-AP\ap_backend\tools\BBSuppressionWriter.exe
+            ${{ github.workspace }}\build\fork-release\BBLauncher-AP\ap_backend\tools\BBToastWriter.exe
+            ${{ github.workspace }}\build\fork-release\BBLauncher-AP\ap_backend\tools\BBEventWriter.exe
+            ${{ github.workspace }}\build\fork-release\BBLauncher-AP\ap_backend\tools\MSBBMiner.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+
+      - name: Verify signatures and create the final signed archive
+        shell: pwsh
+        run: |
+          $package = Join-Path $PWD "build\BloodborneAPLauncher"
+          $catalog = @(
+            "BloodborneAPLauncher.exe",
+            "tools\bb-ap-client.exe",
+            "tools\BBEnemizerPlanner\BBEnemizerPlanner.exe",
+            "tools\BBEnemizerWriter.exe",
+            "tools\BBSuppressionWriter.exe",
+            "tools\BBToastWriter.exe",
+            "tools\BBEventWriter.exe",
+            "tools\MSBBMiner.exe",
+            "tools\BBBossEncounterBuilder\BBBossEncounterBuilder.exe"
+          )
+          $expected = $env:EXPECTED_SIGNER_SUBJECT
+          foreach ($relative in $catalog) {
+            $path = Join-Path $package $relative
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Signing catalog file is missing: $relative"
+            }
+            $signature = Get-AuthenticodeSignature -LiteralPath $path
+            if ($signature.Status -ne "Valid") {
+              throw "Authenticode verification failed for ${relative}: $($signature.Status) $($signature.StatusMessage)"
+            }
+            if (-not $signature.TimeStamperCertificate) {
+              throw "Authenticode timestamp is missing for $relative"
+            }
+            if ($expected -and $signature.SignerCertificate.Subject -ne $expected) {
+              throw "Unexpected signer for ${relative}: $($signature.SignerCertificate.Subject)"
+            }
+            Write-Host "VERIFIED $relative | $($signature.SignerCertificate.Subject) | timestamp $($signature.TimeStamperCertificate.Subject)"
+          }
+
+          # Signing changes executable bytes, so refresh the package's own hash inventory before
+          # creating the ZIP that will be hashed, attested, released, and submitted to VirusTotal.
+          $manifestPath = Join-Path $package "package-manifest.json"
+          $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+          $manifest.files = @(
+            Get-ChildItem -LiteralPath $package -File -Recurse |
+              Where-Object FullName -ne $manifestPath |
+              Sort-Object FullName |
+              ForEach-Object {
+                [ordered]@{
+                  path = $_.FullName.Substring($package.Length + 1).Replace("\", "/")
+                  size = $_.Length
+                  sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                }
+              }
+          )
+          $client = Join-Path $package "tools\bb-ap-client.exe"
+          $manifest.client.sha256 = (Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText(
+            $manifestPath,
+            ($manifest | ConvertTo-Json -Depth 8),
+            [Text.UTF8Encoding]::new($false)
+          )
+          Compress-Archive -LiteralPath $package `
+            -DestinationPath "build\BloodborneAPLauncher-win-x64.zip" `
+            -CompressionLevel Optimal
+        env:
+          EXPECTED_SIGNER_SUBJECT: ${{ vars.ARTIFACT_SIGNING_EXPECTED_SUBJECT }}
+
+      - name: Verify signed BBLauncher and create its final archive
+        shell: pwsh
+        run: |
+          ./packaging/finalize_fork_release.ps1 -PackageRoot $PWD\build\fork-release\BBLauncher-AP -ArchivePath $PWD\build\BBLauncher-AP-win-x64.zip -ExpectedSignerSubject $env:EXPECTED_SIGNER_SUBJECT
+          python packaging/smoke_fork_bundle.py build/fork-release/BBLauncher-AP
+          if ($LASTEXITCODE -ne 0) { throw 'Signed BBLauncher smoke failed' }
+        env:
+          EXPECTED_SIGNER_SUBJECT: ${{ vars.ARTIFACT_SIGNING_EXPECTED_SUBJECT }}
+
+      - name: Attest the release artifacts
+        if: env.RELEASE_DRAFT != 'true'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            build/BloodborneAPLauncher-win-x64.zip
+            build/BBLauncher-AP-win-x64.zip
+            build/bloodborne.apworld
+
+      - name: Hash the release artifacts
+        shell: pwsh
+        run: |
+          $lines = @("", "## Artifact hashes (SHA-256, built by this workflow run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID)")
+          foreach ($f in "build\BloodborneAPLauncher-win-x64.zip","build\BBLauncher-AP-win-x64.zip","build\bloodborne.apworld") {
+            $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            $lines += "``$h``  $(Split-Path $f -Leaf)"
+          }
+          $lines += @("", "## Source and build instructions",
+            "- [Backend and release build scripts](https://github.com/${{ github.repository }}/tree/$env:GITHUB_SHA)",
+            "- [BBLauncher source](https://github.com/4laric/BB_Launcher-AP/tree/${{ steps.bblauncher.outputs.ref }}) (including pinned submodules)",
+            "- [AP client source](https://github.com/${{ inputs.client_repository }}/tree/${{ steps.client-sha.outputs.sha }})")
+          Add-Content packaging\PACKAGE-README.txt ($lines -join "`n")
+
+      - name: Publish the release with the package zip
+        shell: pwsh
+        run: |
+          # A four-part vV.R.M.F tag is a player release: not a prerelease, and
+          # marked latest. Every other tag form stays a prerelease.
+          #
+          # Each branch spells its whole gh command out. Splatting the differing
+          # flags into the call from a PowerShell array reached gh as a bare
+          # "-" instead, and failed the first v0.1.0.0 release with "no matches
+          # found for -", so every flag here is a literal argument and nothing
+          # is expanded into the argument list.
+          $isPrerelease = $env:RELEASE_PRERELEASE -eq "true"
+          $isDraft = $env:RELEASE_DRAFT -eq "true"
+          # A moved tag rebuilds the same release. Keep its existing downloads
+          # until signing, smoke checks, attestation and hashing pass.
+          $releaseJson = gh release view "$env:RELEASE_TAG" --repo ${{ github.repository }} --json isDraft 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $existingIsDraft = ($releaseJson | ConvertFrom-Json).isDraft
+            if ($isDraft -and -not $existingIsDraft) {
+              throw "Refusing to upload draft artifacts into the existing published release $env:RELEASE_TAG"
+            }
+            gh release upload "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+              build/BloodborneAPLauncher-win-x64.zip build/BBLauncher-AP-win-x64.zip build/bloodborne.apworld --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Replacing release artifacts failed" }
+            if ($isDraft) {
+              # --latest accepts only true here; GitHub's API rejects any
+              # make_latest value (even false) alongside draft:true with
+              # "Latest release cannot be draft or prerelease" (HTTP 422),
+              # so the flag is omitted entirely rather than passed as false.
+              # --target keeps a moved tag's stored commit correct even
+              # though this is an edit of an existing draft, not a create.
+              gh release edit "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --notes-file packaging/PACKAGE-README.txt --draft --target "$env:GITHUB_SHA"
+            } elseif ($isPrerelease) {
+              # --draft=false clears a draft left over from an earlier draft
+              # dispatch of this same tag. Without it, gh leaves the release
+              # marked draft:true because this edit never mentions --draft,
+              # and a later publish of the same tag fails with "Latest
+              # release cannot be draft or prerelease" even though this
+              # command's own flags look right.
+              gh release edit "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --notes-file packaging/PACKAGE-README.txt --draft=false --prerelease
+            } else {
+              # Same reason as the prerelease branch above: an existing
+              # release from a prior draft dispatch stays draft:true unless
+              # --draft=false is passed here too, which then makes --latest
+              # fail with HTTP 422 "Latest release cannot be draft or
+              # prerelease" -- not because --latest itself is wrong, but
+              # because the release was still draft going into this edit.
+              gh release edit "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --notes-file packaging/PACKAGE-README.txt --draft=false --prerelease=false --latest
+            }
+            if ($LASTEXITCODE -ne 0) { throw "Updating release hashes failed" }
+          } else {
+            if ($isDraft) {
+              # Same reason as the edit branch above: --latest is never
+              # passed for a draft, not even as false.
+              gh release create "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --target "$env:GITHUB_SHA" `
+                --title "Bloodborne Archipelago $env:RELEASE_TAG" `
+                --notes-file packaging/PACKAGE-README.txt --draft `
+                build/BloodborneAPLauncher-win-x64.zip build/BBLauncher-AP-win-x64.zip build/bloodborne.apworld
+            } elseif ($isPrerelease) {
+              gh release create "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --title "Bloodborne Archipelago $env:RELEASE_TAG" `
+                --notes-file packaging/PACKAGE-README.txt --prerelease `
+                build/BloodborneAPLauncher-win-x64.zip build/BBLauncher-AP-win-x64.zip build/bloodborne.apworld
+            } else {
+              gh release create "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --title "Bloodborne Archipelago $env:RELEASE_TAG" `
+                --notes-file packaging/PACKAGE-README.txt --latest `
+                build/BloodborneAPLauncher-win-x64.zip build/BBLauncher-AP-win-x64.zip build/bloodborne.apworld
+            }
+            if ($LASTEXITCODE -ne 0) { throw "Creating the release failed" }
+          }
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  virustotal:
+    name: publish VirusTotal results
+    needs: package
+    if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.draft) && (needs.package.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.scan_only)) }}
+    runs-on: windows-latest
+    continue-on-error: true
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+    steps:
+      - name: Resolve the release tag
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          if ("${{ github.ref_type }}" -eq "tag") { $tag = "${{ github.ref_name }}" }
+          if (-not $tag.StartsWith("v")) { throw "release tags must start with v: $tag" }
+          # Two tag forms ship from here. vV.R.M.F (v0.1.0.0) is a player
+          # release under the Version.Release.Modification.Fixpack scheme and
+          # is published as the latest, non-prerelease GitHub release. Anything
+          # else -- v0.1.0-beta.8, v0.1.0-signing-canary.2 -- stays a
+          # prerelease. packaging/version_metadata.py accepts both.
+          $prerelease = if ($tag -match '^v\d+\.\d+\.\d+\.\d+$') { "false" } else { "true" }
+          "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_PRERELEASE=$prerelease" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: VirusTotal API key is not configured
+        if: env.VIRUSTOTAL_API_KEY == ''
+        shell: pwsh
+        run: Write-Warning "Skipping VirusTotal publication because VIRUSTOTAL_API_KEY is unavailable."
+
+      - name: Scan release artifacts and publish permalinks
+        if: env.VIRUSTOTAL_API_KEY != ''
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path scan -Force | Out-Null
+          gh release download "$env:RELEASE_TAG" `
+            --repo "${{ github.repository }}" `
+            --dir scan `
+            --pattern BloodborneAPLauncher-win-x64.zip `
+            --pattern bloodborne.apworld
+
+          $archive = Join-Path $PWD "scan\BloodborneAPLauncher-win-x64.zip"
+          $expanded = Join-Path $PWD "scan\expanded"
+          Expand-Archive -LiteralPath $archive -DestinationPath $expanded
+          $scanTargets = @(
+            [pscustomobject]@{ Label = "BloodborneAPLauncher-win-x64.zip"; Path = $archive },
+            [pscustomobject]@{ Label = "bloodborne.apworld"; Path = (Join-Path $PWD "scan\bloodborne.apworld") },
+            [pscustomobject]@{ Label = "BloodborneAPLauncher.exe"; Path = (Join-Path $expanded "BloodborneAPLauncher\BloodborneAPLauncher.exe") },
+            [pscustomobject]@{ Label = "tools/bb-ap-client.exe"; Path = (Join-Path $expanded "BloodborneAPLauncher\tools\bb-ap-client.exe") },
+            [pscustomobject]@{ Label = "tools/BBEnemizerPlanner/BBEnemizerPlanner.exe"; Path = (Join-Path $expanded "BloodborneAPLauncher\tools\BBEnemizerPlanner\BBEnemizerPlanner.exe") },
+            [pscustomobject]@{ Label = "tools/BBSuppressionWriter.exe"; Path = (Join-Path $expanded "BloodborneAPLauncher\tools\BBSuppressionWriter.exe") },
+            [pscustomobject]@{ Label = "tools/BBEnemizerWriter.exe"; Path = (Join-Path $expanded "BloodborneAPLauncher\tools\BBEnemizerWriter.exe") },
+            [pscustomobject]@{ Label = "tools/BBToastWriter.exe"; Path = (Join-Path $expanded "BloodborneAPLauncher\tools\BBToastWriter.exe") },
+            [pscustomobject]@{ Label = "tools/BBEventWriter.exe"; Path = (Join-Path $expanded "BloodborneAPLauncher\tools\BBEventWriter.exe") },
+            [pscustomobject]@{ Label = "tools/MSBBMiner.exe"; Path = (Join-Path $expanded "BloodborneAPLauncher\tools\MSBBMiner.exe") }
+          )
+          # Older releases predate BBLauncher; scan-only remains usable for them.
+          $assetNames = gh release view "$env:RELEASE_TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name'
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect release assets for scanning' }
+          if ($assetNames -contains 'BBLauncher-AP-win-x64.zip') {
+            gh release download "$env:RELEASE_TAG" --repo "${{ github.repository }}" --dir scan --pattern BBLauncher-AP-win-x64.zip
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot download BBLauncher release for scanning' }
+            $forkArchive = Join-Path $PWD 'scan\BBLauncher-AP-win-x64.zip'
+            $forkExpanded = Join-Path $PWD 'scan\fork-expanded'
+            Expand-Archive -LiteralPath $forkArchive -DestinationPath $forkExpanded
+            $scanTargets += [pscustomobject]@{ Label = 'BBLauncher-AP-win-x64.zip'; Path = $forkArchive }
+            foreach ($relative in @('BBLauncher-AP.exe', 'ap_backend\bb-ap-backend.exe', 'ap_backend\tools\BBBossEncounterBuilder\BBBossEncounterBuilder.exe')) {
+              $scanTargets += [pscustomobject]@{ Label = "BBLauncher-AP/$relative"; Path = (Join-Path $forkExpanded "BBLauncher-AP\$relative") }
+            }
+          }
+          foreach ($target in $scanTargets) {
+            if (-not (Test-Path -LiteralPath $target.Path -PathType Leaf)) {
+              throw "VirusTotal scan target is missing: $($target.Label) ($($target.Path))"
+            }
+          }
+
+          $headers = @{ "x-apikey" = $env:VIRUSTOTAL_API_KEY }
+          $lines = @("", "## VirusTotal")
+          foreach ($target in $scanTargets) {
+            $path = Get-Item -LiteralPath $target.Path
+            if ($path.Length -gt 32MB) {
+              $uploadUrl = (Invoke-RestMethod `
+                -Uri "https://www.virustotal.com/api/v3/files/upload_url" `
+                -Headers $headers).data
+            } else {
+              $uploadUrl = "https://www.virustotal.com/api/v3/files"
+            }
+
+            # PowerShell 7.5's multipart encoder produced a body VirusTotal
+            # rejected as malformed for the signed large-file upload URL.
+            # curl's file form encoder is available on windows-latest and is
+            # also the request shape documented by VirusTotal.
+            $uploadJson = & curl.exe `
+              --silent `
+              --show-error `
+              --fail-with-body `
+              --request POST `
+              --url $uploadUrl `
+              --header "x-apikey: $env:VIRUSTOTAL_API_KEY" `
+              --form "file=@$($path.FullName)"
+            if ($LASTEXITCODE -ne 0) {
+              throw "VirusTotal upload failed for $($path.Name) (curl exit $LASTEXITCODE)"
+            }
+            $upload = $uploadJson | ConvertFrom-Json
+            if (-not $upload.data.id) {
+              throw "VirusTotal upload returned no analysis id for $($path.Name)"
+            }
+            $analysisId = $upload.data.id
+            $analysis = $null
+            # Keep the public API cadence below four requests per minute even
+            # when an analysis completes on the first poll.
+            Start-Sleep -Seconds 16
+            for ($attempt = 1; $attempt -le 12; $attempt++) {
+              $analysis = Invoke-RestMethod `
+                -Uri "https://www.virustotal.com/api/v3/analyses/$analysisId" `
+                -Headers $headers
+              if ($analysis.data.attributes.status -eq "completed") { break }
+              Start-Sleep -Seconds 15
+            }
+
+            $sha256 = (Get-FileHash $path.FullName -Algorithm SHA256).Hash.ToLower()
+            $permalink = "https://www.virustotal.com/gui/file/$sha256"
+            $stats = $analysis.data.attributes.stats
+            if ($stats) {
+              $detections = [int]$stats.malicious + [int]$stats.suspicious
+              $total = 0
+              foreach ($property in $stats.PSObject.Properties) {
+                $total += [int]$property.Value
+              }
+              $summary = "$detections/$total engines at publish time"
+            } else {
+              $summary = "analysis still running at publish time"
+            }
+            $lines += "- $($target.Label): $permalink ($summary)"
+            Start-Sleep -Seconds 16
+          }
+
+          $notesPath = Join-Path $PWD "release-notes.md"
+          gh release view "$env:RELEASE_TAG" `
+            --repo "${{ github.repository }}" `
+            --json body `
+            --jq .body | Set-Content $notesPath
+          $notes = Get-Content $notesPath -Raw
+          $notes = $notes -replace '(?ms)\r?\n## VirusTotal\s*\r?\n.*\z', ''
+          Set-Content $notesPath $notes.TrimEnd()
+          Add-Content $notesPath ($lines -join "`n")
+          gh release edit "$env:RELEASE_TAG" `
+            --repo "${{ github.repository }}" `
+            --notes-file $notesPath

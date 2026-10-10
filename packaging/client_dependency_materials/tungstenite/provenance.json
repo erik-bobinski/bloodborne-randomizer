@@ -1,0 +1,10 @@
+{
+  "format": "bb-client-git-source-verification-v1",
+  "repository": "https://github.com/openai-oss-forks/tungstenite-rs",
+  "revision": "4fffad30fe373adbdcffab9545e9e9bf4f2fc19f",
+  "git_tree": "5b612114e9fdbdfb92194b69c05742313ba117d0",
+  "files_verified": 888,
+  "archive_sha256": "faf6a79dec3891e52e87c862b9965e49f50a682ba03a4f08d4dd45fdf578076f",
+  "tracked_cache_matches_revision": true,
+  "untracked_cargo_marker_excluded": true
+}

@@ -1,0 +1,61 @@
+{
+  "routes": 315,
+  "seeds": "0..999",
+  "allow_self": false,
+  "observed_pairings": 254,
+  "largest_concentrations": [
+    {
+      "arena": "moon-presence",
+      "donor": "gehrman",
+      "count": 774,
+      "percent": 77.4
+    },
+    {
+      "arena": "micolash",
+      "donor": "moon-presence",
+      "count": 755,
+      "percent": 75.5
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "donor": "ludwig",
+      "count": 730,
+      "percent": 73.0
+    },
+    {
+      "arena": "living-failures",
+      "donor": "lady-maria",
+      "count": 637,
+      "percent": 63.7
+    },
+    {
+      "arena": "celestial-emissary",
+      "donor": "shadows-of-yharnam",
+      "count": 605,
+      "percent": 60.5
+    },
+    {
+      "arena": "gehrman",
+      "donor": "abhorrent-beast",
+      "count": 499,
+      "percent": 49.9
+    },
+    {
+      "arena": "gehrman",
+      "donor": "watchdog-of-the-old-lords",
+      "count": 460,
+      "percent": 46.0
+    },
+    {
+      "arena": "ebrietas",
+      "donor": "orphan-of-kos",
+      "count": 407,
+      "percent": 40.7
+    }
+  ],
+  "donor_peak_percent": {
+    "father-gascoigne": 17.2,
+    "mergos-wet-nurse": 24.0,
+    "beast-possessed-soul": 17.8
+  }
+}

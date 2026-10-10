@@ -1,0 +1,11 @@
+# Linux standalone release tests. Private fixtures must be absent.
+total	148
+max_skips	0
+no_skip_module	test_standalone_app	44
+no_skip_module	test_standalone_boss_build	10
+no_skip_module	test_standalone_boss_inputs	4
+no_skip_module	test_standalone_build	15
+no_skip_module	test_standalone_mod_export	13
+no_skip_module	test_standalone_package	21
+no_skip_module	test_standalone_randomizer	8
+no_skip_module	test_standalone_release	33

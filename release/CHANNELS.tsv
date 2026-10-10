@@ -1,0 +1,26 @@
+# CHANNELS.tsv -- which TAG each published channel currently points at. Append-only.
+#
+# THE CHANNEL IS A POINTER, NOT A VERSION SUFFIX, and that is forced rather than chosen:
+# Archipelago calls tuplize_version() on archipelago.json's world_version when it loads an apworld,
+# and that raises on any prerelease form ('0.1.0-beta.5' -> ValueError). A suffix would be a
+# load-time crash, not a label. So the apworld keeps a strict X.Y.Z world_version, the RELEASE
+# carries the -beta.N tag, and a channel names one tag.
+#
+# Promotion is a new ROW, never an edit: "when did stable last move, and to what" is a question
+# somebody will ask after a bad release, and an overwritten cell cannot answer it.
+#
+# EVERY BLOODBORNE RELEASE WAS A GITHUB PRERELEASE UNTIL v0.1.0.0; V.R.M.F tags publish as normal
+# latest releases. The ledger remains the pointer regardless: the site resolves a channel by this
+# file, not by GitHub's prerelease flag -- the flag is UI. Draft releases stay excluded. See
+# SPEC-peliarch-bloodborne.md 2.4.
+#
+# Website label: `beta -> main` is the Development channel. There is no rolling `dev` release for
+# Bloodborne yet, so the Development block on /downloads stays hidden until there is one.
+#
+# channel	tag	promoted_on	note
+stable	v0.1.0-beta.5	2026-09-07	newest tag at the time this ledger was created; the first release the site serves
+beta	main	2026-09-07	development follows main
+stable	v0.1.0.2	2026-09-08	first V.R.M.F release; carries the apworld-in-zip launcher install, distinct umbilical cords, dropsanity rewrite, client bb-0.1.0.1
+stable	v0.1.0.3	2026-09-18	client bb-0.1.0.3: follows the loaded shadPS4 save instead of refusing item delivery and checks on a save-identity mismatch; also ships the enemizer/AI-import work
+stable	v0.1.0.4	2026-09-21	physical pickup names for every mapped check including filler; automatic English archive selection; client bb-0.1.0.4
+stable	v0.2.0.9	2026-09-30	boss placement and controller fixes, enemy randomization updates, current client and BBLauncher pins

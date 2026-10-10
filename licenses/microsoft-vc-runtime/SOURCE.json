@@ -1,0 +1,7 @@
+{
+  "format": "bb-microsoft-runtime-terms-v1",
+  "upstream_url": "https://visualstudio.microsoft.com/wp-content/uploads/2021/09/Visual-C-Runtime-2015-2022-License-1.docx",
+  "original_docx_sha256": "f1e3d56ceb2ad68aae0711b910375009e651ac5530fa0760f0dea6e81e54fae1",
+  "plaintext_note": "LICENSE.txt is extracted paragraph text for convenient reading; LICENSE.docx preserves the complete original document.",
+  "publisher_distribution_terms": "https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution"
+}

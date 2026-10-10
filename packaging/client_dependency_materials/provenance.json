@@ -1,0 +1,68 @@
+{
+  "format": "bb-client-reviewed-dependency-materials-v1",
+  "client_revision": "6d537f2141567607625b69ececac3d2d5feb9f9b",
+  "packages": [
+    {
+      "name": "dynasm",
+      "version": "3.2.1",
+      "license": "MPL-2.0",
+      "archive_sha256": "7f7d4c414c94bc830797115b8e5f434d58e7e80cb42ba88508c14bc6ea270625",
+      "source_archive": "dynasm-3.2.1.crate",
+      "repository": "https://github.com/CensoredUsername/dynasm-rs",
+      "vcs": {
+        "git": {
+          "sha1": "00dc400ac0a553b378b86e797c886c0b585ecf35"
+        },
+        "path_in_vcs": "plugin"
+      },
+      "notice_paths": [],
+      "archive_members": 35
+    },
+    {
+      "name": "dynasmrt",
+      "version": "3.2.1",
+      "license": "MPL-2.0",
+      "archive_sha256": "602f7458a3859195fb840e6e0cce5f4330dd9dfbfece0edaf31fe427af346f55",
+      "source_archive": "dynasmrt-3.2.1.crate",
+      "repository": "https://github.com/CensoredUsername/dynasm-rs",
+      "vcs": {
+        "git": {
+          "sha1": "00dc400ac0a553b378b86e797c886c0b585ecf35"
+        },
+        "path_in_vcs": "runtime"
+      },
+      "notice_paths": [],
+      "archive_members": 14
+    },
+    {
+      "name": "epaint_default_fonts",
+      "version": "0.32.3",
+      "license": "(MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0",
+      "archive_sha256": "1537accc50c9cab5a272c39300bdd0dd5dca210f6e5e8d70be048df9596e7ca2",
+      "source_archive": "epaint_default_fonts-0.32.3.crate",
+      "repository": "https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts",
+      "vcs": {
+        "git": {
+          "sha1": "af96e0373c18477b77236e2bfc89735af007b1c2"
+        },
+        "path_in_vcs": "crates/epaint_default_fonts"
+      },
+      "notice_paths": [
+        "epaint_default_fonts-0.32.3/fonts/emoji-icon-font-mit-license.txt"
+      ],
+      "archive_members": 14
+    }
+  ],
+  "supplemental_dynasm_license": {
+    "url": "https://raw.githubusercontent.com/CensoredUsername/dynasm-rs/00dc400ac0a553b378b86e797c886c0b585ecf35/LICENSE",
+    "git_blob": "fa0086a952236971ab37901954d596efae9f4af6",
+    "sha256": "4b89d4518bd135ab4ee154a7bce722246b57a98c3d7efc1a09409898160c2bd1"
+  },
+  "font_notice_sha256": {
+    "Hack-Regular.txt": "47c0cccbeec7e8614548cc485588b28149e7874188df5f41b36efebcee285c87",
+    "OFL.txt": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+    "UFL.txt": "2f0015108d68627bd788d313f529c21ff4da2c2c42a5e1f3883acc83480f9002",
+    "emoji-icon-font-mit-license.txt": "b9d2c1d909aa149996fd4c91dcb92b2362a04431640c1d200959da94caf8cde1"
+  },
+  "scope": "Three dependency source packages and their notices only. The other selected dependencies, runtime toolchain, complete binary build and final packaging remain unaudited."
+}

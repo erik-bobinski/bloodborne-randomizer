@@ -1,0 +1,189 @@
+# What the suite is expected to examine. Raise a number in the same commit that
+# earns it; lower one only with a reason in the commit message.
+#
+# A green run proves nothing on its own: a gate that collects zero tests exits
+# exactly as successfully as one that ran everything.
+
+total		2089
+
+module	test_bb_enemizer	8
+module	test_enemizer_rng	17
+module	test_group_donors	7
+module	test_chalice_gascoigne	3
+module	test_bloodborne_model	42
+module	test_bloodborne_ids	24
+module	test_bloodborne_gates	14
+module	test_bloodborne_item_docs	4
+module	test_bloodborne_memory	20
+module	test_vanilla_suppression	22
+module	test_inputs_bundle	15
+module	test_esd_awards	5
+module	test_suppression_plan_pin	11
+module	test_suppression_writer	29
+module	test_emevd_entity_usage	7
+module	test_enemizer_coverage	10
+module	test_enemizer_model_cost	8
+module	test_flag_addressing	12
+module	test_test_quality	2
+module	test_grant_harness_contract	15
+module	test_native_delivery	97
+module	test_storage_probe	62
+module	test_fixed_location_catalog	7
+module	test_ce_table_inventory	3
+module	test_launcher_client_config	6
+module	test_launcher_core	62
+module	test_launcher_readiness	7
+module	test_launcher_ui	72
+module	test_launcher_seed_zip	23
+module	test_launcher_package	13
+module	test_launcher_plan	12
+module	test_launcher_doctor	44
+module	test_launcher_workflow	11
+module	test_location_names	16
+module	test_death_signal_candidates	8
+module	test_slice3_witnesses	9
+module	test_objact_params	4
+module	test_toast_placeholders	4
+module	test_toast_writer	3
+module	test_boss_shuffle	15
+module	test_boss_contracts	41
+module	test_boss_entrances	6
+module	test_boss_coverage	5
+module	test_encounter_recipes	4
+module	test_maria_donor	10
+module	test_logarius_donor	8
+module	test_ludwig_donor	11
+module	test_gascoigne_donor	7
+module	test_logarius_arena_contract	6
+module	test_orphan_donor	7
+module	test_orphan_arena_contract	6
+module	test_laurence_arena_contract	8
+module	test_gascoigne_arena_contract	7
+module	test_maria_arena_contract	9
+module	test_laurence_donor	9
+module	test_boss_actor_rosters	6
+module	test_boss_encounter_build	14
+module	test_boss_pool	22
+module	test_boss_shuffle_build	2
+module	test_gascoigne_contract	8
+module	test_maria_contract	7
+module	test_final_boss_contracts	4
+module	test_boss_compiler	3
+module	test_gascoigne_arena	5
+module	test_ludwig_contract	5
+module	test_laurence_contract	3
+module	test_maria_amelia_contract	4
+module	test_launcher_experimental_enemies	11
+no_skip_module	test_native_events	9
+no_skip_module	test_native_flags	16
+module	test_boss_actor_scaling	5
+module	test_laurence_arena	5
+module	test_ludwig_arena	4
+module	test_bsb_laurence_contract	5
+module	test_orphan_contract	6
+module	test_bsb_maria_contract	4
+module	test_laurence_ludwig_contract	5
+module	test_bsb_orphan_contract	6
+module	test_logarius_contract	5
+module	test_bsb_logarius_contract	7
+module	test_ludwig_orphan_contract	8
+module	test_paarl_logarius_contract	6
+module	test_bsb_wet_nurse_contract	6
+module	test_orphan_gascoigne_contract	5
+module	test_bsb_living_failures_contract	7
+module	test_rom_ebrietas_contract	7
+module	test_ebrietas_rom_contract	7
+module	test_living_failures_laurence_contract	6
+module	test_bsb_celestial_emissary_contract	7
+module	test_living_failures_maria_contract	6
+module	test_wet_nurse_bsb_contract	5
+module	test_logarius_wet_nurse_contract	4
+module	test_amygdala_celestial_emissary_contract	8
+module	test_amelia_witch_contract	5
+# Windows records three skipped test cases (plus three skipped subcases); Linux CI requires all 22.
+module	test_launcher_external	19
+module	test_launcher_external_cli	2
+module	test_launcher_external_workflow	19
+module	test_gehrman_micolash_contract	6
+module	test_witch_amygdala_contract	5
+module	test_micolash_moon_contract	6
+# Original-input DarkScript compilation is an additional local-only test.
+module	test_celestial_paarl_contract	9
+module	test_one_reborn_ebrietas_contract	7
+module	test_rom_one_reborn_contract	7
+module	test_ludwig_shadows_contract	7
+module	test_ludwig_ffx_collision	3
+module	test_maria_living_failures_contract	6
+module	test_shadows_orphan_contract	6
+module	test_laurence_living_failures_contract	6
+module	test_micolash_gehrman_contract	5
+module	test_moon_micolash_contract	4
+module	test_gascoigne_witch_contract	5
+module	test_paarl_wet_nurse_contract	6
+module	test_wet_nurse_logarius_contract	5
+module	test_run_tests_gate	5
+module	test_celestial_rom_contract	5
+module	test_shadows_celestial_contract	6
+module	test_witch_one_reborn_contract	8
+module	test_one_reborn_shadows_contract	6
+# Execution floors exclude each module's one local-only original-input
+# compiler test; those tests still count toward the collected total above.
+module	test_ludwig_arena_contract	6
+module	test_final_boss_donors	7
+module	test_gehrman_arena_contract	6
+module	test_moon_arena_contract	6
+module	test_micolash_arena_contract	6
+module	test_wet_nurse_donor	6
+# Each module below has one additional original-input DarkScript compile test.
+# CI may skip only that named test; the execution floor counts portable tests.
+module	test_micolash_donor	6
+module	test_celestial_donor	7
+module	test_one_reborn_donor	6
+module	test_one_reborn_character_ffx	4
+module	test_maria_cross_arena	6
+module	test_logarius_gascoigne_cross_arena	3
+module	test_celestial_arena_contract	7
+
+module	test_standalone_randomizer	8
+# Native standalone item tests need original game inputs; use
+# --require test_standalone_item_writer=5 with BB_STANDALONE_WRITER_INPUTS.
+# Their collection still contributes five tests to the total floor.
+
+module	test_standalone_build	12
+
+# Boss shuffle composition, verification and export with faked native steps.
+module	test_standalone_boss_build	8
+
+module	test_standalone_mod_export	12
+
+module	test_standalone_package	20
+
+module	test_standalone_enemy_data	5
+
+# Slim boss container: content, redirect and a sampled bundle/slim plan
+# equivalence (the full 258-route matrix is
+# python -m tools.check_standalone_boss_inputs).
+module	test_standalone_boss_inputs	12
+
+module	test_standalone_app	31
+
+# Standalone release pipeline: version stamping, signed-package finalize,
+# release notes, smoke helpers, and static checks of build_standalone.ps1,
+# standalone-release.yaml and the tests.yaml standalone package job.
+module	test_standalone_release	33
+
+module	test_integrated_standalone	9
+
+module	test_integrated_journey	14
+module	test_integrated_migration	6
+
+module	test_coop_diagnostics	11
+
+no_skip_module	test_hemwick_donors	4
+no_skip_module	test_well_behaved_donors	4
+no_skip_module	test_three_donor_expansion	5
+# The BBLauncher-AP pin only moves forward (#523): a synthetic fork and a
+# synthetic bb-archipelago drive tools/check_bblauncher_pin.py offline.
+module	test_bblauncher_pin_ancestry	29
+no_skip_module	test_dream_donor_expansion	5
+no_skip_module	test_late_donor_expansion	6

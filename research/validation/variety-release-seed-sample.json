@@ -1,0 +1,56 @@
+{
+  "before": {
+    "routes": 258,
+    "distinct_layouts": 1000,
+    "observed_pairings": 186,
+    "hemwick": {
+      "vicar-amelia": 108,
+      "father-gascoigne": 892
+    },
+    "new_pairings_used": {
+      "celestial-emissary--martyr-logarius": 0,
+      "gehrman--martyr-logarius": 0,
+      "living-failures--martyr-logarius": 0,
+      "ludwig--martyr-logarius": 0,
+      "micolash--martyr-logarius": 0,
+      "moon-presence--martyr-logarius": 0,
+      "orphan-of-kos--martyr-logarius": 0,
+      "rom--darkbeast-paarl": 0,
+      "rom--martyr-logarius": 0,
+      "shadows-of-yharnam--darkbeast-paarl": 0,
+      "shadows-of-yharnam--martyr-logarius": 0,
+      "the-one-reborn--darkbeast-paarl": 0,
+      "the-one-reborn--martyr-logarius": 0,
+      "witch-of-hemwick--darkbeast-paarl": 0,
+      "witch-of-hemwick--martyr-logarius": 0
+    }
+  },
+  "after": {
+    "routes": 273,
+    "distinct_layouts": 1000,
+    "observed_pairings": 216,
+    "hemwick": {
+      "father-gascoigne": 858,
+      "vicar-amelia": 72,
+      "martyr-logarius": 41,
+      "darkbeast-paarl": 29
+    },
+    "new_pairings_used": {
+      "celestial-emissary--martyr-logarius": 83,
+      "gehrman--martyr-logarius": 4,
+      "living-failures--martyr-logarius": 78,
+      "ludwig--martyr-logarius": 72,
+      "micolash--martyr-logarius": 15,
+      "moon-presence--martyr-logarius": 20,
+      "orphan-of-kos--martyr-logarius": 49,
+      "rom--darkbeast-paarl": 35,
+      "rom--martyr-logarius": 30,
+      "shadows-of-yharnam--darkbeast-paarl": 94,
+      "shadows-of-yharnam--martyr-logarius": 91,
+      "the-one-reborn--darkbeast-paarl": 69,
+      "the-one-reborn--martyr-logarius": 58,
+      "witch-of-hemwick--darkbeast-paarl": 29,
+      "witch-of-hemwick--martyr-logarius": 41
+    }
+  }
+}

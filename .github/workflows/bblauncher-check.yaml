@@ -1,0 +1,87 @@
+# Manual review candidate: automatic push, PR, schedule, and tag triggers are disabled.
+name: pinned BBLauncher build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # c054fca moved the pin from fork 3224575d back to an older fork main that
+  # lacked the shadPS4 IPC START fix, and v0.2.0.9 and v0.2.0.10 shipped it
+  # (#520). The build below passed: a fork commit without that fix has no
+  # test for it either. This job checks the direction instead. A pull
+  # request's pin must contain the pin on its base; on main and on dispatch,
+  # the pin must contain the one in the release published most recently, the
+  # same comparison release.yaml makes before it packages anything.
+  # CONTRIBUTING.md, "The BBLauncher-AP pin", has the rollback trailer.
+  ancestry:
+    name: BBLauncher pin only moves forward
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The previous pin, the release tags and any rollback trailer come
+          # from history, and the check refuses a shallow checkout.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: The pin contains the previous pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            python tools/check_bblauncher_pin.py --base "$BASE_SHA"
+          else
+            gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1000 \
+              --json tagName,publishedAt,isDraft > "$RUNNER_TEMP/releases.json"
+            python tools/check_bblauncher_pin.py --previous-release "$RUNNER_TEMP/releases.json"
+          fi
+
+  build:
+    name: pinned BBLauncher integration
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read pinned BBLauncher source
+        id: bblauncher
+        shell: pwsh
+        run: |
+          $ref = (Get-Content packaging/bblauncher-ref.txt -Raw).Trim()
+          if ($ref -notmatch '^[0-9a-f]{40}$') { throw 'BBLauncher pin must be a full commit SHA' }
+          "ref=$ref" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+        with:
+          repository: 4laric/BB_Launcher-AP
+          ref: ${{ steps.bblauncher.outputs.ref }}
+          path: _bblauncher
+          submodules: recursive
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.0'
+          arch: win64_msvc2022_64
+          modules: 'qtmultimedia qtimageformats qtwebview qtwebsockets'
+          setup-python: false
+          cache: true
+      - name: Build and test the pinned fork against this backend
+        shell: pwsh
+        run: |
+          python -m pip install pathspec pyyaml schema jellyfish websockets platformdirs typing_extensions orjson colorama certifi bsdiff4 jinja2
+          if ($LASTEXITCODE -ne 0) { throw 'BBLauncher test dependencies failed to install' }
+          ./packaging/build_bblauncher.ps1 -ForkSourceRoot $PWD\_bblauncher -QtRoot $env:QT_ROOT_DIR
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pinned-bblauncher-test-logs
+          path: |
+            _bblauncher/build-ap-release/Testing/Temporary/
+            _bblauncher/build-ap-release/tests_cpp/**/*results*.txt

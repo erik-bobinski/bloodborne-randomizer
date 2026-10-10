@@ -1,0 +1,8 @@
+{
+  "format": "bb-client-public-source-v1",
+  "historical_client_revision": "6d537f2141567607625b69ececac3d2d5feb9f9b",
+  "historical_client_tree": "86e37ad8d52c1ca6b7d5fb484e76434c55b923bd",
+  "public_source_revision": "5676abd696ed484bb578b27d09313432b522f1e8",
+  "public_source_repository": null,
+  "note": "The clean-root source candidate is local and has not been published. Historical binary receipts continue to name the original revision; new builds record their actual clean-root revision."
+}

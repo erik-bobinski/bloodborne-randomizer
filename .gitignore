@@ -1,0 +1,50 @@
+# Locally supplied game/emulator files; never commit or redistribute.
+/Bloodborne.Game.of.the.Year.Edition.PS4-PRELUDE/
+
+# Locally installed analysis tools and third-party research checkouts.
+/ghidra_*/
+/Hexinton All in One*/
+/third_party/
+
+# Upstream Archipelago checkout. Pin it in .ap-version instead of vendoring it.
+/Archipelago/
+
+# Raw extractions from the user's own game files. Regenerate with tools/msbb_miner
+# and tools/mine_*.py; do not commit or redistribute game data.
+/research/mined/
+
+# Generated reverse-engineering projects, dumps, logs, and saves.
+/work/
+/dumps/
+/logs/
+/saves/
+*.gpr
+*.rep/
+*.dmp
+*.log
+
+# Build outputs.
+/build/
+bin/
+obj/
+__pycache__/
+*.pyc
+
+# Local machine configuration.
+.env
+*.user.toml
+
+# Issue #146: the CLI reused-tag journal, per machine.
+/.bb-native-grant-journal.json
+
+# Private game-derived research inputs; never add to a public source revision.
+/research/bb_inputs.db
+/research/enemizer/archetype_facts.json
+/research/enemizer/standalone_boss_inputs.sqlite
+/research/enemizer/standalone_enemy_inventory.tsv
+/research/enemizer/standalone_scaling_params.json
+/tools/bb_enemizer/native_event_catalog.json
+/tools/bb_enemizer_writer/boss-event-recipe.json
+
+# Local compliance investigation evidence can contain private game-derived data.
+/output/release-remediation/

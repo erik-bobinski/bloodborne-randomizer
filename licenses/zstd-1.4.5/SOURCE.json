@@ -1,0 +1,11 @@
+{
+  "format": "zstd-supplemental-notice-v1",
+  "component": "libdivsufsort-lite bundled in zstd 1.4.5",
+  "repository": "https://github.com/facebook/zstd",
+  "revision": "b706286adbba780006a47ef92df0ad7a785666b6",
+  "source_path": "lib/dictBuilder/divsufsort.c",
+  "source_sha256": "59dcbff10aa7f9a9e5374d9ab45199f3c5c90221648418ef1a4253e5327a273d",
+  "notice_sha256": "ac2eeb74eb9433f1be1d19e7da49b7c0778ead3d760d5aa7aba980647316e9c5",
+  "extraction": "Exact opening C comment, including comment delimiters; no newline normalization.",
+  "scope": "Supplemental source notice for the native zstd version named by ZstdNet 1.4.5. Not proof of correspondence between upstream binary DLLs and source."
+}

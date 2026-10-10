@@ -1,0 +1,41 @@
+{
+  "packages": [
+    {
+      "name": "aws-lc-rs",
+      "version": "1.16.3",
+      "license": "ISC AND (Apache-2.0 OR ISC)",
+      "archive_sha256": "0ec6fb3fe69024a75fa7e1bfb48aa6cf59706a101658ea01bfd33b2b248a038f",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "b50b376e7d24a0598488b730c3034ffcd0b58dd36c0913a24b9903a3cfd04bf7",
+          "bytes": 11085
+        }
+      ]
+    },
+    {
+      "name": "aws-lc-sys",
+      "version": "0.40.0",
+      "license": "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)",
+      "archive_sha256": "f50037ee5e1e41e7b8f9d161680a725bd1626cb6f8c7e901f91f942850852fe7",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "sha256": "728536b4160e051f86d7c9c388f704866b3d512cd7df97ac3516c65279523c4e",
+          "bytes": 20337
+        },
+        {
+          "path": "aws-lc/LICENSE",
+          "sha256": "977c541bd25ffe36975dde25c028c0cd15ddf3d08243983b58e8a6a3d9447523",
+          "bytes": 20338
+        },
+        {
+          "path": "aws-lc/third_party/fiat/LICENSE",
+          "sha256": "43e358d7b6eb109d0f51f7b3a090fd82607965767c25fadee39e922475de2061",
+          "bytes": 1161
+        }
+      ]
+    }
+  ],
+  "scope": "Original crate and bundled fiat notices. Referenced third-party license coverage still requires compiled-input review."
+}

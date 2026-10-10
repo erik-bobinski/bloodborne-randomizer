@@ -1,0 +1,445 @@
+# Manual review candidate: automatic push, PR, schedule, and tag triggers are disabled.
+name: standalone release
+
+# Tag-triggered release of the standalone randomizer (BloodborneStandaloneRandomizer),
+# which is versioned independently of the Archipelago product:
+#
+#   standalone-vX.Y.Z-rc.N  -> a GitHub PRERELEASE, for the owner's playtest
+#   standalone-vX.Y.Z       -> a normal release, explicitly NOT marked latest
+#
+# "Latest" belongs to the Archipelago product. release.yaml publishes its vV.R.M.F
+# tags with --latest, and the site resolves channels from release/CHANNELS.tsv,
+# never from GitHub's latest flag; a standalone release must not displace either,
+# so a final standalone release always passes --latest=false. (A prerelease or a
+# draft can never be latest.) These tags do not match release.yaml's "v*" glob, and
+# packaging/standalone_version.py refuses v* versions, so neither product's tag can
+# build or stamp the other.
+#
+# A manual dispatch builds the version it is given from the dispatched commit and
+# defaults to a DRAFT release, visible only to collaborators. Never publish a final
+# (non-rc) standalone draft from the GitHub UI: the UI's "Set as the latest release"
+# box is ticked by default. Push the tag instead; this workflow then publishes the
+# existing draft with --latest=false. docs/STANDALONE-RELEASE.md has the procedure.
+#
+# The Nexus Mods upload is done by hand from the published release's zip.
+#
+# Data policy: extracted game inputs are forbidden in the package, including the
+# old slim boss database and compiled event catalog. The distribution audit runs
+# before signing and on the final extracted archive. It is a regression gate for
+# known payloads; it does not establish the provenance of opaque executables.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Standalone version: X.Y.Z or X.Y.Z-rc.N (the tag is standalone-v<version>)"
+        required: true
+      draft:
+        description: "Keep the release a draft, visible only to repository collaborators"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: standalone-release-${{ github.event.inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  source-compliance:
+    name: public source contains no known game payloads
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python packaging/source_audit.py
+      - run: python -m unittest tests.test_source_audit tests.test_distribution_audit
+
+  tests:
+    name: standalone tests and data checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Fail before anything is built when the tag or input is not a standalone version
+      # or the changelog has no section for it.
+      - name: The release version is a standalone version with a changelog section
+        shell: bash
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ]; then raw="$REF_NAME"; else raw="$INPUT_VERSION"; fi
+          python packaging/standalone_version.py --release-version "$raw"
+          python - "$raw" <<'PY'
+          import sys
+          sys.path.insert(0, "packaging")
+          from standalone_version import parse
+          from standalone_release_notes import CHANGELOG, changelog_section
+          version = parse(sys.argv[1])
+          base = ".".join(map(str, version.file_version_tuple[:3]))
+          heading, _ = changelog_section(CHANGELOG.read_text(encoding="utf-8"), base)
+          if not version.prerelease and "unreleased" in heading.lower():
+              raise SystemExit(f"{heading!r} still says unreleased; date it before tagging {version.tag}")
+          print(f"{version.tag}: changelog section {heading!r}")
+          PY
+
+      # Public standalone tests must execute from a checkout with no private
+      # corpus. Original-data cases remain mandatory in the separate private ledger.
+      - name: Standalone tests
+        run: python tools/run_tests.py --tier public --pattern "test_standalone*.py" --expect-file tests/expected_counts_standalone_public.tsv -v
+
+      - name: Distribution regression checks
+        run: python -m unittest discover -s tests -p "test_distribution_audit.py" -v
+
+      - name: Offline bbhost companion contract tests
+        run: python -m unittest discover -s tests -p "test_bbhost_compat.py" -v
+
+      - name: The slim standalone data still regenerates from the inputs bundle
+        run: python tools/build_standalone_enemy_data.py --check
+
+  package:
+    name: standalone release package
+    needs: [tests, source-compliance]
+    runs-on: windows-latest
+    environment: release-signing
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # build_standalone.ps1 requires Python 3.12.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve the release version
+        shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_DRAFT: ${{ github.event.inputs.draft }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          $raw = if ($env:REF_TYPE -eq "tag") { $env:REF_NAME } else { $env:INPUT_VERSION }
+          $json = python packaging/standalone_version.py --release-version "$raw"
+          if ($LASTEXITCODE -ne 0) { throw "not a standalone release version: $raw" }
+          $version = $json | ConvertFrom-Json
+          if ($env:REF_TYPE -eq "tag" -and $env:REF_NAME -cne $version.release_tag) {
+            throw "tag $env:REF_NAME is not the canonical $($version.release_tag)"
+          }
+          $draft = if ($env:EVENT_NAME -eq "workflow_dispatch" -and $env:INPUT_DRAFT -eq "true") { "true" } else { "false" }
+          "RELEASE_TAG=$($version.release_tag)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_VERSION=$($version.product_version)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_PRERELEASE=$("$($version.prerelease)".ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_DRAFT=$draft" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_ARCHIVE=$($version.archive_name)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "$($version.release_tag): prerelease=$($version.prerelease) draft=$draft archive=$($version.archive_name)"
+
+      # Assets built from one commit are never attached to a tag that names another.
+      - name: The release tag, if it exists, names this commit
+        shell: pwsh
+        run: |
+          git fetch --no-tags origin "+refs/tags/$($env:RELEASE_TAG):refs/tags/$($env:RELEASE_TAG)" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $tagged = "$(git rev-parse "refs/tags/$($env:RELEASE_TAG)^{commit}")".Trim()
+            if ($tagged -ne $env:GITHUB_SHA) {
+              throw "$env:RELEASE_TAG names $tagged, but this run built $env:GITHUB_SHA"
+            }
+            Write-Host "$env:RELEASE_TAG names $tagged"
+          } else {
+            Write-Host "$env:RELEASE_TAG does not exist yet; the release will create it at $env:GITHUB_SHA"
+          }
+          $global:LASTEXITCODE = 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.401
+
+      # Cloned outside the workspace so the package manifest's dirty_worktree stays
+      # false (the checkout's .gitignore does not cover a SoulsFormatsNEXT clone).
+      - name: Fetch the pinned SoulsFormatsNEXT packaging dependency
+        shell: pwsh
+        run: |
+          git clone https://github.com/soulsmods/SoulsFormatsNEXT.git "$env:RUNNER_TEMP\soulsformats"
+          git -C "$env:RUNNER_TEMP\soulsformats" checkout f2192ec0de9ec81b975cc5e622481daad0945d67
+          if ($LASTEXITCODE -ne 0) { throw "SoulsFormatsNEXT pin checkout failed" }
+
+      - name: Install the pinned Windows packager
+        run: python -m pip install --disable-pip-version-check -r packaging/requirements-build.txt
+
+      # The two parameter archives the real items-only smoke build reads. work/ is
+      # ignored by git; nothing here is packaged (build_standalone.ps1's gates).
+      - name: Restore reviewed private research inputs
+        env:
+          BB_PRIVATE_INPUTS_ZIP_URL: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_URL }}
+          BB_PRIVATE_INPUTS_ZIP_SHA256: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_SHA256 }}
+        run: python tools/fetch_private_ci_inputs.py
+      - name: Extract the game parameter archives from the inputs bundle
+        shell: pwsh
+        run: |
+          python tools/bb_inputs.py --verify
+          if ($LASTEXITCODE -ne 0) { throw "inputs bundle verification failed" }
+          python tools/bb_inputs.py --extract work/inputs
+          if ($LASTEXITCODE -ne 0) { throw "inputs bundle extraction failed" }
+          foreach ($name in "gameparam.parambnd.dcx", "paramdef.paramdefbnd.dcx") {
+            if (-not (Test-Path -LiteralPath "work/inputs/parambnd/$name" -PathType Leaf)) {
+              throw "the inputs bundle did not yield parambnd/$name"
+            }
+          }
+
+      - name: Build the standalone package
+        shell: pwsh
+        run: >-
+          ./packaging/build_standalone.ps1
+          -SoulsFormatsNextRoot "$env:RUNNER_TEMP\soulsformats"
+          -PythonExecutable "$env:pythonLocation\python.exe"
+          -ReleaseVersion $env:RELEASE_TAG
+          -NoArchive
+
+      - name: Reject extracted game inputs before signing
+        shell: pwsh
+        run: |
+          python packaging/distribution_audit.py build/BloodborneStandaloneRandomizer
+          if ($LASTEXITCODE -ne 0) { throw "distribution data audit failed" }
+
+      - name: The package was built from this clean commit
+        shell: pwsh
+        run: |
+          $manifest = Get-Content -LiteralPath build\BloodborneStandaloneRandomizer\package-manifest.json -Raw | ConvertFrom-Json
+          if ($manifest.revision -ne $env:GITHUB_SHA) { throw "manifest revision $($manifest.revision) is not $env:GITHUB_SHA" }
+          if ($manifest.dirty_worktree) { git status --porcelain; throw "the package was built from a dirty worktree" }
+          if ($manifest.product_version -ne $env:RELEASE_VERSION) { throw "manifest product_version $($manifest.product_version) is not $env:RELEASE_VERSION" }
+
+      - name: Verify Windows version metadata
+        shell: pwsh
+        run: >-
+          ./packaging/verify_standalone_version.ps1
+          -PackageRoot $PWD\build\BloodborneStandaloneRandomizer
+          -ReleaseVersion $env:RELEASE_TAG
+
+      # packaging/smoke_standalone_package.py, run from outside the checkout with PATH
+      # reduced to the Windows system directories: both executables start, the version
+      # shown is the release version, every shipped data file opens, the frozen enemy
+      # planner plans the reviewed and expanded pools, the frozen boss builder imports
+      # with its slim container, and a REAL items-only build + export + verify runs
+      # with the packaged item writer on the parameter archives extracted above, laid
+      # out as a fake dvdroot_ps4. That is the only native writer run CI can do: CI has
+      # no map, script, event, effect or animation binaries, so the enemy writer and
+      # boss shuffle's native steps first run on the owner's playtest machine.
+      #
+      # Before signing, so a broken build never reaches the signing service. The same
+      # smoke runs again on the signed, extracted archive below.
+      - name: Packaging smoke - the unsigned package runs outside the checkout
+        shell: pwsh
+        run: |
+          python packaging/smoke_standalone_package.py build\BloodborneStandaloneRandomizer `
+            --expected-version $env:RELEASE_VERSION `
+            --require-version-command --require-boss-planning `
+            --inputs work\inputs `
+            --work "$env:RUNNER_TEMP\standalone-smoke-unsigned" `
+            --report work\standalone-smoke-unsigned.json
+          if ($LASTEXITCODE -ne 0) { throw "standalone package smoke failed" }
+
+      - name: Azure login for Artifact Signing
+        uses: azure/login@8216e11d8cd9b42fe925c852af8e76311ff067ac
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Authenticode-sign first-party executables
+        uses: azure/artifact-signing-action@c0ae2c1d0c1847ab81ac0ab8521bee597cfedd30
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_CERTIFICATE_PROFILE_NAME }}
+          files: |
+            ${{ github.workspace }}\build\BloodborneStandaloneRandomizer\BloodborneRandomizer.exe
+            ${{ github.workspace }}\build\BloodborneStandaloneRandomizer\BloodborneRandomizerGUI.exe
+            ${{ github.workspace }}\build\BloodborneStandaloneRandomizer\tools\BBStandaloneItemWriter.exe
+            ${{ github.workspace }}\build\BloodborneStandaloneRandomizer\tools\BBStandaloneEnemyWriter.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+
+      # Signing changes the executables' bytes. finalize_standalone_package.py refreshes
+      # the manifest (refusing any change other than to these four files, and any of
+      # them that did not change), then writes the archive and its .sha256.
+      - name: Verify signatures and create the final signed archive
+        shell: pwsh
+        run: |
+          $package = Join-Path $PWD "build\BloodborneStandaloneRandomizer"
+          $catalog = @(
+            "BloodborneRandomizer.exe",
+            "BloodborneRandomizerGUI.exe",
+            "tools\BBStandaloneItemWriter.exe",
+            "tools\BBStandaloneEnemyWriter.exe"
+          )
+          $expected = $env:EXPECTED_SIGNER_SUBJECT
+          foreach ($relative in $catalog) {
+            $path = Join-Path $package $relative
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Signing catalog file is missing: $relative"
+            }
+            $signature = Get-AuthenticodeSignature -LiteralPath $path
+            if ($signature.Status -ne "Valid") {
+              throw "Authenticode verification failed for ${relative}: $($signature.Status) $($signature.StatusMessage)"
+            }
+            if (-not $signature.TimeStamperCertificate) {
+              throw "Authenticode timestamp is missing for $relative"
+            }
+            if ($expected -and $signature.SignerCertificate.Subject -ne $expected) {
+              throw "Unexpected signer for ${relative}: $($signature.SignerCertificate.Subject)"
+            }
+            Write-Host "VERIFIED $relative | $($signature.SignerCertificate.Subject) | timestamp $($signature.TimeStamperCertificate.Subject)"
+          }
+          $signed = @()
+          foreach ($relative in $catalog) { $signed += @("--signed", $relative.Replace("\", "/")) }
+          python packaging/finalize_standalone_package.py --package $package --output-dir build @signed
+          if ($LASTEXITCODE -ne 0) { throw "finalizing the signed package failed" }
+          if (-not (Test-Path -LiteralPath "build\$env:RELEASE_ARCHIVE" -PathType Leaf)) {
+            throw "finalize did not produce build\$env:RELEASE_ARCHIVE"
+          }
+        env:
+          EXPECTED_SIGNER_SUBJECT: ${{ vars.ARTIFACT_SIGNING_EXPECTED_SUBJECT }}
+
+      # What a player downloads: the archive, extracted, signatures and all.
+      - name: Packaging smoke - the signed archive as extracted by a player
+        shell: pwsh
+        run: |
+          $extracted = Join-Path $env:RUNNER_TEMP "standalone-extracted"
+          Expand-Archive -LiteralPath "build\$env:RELEASE_ARCHIVE" -DestinationPath $extracted
+          $package = Join-Path $extracted "BloodborneStandaloneRandomizer"
+          python packaging/distribution_audit.py $package
+          if ($LASTEXITCODE -ne 0) { throw "archived distribution data audit failed" }
+          ./packaging/verify_standalone_version.ps1 -PackageRoot $package -ReleaseVersion $env:RELEASE_TAG
+          foreach ($relative in "BloodborneRandomizer.exe", "BloodborneRandomizerGUI.exe", "tools\BBStandaloneItemWriter.exe", "tools\BBStandaloneEnemyWriter.exe") {
+            $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $package $relative)
+            if ($signature.Status -ne "Valid") { throw "the archived $relative is not validly signed: $($signature.Status)" }
+          }
+          python packaging/smoke_standalone_package.py $package `
+            --expected-version $env:RELEASE_VERSION `
+            --require-version-command --require-boss-planning `
+            --inputs work\inputs `
+            --work "$env:RUNNER_TEMP\standalone-smoke-signed" `
+            --report work\standalone-smoke-signed.json
+          if ($LASTEXITCODE -ne 0) { throw "signed standalone package smoke failed" }
+
+      - name: Attest the release artifacts
+        if: env.RELEASE_DRAFT != 'true'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: build/${{ env.RELEASE_ARCHIVE }}
+
+      - name: Write the release notes
+        shell: pwsh
+        run: |
+          $attested = @()
+          if ($env:RELEASE_DRAFT -ne "true") { $attested = @("--attested") }
+          python packaging/standalone_release_notes.py `
+            --release-version $env:RELEASE_TAG `
+            --archive "build\$env:RELEASE_ARCHIVE" `
+            --repository "$env:GITHUB_REPOSITORY" `
+            --commit "$env:GITHUB_SHA" `
+            --run-url "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" `
+            --souls-pin f2192ec0de9ec81b975cc5e622481daad0945d67 `
+            --output build\standalone-release-notes.md @attested
+          if ($LASTEXITCODE -ne 0) { throw "writing the release notes failed" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standalone-release-${{ env.RELEASE_VERSION }}
+          path: |
+            build/${{ env.RELEASE_ARCHIVE }}
+            build/${{ env.RELEASE_ARCHIVE }}.sha256
+            build/standalone-release-notes.md
+            work/standalone-smoke-unsigned.json
+            work/standalone-smoke-signed.json
+          if-no-files-found: error
+
+      - name: Publish the release with the package zip
+        shell: pwsh
+        run: |
+          # rc tags are prereleases. A final standalone release is a normal release
+          # that is NEVER latest (--latest=false), so the Archipelago product keeps
+          # GitHub's latest release. --latest is never passed for a draft or a
+          # prerelease (neither can be latest, and GitHub rejects make_latest with a
+          # draft; see release.yaml). As in release.yaml, each branch spells out its
+          # whole gh command; nothing is splatted into gh's argument list.
+          $isPrerelease = $env:RELEASE_PRERELEASE -eq "true"
+          $isDraft = $env:RELEASE_DRAFT -eq "true"
+          $title = "Bloodborne Standalone Randomizer $env:RELEASE_VERSION"
+          $notes = "build/standalone-release-notes.md"
+          $archive = "build/$env:RELEASE_ARCHIVE"
+          $checksum = "build/$env:RELEASE_ARCHIVE.sha256"
+          $releaseJson = gh release view "$env:RELEASE_TAG" --repo ${{ github.repository }} --json isDraft 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $existingIsDraft = ($releaseJson | ConvertFrom-Json).isDraft
+            if ($isDraft -and -not $existingIsDraft) {
+              throw "Refusing to upload draft artifacts into the existing published release $env:RELEASE_TAG"
+            }
+            gh release upload "$env:RELEASE_TAG" --repo ${{ github.repository }} $archive $checksum --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Replacing release artifacts failed" }
+            if ($isDraft -and $isPrerelease) {
+              gh release edit "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --title "$title" --notes-file $notes --draft --prerelease --target "$env:GITHUB_SHA"
+            } elseif ($isDraft) {
+              gh release edit "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --title "$title" --notes-file $notes --draft --prerelease=false --target "$env:GITHUB_SHA"
+            } elseif ($isPrerelease) {
+              gh release edit "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --title "$title" --notes-file $notes --draft=false --prerelease
+            } else {
+              gh release edit "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --title "$title" --notes-file $notes --draft=false --prerelease=false --latest=false
+            }
+            if ($LASTEXITCODE -ne 0) { throw "Updating the release failed" }
+          } else {
+            if ($isDraft -and $isPrerelease) {
+              gh release create "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --target "$env:GITHUB_SHA" --title "$title" --notes-file $notes --draft --prerelease `
+                $archive $checksum
+            } elseif ($isDraft) {
+              gh release create "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --target "$env:GITHUB_SHA" --title "$title" --notes-file $notes --draft `
+                $archive $checksum
+            } elseif ($isPrerelease) {
+              gh release create "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --target "$env:GITHUB_SHA" --title "$title" --notes-file $notes --prerelease `
+                $archive $checksum
+            } else {
+              gh release create "$env:RELEASE_TAG" --repo ${{ github.repository }} `
+                --target "$env:GITHUB_SHA" --title "$title" --notes-file $notes --latest=false `
+                $archive $checksum
+            }
+            if ($LASTEXITCODE -ne 0) { throw "Creating the release failed" }
+          }
+          gh release view "$env:RELEASE_TAG" --repo ${{ github.repository }} --json tagName,isDraft,isPrerelease,url
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

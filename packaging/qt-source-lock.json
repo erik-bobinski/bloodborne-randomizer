@@ -1,0 +1,86 @@
+{
+  "version": "6.10.0",
+  "archives": [
+    {
+      "name": "qtbase-everywhere-src-6.10.0.zip",
+      "module": "qtbase",
+      "sha256": "fd6e4f2092dc524b78ef351137539a22daff362943bd7d766e8c2b3067b7eb6e",
+      "bytes": 78483916,
+      "revision": "5a8637e4516bc48a0b3f4b5ec3b18618b92e7222",
+      "repository": "https://code.qt.io/qt/qtbase.git",
+      "acquisition": "aqtinstall 3.3.0 install-src windows 6.10.0; official repository metadata hash verification enabled"
+    },
+    {
+      "name": "qtdeclarative-7e0ab1d98c159c9f4c9afab78b43e7c70f449e41-source.zip",
+      "module": "qtdeclarative",
+      "sha256": "08d7ab2d67361e9b056778a4e91c74fa70fa9e56cf1790962d8b68c423f74130",
+      "bytes": 53094000,
+      "revision": "7e0ab1d98c159c9f4c9afab78b43e7c70f449e41",
+      "repository": "https://code.qt.io/qt/qtdeclarative.git",
+      "acquisition": "git archive of exact SDK SBOM commit"
+    },
+    {
+      "name": "qtimageformats-everywhere-src-6.10.0.zip",
+      "module": "qtimageformats",
+      "sha256": "418557deef315220fc4f1469ef8cbb1b0053f1734f41d2a2c8a49940e341818c",
+      "bytes": 3025913,
+      "revision": "3e83e4452a3437f95b9fb6c72bf6b69407c1a592",
+      "repository": "https://code.qt.io/qt/qtimageformats.git",
+      "acquisition": "aqtinstall 3.3.0 install-src windows 6.10.0; official repository metadata hash verification enabled"
+    },
+    {
+      "name": "qtmultimedia-everywhere-src-6.10.0.zip",
+      "module": "qtmultimedia",
+      "sha256": "74c37fb1b1bf39036c61bcfb9ac895b62ccbc0ff301a081d0e2755751bd1d2fc",
+      "bytes": 25741882,
+      "revision": "9f1cc9b35c0916084f6835f78b665a3b4e3fe4f9",
+      "repository": "https://code.qt.io/qt/qtmultimedia.git",
+      "acquisition": "aqtinstall 3.3.0 install-src windows 6.10.0; official repository metadata hash verification enabled"
+    },
+    {
+      "name": "qtshadertools-everywhere-src-6.10.0.zip",
+      "module": "qtshadertools",
+      "sha256": "5f54d3281ed44ff071c7d0fcd87be1ad139f6878eb9571408f7d230e6d81561e",
+      "bytes": 1989815,
+      "revision": "7b064b6e4fb2e57a6f78666532382bbb5e38be91",
+      "repository": "https://code.qt.io/qt/qtshadertools.git",
+      "acquisition": "aqtinstall 3.3.0 install-src windows 6.10.0; official repository metadata hash verification enabled"
+    },
+    {
+      "name": "qtsvg-everywhere-src-6.10.0.zip",
+      "module": "qtsvg",
+      "sha256": "b0327195ad688c0a62be77fa92109462268427bb1c502c20c5a0e6fbcbe0d372",
+      "bytes": 3311668,
+      "revision": "ad1cee1d8cf7ab05dc779306668ef16fa600faed",
+      "repository": "https://code.qt.io/qt/qtsvg.git",
+      "acquisition": "aqtinstall 3.3.0 install-src windows 6.10.0; official repository metadata hash verification enabled"
+    },
+    {
+      "name": "qttools-everywhere-src-6.10.0.zip",
+      "module": "qttools",
+      "sha256": "6922ea91348789e13d753658177a852c308f3efb269c82f485601c579d010824",
+      "bytes": 15720883,
+      "revision": "f33c4bb1dee569eec4ffe1333584cb4b75af6c59",
+      "repository": "https://code.qt.io/qt/qttools.git",
+      "acquisition": "aqtinstall 3.3.0 install-src windows 6.10.0; official repository metadata hash verification enabled"
+    },
+    {
+      "name": "qtwebsockets-everywhere-src-6.10.0.zip",
+      "module": "qtwebsockets",
+      "sha256": "9e61684134e58202620a50b3095671cb3b2761189253d4bb0266c02d8f853bf0",
+      "bytes": 720540,
+      "revision": "a81ae8a7ca0f152e1d30dcf70cc65a63e8fd5c36",
+      "repository": "https://code.qt.io/qt/qtwebsockets.git",
+      "acquisition": "aqtinstall 3.3.0 install-src windows 6.10.0; official repository metadata hash verification enabled"
+    },
+    {
+      "name": "qtwebview-everywhere-src-6.10.0.zip",
+      "module": "qtwebview",
+      "sha256": "e736aec49adebd0c56d541605f02c9a05a3a82e4137cc181c8b054e1af32514d",
+      "bytes": 226381,
+      "revision": "293f95f9cfcdbfac60f8276ad5f50d234257557f",
+      "repository": "https://code.qt.io/qt/qtwebview.git",
+      "acquisition": "aqtinstall 3.3.0 install-src windows 6.10.0; official repository metadata hash verification enabled"
+    }
+  ]
+}

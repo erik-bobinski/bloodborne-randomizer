@@ -1,0 +1,100 @@
+--- a/src/hle/fs.cpp
++++ b/src/hle/fs.cpp
+@@ -84,7 +84,30 @@
+ thread_local bool t_without_plugins = false;  // hle_fs_map_path_base
+-std::vector<const std::string*> overlay_layers() {
+-    std::vector<const std::string*> v{&g_mods};
+-    if (!t_without_plugins) {
+-        const int n = g_plugin_layer_count.load(std::memory_order_acquire);
+-        for (int i = 0; i < n; ++i) v.push_back(&g_plugin_layers[static_cast<std::size_t>(i)]);
++std::vector<const std::string*> overlay_layers(const char* rel = nullptr) {
++    std::vector<const std::string*> v;
++    // The randomizer reads the player's mod MSB as input through
++    // hle_fs_map_path_base (t_without_plugins), then writes its result into
++    // its plugin overlay. Only that resulting map may shadow the mod input.
++    std::string path = rel ? rel : "";
++    std::transform(path.begin(), path.end(), path.begin(), [](unsigned char c) {
++        return static_cast<char>(std::tolower(c));
++    });
++    const bool compose_map = !t_without_plugins &&
++        std::getenv("BBHOST_COMPOSE_RANDOMIZER_MSB") &&
++        (path.rfind("dvdroot_ps4/map/mapstudio/", 0) == 0 ||
++         path.rfind("/dvdroot_ps4/map/mapstudio/", 0) == 0) &&
++        path.size() >= 8 && path.compare(path.size() - 8, 8, ".msb.dcx") == 0;
++    const int plugins = t_without_plugins ? 0 : g_plugin_layer_count.load(std::memory_order_acquire);
++    if (compose_map) {
++        for (int i = 0; i < plugins; ++i) {
++            const std::string& layer = g_plugin_layers[static_cast<std::size_t>(i)];
++            if (layer.size() >= 11 && layer.compare(layer.size() - 11, 11, "/randomizer") == 0)
++                v.push_back(&layer);
++        }
++    }
++    v.push_back(&g_mods);
++    for (int i = 0; i < plugins; ++i) {
++        const std::string& layer = g_plugin_layers[static_cast<std::size_t>(i)];
++        if (compose_map && layer.size() >= 11 && layer.compare(layer.size() - 11, 11, "/randomizer") == 0)
++            continue;
++        v.push_back(&layer);
+     }
+@@ -541,3 +564,3 @@
+     // through untouched, so a run without one behaves exactly as before.
+-    for (const std::string* layer : overlay_layers()) {
++    for (const std::string* layer : overlay_layers(rest.c_str())) {
+         if (mounted || root != g_app0 || rest.empty()) break;
+@@ -1241,3 +1264,3 @@
+ std::string hle_fs_overlay_file(const char* rel) {
+-    for (const std::string* layer : overlay_layers()) {
++    for (const std::string* layer : overlay_layers(rel)) {
+         if (layer->empty() || !rel) continue;
+--- a/src/hle/http.cpp
++++ b/src/hle/http.cpp
+@@ -338,3 +338,3 @@
+         }
+-        CURLcode rc = curl_easy_perform(c);
++        CURLcode rc = std::getenv("BBHOST_COMPOSE_RANDOMIZER_MSB") ? CURLE_COULDNT_CONNECT : curl_easy_perform(c);
+         if (rc != CURLE_OK) {
+--- a/src/net/http.cpp
++++ b/src/net/http.cpp
+@@ -9,2 +9,3 @@
+ #include <atomic>
++#include <cstdlib>
+ #include <mutex>
+@@ -72,3 +73,3 @@
+     }
+-    const CURLcode rc = curl_easy_perform(c);
++    const CURLcode rc = std::getenv("BBHOST_COMPOSE_RANDOMIZER_MSB") ? CURLE_COULDNT_CONNECT : curl_easy_perform(c);
+     if (rc != CURLE_OK) {
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -796,2 +796,6 @@
+ int main(int argc, char** argv) {
++    if (argc == 2 && std::string(argv[1]) == "--bb-ap-capability") {
++        std::printf("bb-ap-composition-v2;offline-http-v1;fixed-options-v2\n");
++        return 0;
++    }
+ #if defined(_WIN32)
+--- a/plugins/randomizer/randomizer.cpp
++++ b/plugins/randomizer/randomizer.cpp
+@@ -1283,4 +1283,6 @@
+     if (shuffle) {
+-        build_catalog_locked();
+-        write_bundles_locked();
++        if (!std::getenv("BBHOST_COMPOSE_RANDOMIZER_MSB")) {
++            build_catalog_locked();
++            write_bundles_locked();
++        }
+     }
+@@ -1382,2 +1384,13 @@
+     g_seed = load_or_make_seed();
++    if (std::getenv("BBHOST_COMPOSE_RANDOMIZER_MSB")) {
++        // The standalone overlay owns pickups, shops, chalices, boss maps and
++        // transported AI. Keep this plugin's extra shuffle within each map.
++        g_items = g_shops = g_chalices = false;
++        g_enemies = true;
++        g_enemy_even = true;
++        g_enemy_npcs = false;
++        g_enemy_anywhere = false;
++        g_enemy_bosses = 0;
++        if (const char* seed = std::getenv("BBHOST_COMPOSE_SEED")) g_seed = seed;
++    }
+     g_token = bb::seed_token(g_seed);
