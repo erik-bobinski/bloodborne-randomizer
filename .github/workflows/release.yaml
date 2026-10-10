@@ -26,10 +26,11 @@ on:
         description: "Reviewed client source ref (blank: packaging/client-public-source.json)"
         default: ""
       client_repository:
-        description: "Owner/repository of the published clean client source candidate"
+        description: "Owner/repository containing the reviewed Bloodborne client source branch"
         required: true
+        default: "alaric/from-software-archipelago-clients-public"
       allow_stale_client:
-        description: "Build even though the pin is behind the clients repo's main"
+        description: "Build even though the pin is behind the reviewed bb-release-source branch"
         type: boolean
         default: false
       scan_only:
@@ -157,7 +158,7 @@ jobs:
           git -C _soulsformats checkout f2192ec0de9ec81b975cc5e622481daad0945d67
 
       # The client commit a release ships is chosen in this repository, in a
-      # reviewed commit: packaging/client-ref.txt. A manual dispatch may
+      # reviewed mapping: packaging/client-public-source.json. A manual dispatch may
       # override it for an experiment; the package manifest records whichever
       # was used.
       - name: Resolve the pinned AP client ref
@@ -167,11 +168,13 @@ jobs:
           $mapping = Get-Content -LiteralPath packaging/client-public-source.json -Raw | ConvertFrom-Json
           $pin = $mapping.public_source_revision
           if ($pin -notmatch '^[0-9a-f]{40}$') { throw 'Public client source mapping must hold one full commit SHA' }
+          if ($mapping.public_source_branch -ne 'bb-release-source') { throw 'Unexpected public client source branch' }
           if (-not "${{ inputs.client_repository }}") { throw 'Publish the clean client source and supply client_repository before building' }
           $override = "${{ github.event.inputs.client_ref }}"
           $ref = if ($override) { $override } else { $pin }
           "pin=$pin" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "ref=$ref" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "branch=$($mapping.public_source_branch)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Check out the AP client
         uses: actions/checkout@v4
@@ -192,8 +195,8 @@ jobs:
 
       # Shipping the pinned commit is not enough: the pin also has to be
       # current. v0.1.0-beta.6 shipped the beta.5 client because nobody bumped
-      # packaging/client-ref.txt, and nothing in the release noticed. A pin
-      # behind the clients repo's main head is now a loud failure. A manual
+      # the pin, and nothing in the release noticed. A pin behind the reviewed
+      # Bloodborne client branch head is now a loud failure. A manual
       # client_ref is an explicit experiment, and allow_stale_client is the
       # deliberate escape hatch for re-cutting an old client on purpose.
       - name: The client pin is current
@@ -202,21 +205,21 @@ jobs:
         env:
           PIN: ${{ steps.client-pin.outputs.pin }}
         run: |
-          git -C _client fetch --depth=1 origin main
+          git -C _client fetch --depth=1 origin "${{ steps.client-pin.outputs.branch }}"
           if ($LASTEXITCODE -ne 0) {
-            throw "could not fetch the selected public client repository main to check the pin"
+            throw "could not fetch the reviewed Bloodborne client source branch to check the pin"
           }
           $head = "$(git -C _client rev-parse FETCH_HEAD)".Trim()
           if ($head -ne $env:PIN) {
             $lines = @(
-              "packaging/client-public-source.json is behind selected client main.",
+              "packaging/client-public-source.json is behind the reviewed client source branch.",
               "  reviewed public client source: $env:PIN",
-              "  clients repo main head:   $head",
+              "  client source branch head: $head",
               "",
               "Fix it before tagging:",
               "  1. Review and update packaging/client-public-source.json in its own pull request and let",
               "     the packaging smoke prove the world/client pair before it merges.",
-              "  2. Re-tag the next beta from main once that pull request has landed.",
+              "  2. Re-tag the next beta once that pull request has landed.",
               "     Never move a tag that has already been published.",
               "",
               "To ship the older client on purpose, dispatch this workflow with",

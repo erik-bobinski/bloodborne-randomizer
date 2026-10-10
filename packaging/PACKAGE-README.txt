@@ -53,7 +53,9 @@ packaging/build_client_materials.py. Install Rust nightly-2026-09-30 for the
 x86_64-pc-windows-msvc host first. Supply the resulting material directory as
 -ClientMaterials alongside -ClientPath and -ClientRef to build_launcher.ps1.
 The builder accepts the historical packaging/client-ref.txt revision and the
-clean public source revision in packaging/client-public-source.json. The build
+clean public source revision in packaging/client-public-source.json. That source
+is prepared on branch bb-release-source of
+alaric/from-software-archipelago-clients-public. The build
 receipt always records the actual source revision; old binary receipts remain
 tied to the historical commit. Publish the clean client source separately and
 provide its repository to the manual release workflow before building.

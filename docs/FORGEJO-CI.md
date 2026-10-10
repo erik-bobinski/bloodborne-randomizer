@@ -3,9 +3,10 @@
 The Windows AP client source needed for release packaging has a separate
 history-free candidate. `packaging/client-public-source.json` records its new
 source commit and the historical `6d537f` revision used by older binaries.
-The client candidate must be published in a reviewed repository before a
-manual release build can supply `client_repository`; this source branch does
-not publish that client or change older binary receipts.
+The client candidate is prepared for branch `bb-release-source` in
+`alaric/from-software-archipelago-clients-public`. After that branch is
+published, manual Windows workflows default to that repository and the exact
+source commit. This source branch does not change older binary receipts.
 
 This candidate retains the legacy `.github/workflows/` definitions because
 release-contract tests inspect them, but removes their automatic push, PR,

@@ -412,7 +412,7 @@ class LauncherPackageTests(unittest.TestCase):
         release = (workflows / "release.yaml").read_text(encoding="utf-8")
         self.assertIn("The client pin is current", release)
         self.assertIn("allow_stale_client", release)
-        self.assertIn("git -C _client fetch --depth=1 origin main", release)
+        self.assertIn('git -C _client fetch --depth=1 origin "${{ steps.client-pin.outputs.branch }}"', release)
         # The escape hatches, and only those, skip the check.
         self.assertIn(
             "if: ${{ !inputs.allow_stale_client && !github.event.inputs.client_ref }}",

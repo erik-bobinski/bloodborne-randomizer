@@ -9,8 +9,9 @@ on:
         required: false
         default: ""
       client_repository:
-        description: "Owner/repository of the published clean client source candidate"
+        description: "Owner/repository containing the reviewed Bloodborne client source branch"
         required: true
+        default: "alaric/from-software-archipelago-clients-public"
       standalone_version:
         description: "Stamp the standalone package artifact with this X.Y.Z[-rc.N] (blank: an unstamped dev build)"
         required: false
@@ -315,8 +316,8 @@ jobs:
           git clone https://github.com/soulsmods/SoulsFormatsNEXT.git _soulsformats
           git -C _soulsformats checkout f2192ec0de9ec81b975cc5e622481daad0945d67
           python packaging/prepare_souls_upstream.py _soulsformats _soulsformats-profile
-      # The bundle pairs the world with the client commit pinned in
-      # packaging/client-ref.txt. A client-commit dispatch or a manual ref
+      # The bundle pairs the world with the clean client source commit pinned in
+      # packaging/client-public-source.json. A manual ref
       # builds against that ref instead, which is how a pin bump is proven
       # before it is committed.
       - name: Resolve the pinned AP client ref
