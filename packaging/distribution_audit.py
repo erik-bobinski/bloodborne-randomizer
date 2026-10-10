@@ -29,7 +29,7 @@ REVIEWED_SOURCE_ARCHIVES = {
     'dotnet-runtime-9.0.20-source.zip': 'ef4246dc385daa9efad38f07736afeeed930c0746d68c83db44a1e7da8a1b717',
     # Pinned fork + recursive upstream source: reviewed JSONC/Hugo templates
     # and two relative zstd CLI-test symlinks, not extracted game payloads.
-    'bblauncher-source.zip': '154c3331fdc04f687024fa2bac5afe0fc28f68026bfd42f05e89c9bdafd2bc09',
+    'bblauncher-source.zip': 'c69a759a2caf0cc0b9e226ee7f41aa611e57f2eaf566481c41b41ae58a7c4645',
 }
 # Official Qt source archives contain upstream databases, parser fixtures and
 # links. Only the individually reviewed, content-addressed source lock qualifies.
