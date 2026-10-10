@@ -23,7 +23,7 @@ on:
         description: "Release tag to create (e.g. v0.1.0.0 or v0.1.0-beta.1)"
         required: true
       client_ref:
-        description: "Reviewed client source ref (blank: packaging/client-public-source.json)"
+        description: "Reviewed client source commit SHA (blank: packaging/client-public-source.json)"
         default: ""
       client_repository:
         description: "Owner/repository containing the reviewed Bloodborne client source branch"
@@ -172,16 +172,25 @@ jobs:
           if (-not "${{ inputs.client_repository }}") { throw 'Publish the clean client source and supply client_repository before building' }
           $override = "${{ github.event.inputs.client_ref }}"
           $ref = if ($override) { $override } else { $pin }
+          if ($ref -notmatch '^[0-9a-f]{40}$') { throw 'Client source ref must be a full reviewed commit SHA' }
           "pin=$pin" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "ref=$ref" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "branch=$($mapping.public_source_branch)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Check out the AP client
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ inputs.client_repository }}
-          ref: ${{ steps.client-pin.outputs.ref }}
-          path: _client
+        shell: pwsh
+        env:
+          CLIENT_REPOSITORY: ${{ inputs.client_repository }}
+          CLIENT_REF: ${{ steps.client-pin.outputs.ref }}
+          CLIENT_BRANCH: ${{ steps.client-pin.outputs.branch }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          if ($env:CLIENT_REPOSITORY -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'client_repository must be owner/repository' }
+          if ($env:CLIENT_BRANCH -ne 'bb-release-source' -or $env:CLIENT_REF -notmatch '^[0-9a-f]{40}$') { throw 'Client source branch/ref is not reviewed' }
+          git clone --single-branch --branch $env:CLIENT_BRANCH "https://git.peliarch.ca/$env:CLIENT_REPOSITORY.git" _client
+          if ($LASTEXITCODE -ne 0) { throw 'Public Forgejo client source checkout failed' }
+          git -C _client checkout --detach $env:CLIENT_REF
+          if ($LASTEXITCODE -ne 0 -or "$(git -C _client rev-parse HEAD)".Trim() -ne $env:CLIENT_REF) { throw 'Public Forgejo client source revision differs from the reviewed ref' }
 
       - name: Resolve the AP client build stamp
         id: client-sha
@@ -529,7 +538,7 @@ jobs:
           $lines += @("", "## Source and build instructions",
             "- [Backend and release build scripts](https://github.com/${{ github.repository }}/tree/$env:GITHUB_SHA)",
             "- [BBLauncher source](https://github.com/4laric/BB_Launcher-AP/tree/${{ steps.bblauncher.outputs.ref }}) (including pinned submodules)",
-            "- [AP client source](https://github.com/${{ inputs.client_repository }}/tree/${{ steps.client-sha.outputs.sha }})")
+            "- [AP client source](https://git.peliarch.ca/${{ inputs.client_repository }}/src/commit/${{ steps.client-sha.outputs.sha }})")
           Add-Content packaging\PACKAGE-README.txt ($lines -join "`n")
 
       - name: Publish the release with the package zip

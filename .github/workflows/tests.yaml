@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       client_ref:
-        description: "Reviewed client source ref (blank: packaging/client-public-source.json)"
+        description: "Reviewed client source commit SHA (blank: packaging/client-public-source.json)"
         required: false
         default: ""
       client_repository:
@@ -327,13 +327,24 @@ jobs:
           pin=$(python -c "import json; print(json.load(open('packaging/client-public-source.json'))['public_source_revision'])")
           [[ "$pin" =~ ^[0-9a-f]{40}$ ]] || { echo "public client source mapping must hold one full commit SHA"; exit 1; }
           override="${{ inputs.client_ref }}"
-          echo "ref=${override:-$pin}" >> "$GITHUB_OUTPUT"
+          ref="${override:-$pin}"
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "client source ref must be a full reviewed commit SHA"; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "branch=bb-release-source" >> "$GITHUB_OUTPUT"
       - name: Check out the AP client
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ inputs.client_repository }}
-          ref: ${{ steps.client-pin.outputs.ref }}
-          path: _client
+        shell: pwsh
+        env:
+          CLIENT_REPOSITORY: ${{ inputs.client_repository }}
+          CLIENT_REF: ${{ steps.client-pin.outputs.ref }}
+          CLIENT_BRANCH: ${{ steps.client-pin.outputs.branch }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          if ($env:CLIENT_REPOSITORY -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'client_repository must be owner/repository' }
+          if ($env:CLIENT_BRANCH -ne 'bb-release-source' -or $env:CLIENT_REF -notmatch '^[0-9a-f]{40}$') { throw 'Client source branch/ref is not reviewed' }
+          git clone --single-branch --branch $env:CLIENT_BRANCH "https://git.peliarch.ca/$env:CLIENT_REPOSITORY.git" _client
+          if ($LASTEXITCODE -ne 0) { throw 'Public Forgejo client source checkout failed' }
+          git -C _client checkout --detach $env:CLIENT_REF
+          if ($LASTEXITCODE -ne 0 -or "$(git -C _client rev-parse HEAD)".Trim() -ne $env:CLIENT_REF) { throw 'Public Forgejo client source revision differs from the reviewed ref' }
       - name: Build the AP client
         shell: pwsh
         run: |

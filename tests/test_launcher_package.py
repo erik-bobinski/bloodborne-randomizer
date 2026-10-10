@@ -381,6 +381,9 @@ class LauncherPackageTests(unittest.TestCase):
         import re
         pin = (self.repo / "packaging" / "client-ref.txt").read_text(encoding="utf-8").strip()
         self.assertRegex(pin, r"^[0-9a-f]{40}$")
+        source = json.loads((self.repo / "packaging" / "client-public-source.json").read_text(encoding="utf-8"))
+        self.assertEqual(pin, source["historical_client_revision"])
+        self.assertEqual("bb-release-source", source["public_source_branch"])
         workflows = next(
             candidate / ".github" / "workflows"
             for candidate in (self.repo, *self.repo.parents)
@@ -392,9 +395,13 @@ class LauncherPackageTests(unittest.TestCase):
             self.assertIn("inputs.client_repository", workflow, name)
             self.assertIn("steps.client-pin.outputs.ref", workflow, name)
             self.assertIn("-ClientRef", workflow, name)
+            self.assertIn(f'default: "{source["public_source_repository"]}"', workflow, name)
+            self.assertIn('"https://git.peliarch.ca/$env:CLIENT_REPOSITORY.git"', workflow, name)
+            self.assertIn("git -C _client checkout --detach $env:CLIENT_REF", workflow, name)
             # No workflow may quietly default the client to a moving branch.
             self.assertNotRegex(workflow, r"client_ref \|\| '(main|codex/[^']+)'", name)
         release = (workflows / "release.yaml").read_text(encoding="utf-8")
+        self.assertIn("https://git.peliarch.ca/${{ inputs.client_repository }}/src/commit/", release)
         self.assertIn("bb-ap-client.exe --version", release)
         script = (self.repo / "packaging" / "build_launcher.ps1").read_text(encoding="utf-8")
         self.assertIn("[string]$ClientRef", script)
