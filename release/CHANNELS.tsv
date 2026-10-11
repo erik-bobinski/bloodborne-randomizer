@@ -24,3 +24,4 @@ stable	v0.1.0.2	2026-09-08	first V.R.M.F release; carries the apworld-in-zip lau
 stable	v0.1.0.3	2026-09-18	client bb-0.1.0.3: follows the loaded shadPS4 save instead of refusing item delivery and checks on a save-identity mismatch; also ships the enemizer/AI-import work
 stable	v0.1.0.4	2026-09-21	physical pickup names for every mapped check including filler; automatic English archive selection; client bb-0.1.0.4
 stable	v0.2.0.9	2026-09-30	boss placement and controller fixes, enemy randomization updates, current client and BBLauncher pins
+stable	v1.0.0	2026-10-10	Public release following Discord beta; paired world and client 1.0.0, unchanged bb-0.1.0-r10 runtime.

@@ -447,7 +447,7 @@ class ChannelLedgerTests(unittest.TestCase):
         stable = [row for row in self.rows if row[0] == "stable"][-1][1]
         latest = json.loads(LATEST.read_text(encoding="utf-8"))
         self.assertEqual(stable[1:], latest["version"])
-        self.assertTrue(latest["url"].endswith("/releases/tag/%s" % stable))
+        self.assertEqual("https://peliarch.ca/downloads#bb-qt", latest["url"])
         self.assertRegex(latest["contract"], r"^[0-9a-f]{8,}$")
 
 
