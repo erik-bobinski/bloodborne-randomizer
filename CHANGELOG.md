@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.0 - 2026-10-10
+
+Public release following the Discord beta. The integrated Windows launcher and
+paired AP world are now both labelled 1.0.0. Includes the published Image0
+discovery and editable server address fixes.
+
+The native client is rebuilt as 1.0.0. The `bb-0.1.0-r10` runtime contract,
+slot-data schema, item/location IDs and persisted state formats are unchanged.
+Existing seeds retain their generated world identity. New seeds should be
+generated locally with the bundled 1.0.0 world. The website's historical
+0.1.0.4 generator is not the paired generation path.
+
+Requires an owned, extracted CUSA03173 installation at update 1.09. Follow the
+bundled runtime setup instructions. The Discord beta informs release readiness;
+build and package checks do not claim a new full gameplay run of these binaries.
+The separately versioned standalone randomizer is unchanged.
+
+
+Player-visible changes to Bloodborne Archipelago are recorded here. The project
+uses semantic versioning for the apworld contract; unreleased changes accumulate
+under `Unreleased` and move into a dated version section when released.
+
+
 Player-visible changes to Bloodborne Archipelago are recorded here. The project
 uses semantic versioning for the apworld contract; unreleased changes accumulate
 under `Unreleased` and move into a dated version section when released.
