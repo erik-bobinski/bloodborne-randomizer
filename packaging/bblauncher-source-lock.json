@@ -1,0 +1,85 @@
+{
+  "format": "bb-fork-source-lock-v1",
+  "revision": "124d59d0c6a312c04e634fe1e47c2ffc67116a97",
+  "sha256": "f31953a2862cda097cfb99038dd461af5bc003ac66a8630fdbf4737bf90e1f36",
+  "bytes": 69931201,
+  "remote": "https://github.com/4laric/BB_Launcher-AP.git",
+  "repositories": [
+    {
+      "path": "",
+      "revision": "124d59d0c6a312c04e634fe1e47c2ffc67116a97"
+    },
+    {
+      "path": "externals/cryptopp",
+      "revision": "f701fd990fe426b3daf039e57e0ad9bb23c217c9"
+    },
+    {
+      "path": "externals/cryptopp-cmake",
+      "revision": "2c384c28265a93358a2455e610e76393358794df"
+    },
+    {
+      "path": "externals/date",
+      "revision": "a5db3aecec580bc78b6c01c118f2628676769b69"
+    },
+    {
+      "path": "externals/fmt",
+      "revision": "64db979e38ec644b1798e41610b28c8d2c8a2739"
+    },
+    {
+      "path": "externals/json",
+      "revision": "11cc676142d9ca85cc40a60330ed1b081c3afc6d"
+    },
+    {
+      "path": "externals/libarchive",
+      "revision": "bede9a36921b3ee6ac01f60ce2715bdecf9f4b1f"
+    },
+    {
+      "path": "externals/microz",
+      "revision": "14d6e8154628b7e9cdd37e78cf0e6f93785257a3"
+    },
+    {
+      "path": "externals/pugixml",
+      "revision": "5a1892b321a38997e3e359069aea3fa35d49a5c6"
+    },
+    {
+      "path": "externals/sdl3",
+      "revision": "86b206dadf8ad40e6657fa37db371a0aeff74e9c"
+    },
+    {
+      "path": "externals/toml11",
+      "revision": "2a18a89008d3daac6d8f9db03ddd582173032c7a"
+    },
+    {
+      "path": "externals/toml11/docs/themes/hugo-book",
+      "revision": "2f64607bc9a4caa6ffc4ed7f614c8ad9a5b6611c"
+    },
+    {
+      "path": "externals/toml11/tests/extlib/doctest",
+      "revision": "ae7a13539fb71f270b87eb2e874fbac80bc8dda2"
+    },
+    {
+      "path": "externals/toml11/tests/extlib/json",
+      "revision": "8c391e04fe4195d8be862c97f38cfe10e2a3472e"
+    },
+    {
+      "path": "externals/volk",
+      "revision": "9767549a8bba5454555764ee0f3319bc5d205da9"
+    },
+    {
+      "path": "externals/vulkan-headers",
+      "revision": "33d7f512583b8de44d1b6384aa1cf482f92e53e9"
+    },
+    {
+      "path": "externals/xz",
+      "revision": "1aab7e9cab1293c2b8a481ed1beac94da21ef04f"
+    },
+    {
+      "path": "externals/zarchive",
+      "revision": "965b66c8d67b6b7e30fd63b3b75aa91a99ff303b"
+    },
+    {
+      "path": "externals/zstd",
+      "revision": "5c7b7bad26808e6b40ac3b3d0075466e27738a9d"
+    }
+  ]
+}

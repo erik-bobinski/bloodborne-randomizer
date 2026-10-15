@@ -26,7 +26,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using SoulsFormats;
+using BBFormats;
 
 if (args.Length != 3 || args[1] != "--suppression-plan")
 {
@@ -59,51 +59,41 @@ var placements = new[]
 };
 foreach (string mapName in new[] { "m99_00_00_00", "m99_00_00_01" })
 {
-    var msb = new MSBB();
+    var msb = new Msbb();
     foreach (Placement placement in placements)
     {
-        if (!msb.Models.Enemies.Any(model => model.Name == placement.Model))
-            msb.Models.Enemies.Add(new MSBB.Model.Enemy { Name = placement.Model, SibPath = "" });
-        if (placement.Dummy)
+        int model = msb.Models.ToList().FindIndex(m => m.Name == placement.Model);
+        if (model < 0)
+            model = msb.AddModel(new MsbModel(2, placement.Model, ""));
+        var part = MsbPart.NewEnemy(placement.Name, model, placement.Dummy, placement.Position);
+        part.EntityId = placement.EntityId;
+        var block = new MsbEnemyBlock(part)
         {
-            msb.Parts.DummyEnemies.Add(new MSBB.Part.DummyEnemy {
-                Name = placement.Name, ModelName = placement.Model,
-                NPCParamID = placement.NpcParam, ThinkParamID = placement.ThinkParam,
-                EntityID = placement.EntityId, Position = placement.Position,
-            });
-        }
-        else
+            NpcParamId = placement.NpcParam,
+            ThinkParamId = placement.ThinkParam,
+        };
+        if (!placement.Dummy)
         {
-            msb.Parts.Enemies.Add(new MSBB.Part.Enemy {
-                Name = placement.Name, ModelName = placement.Model,
-                NPCParamID = placement.NpcParam, ThinkParamID = placement.ThinkParam,
-                TalkID = placement.TalkId, CharaInitID = placement.CharaInit,
-                EntityID = placement.EntityId, Position = placement.Position,
-            });
+            block.TalkId = placement.TalkId;
+            block.CharaInitId = placement.CharaInit;
         }
+        msb.AddPart(part);
     }
-    msb.Write(Path.Combine(mapStudio, mapName + ".msb"));
+    File.WriteAllBytes(Path.Combine(mapStudio, mapName + ".msb"), msb.Write());
 }
 
 // The synthetic ItemLotParam definition: the exact fields the suppression
 // writer resolves by name, all s32, in a layout no real paramdef shares.
-var definition = new PARAMDEF {
-    ParamType = "ItemLotParam",
-    DataVersion = 1,
-    BigEndian = false,
-    Unicode = true,
-};
-definition.Fields.Add(new PARAMDEF.Field(definition, PARAMDEF.DefType.s32, "getItemFlagId"));
+var definition = new Paramdef { ParamType = "ItemLotParam", DataVersion = 1, UnicodeText = true };
+definition.Fields.Add(ParamdefField.Scalar("s32", "getItemFlagId"));
 for (int slot = 1; slot <= 8; slot++)
 {
-    definition.Fields.Add(new PARAMDEF.Field(definition, PARAMDEF.DefType.s32, $"lotItemCategory{slot:00}"));
-    definition.Fields.Add(new PARAMDEF.Field(definition, PARAMDEF.DefType.s32, $"lotItemId{slot:00}"));
-    definition.Fields.Add(new PARAMDEF.Field(definition, PARAMDEF.DefType.s32, $"lotItemNum{slot:00}"));
+    definition.Fields.Add(ParamdefField.Scalar("s32", $"lotItemCategory{slot:00}"));
+    definition.Fields.Add(ParamdefField.Scalar("s32", $"lotItemId{slot:00}"));
+    definition.Fields.Add(ParamdefField.Scalar("s32", $"lotItemNum{slot:00}"));
 }
-
-// Rows starts null on a fresh PARAM; ApplyParamdef iterates it.
-var param = new PARAM { ParamType = "ItemLotParam", ParamdefDataVersion = 1, Rows = [] };
-param.ApplyParamdef(definition);
+var lotLayout = new ParamLayout(definition);
+var param = new Param { ParamType = "ItemLotParam", DataVersion = 1, UnicodeNames = true, RowSize = lotLayout.RowSize };
 foreach (Edit edit in plan.Edits)
 {
     if (!int.TryParse(edit.ItemLotId, out int lotId)
@@ -111,40 +101,36 @@ foreach (Edit edit in plan.Edits)
         || !int.TryParse(edit.GoodsId, out int goodsId)
         || !int.TryParse(edit.AcquisitionFlag, out int flag))
         throw new InvalidDataException($"{edit.ItemKey}: plan contains a non-integer field");
-    var row = new PARAM.Row(lotId, edit.LotName ?? "", definition);
-    row["getItemFlagId"].Value = flag;
-    row["lotItemCategory01"].Value = itemCategory;
-    row["lotItemId01"].Value = goodsId;
-    row["lotItemNum01"].Value = 1;
+    var row = new ParamRow(lotId, edit.LotName ?? "", new byte[lotLayout.RowSize]);
+    lotLayout.Set(row, "getItemFlagId", flag);
+    lotLayout.Set(row, "lotItemCategory01", itemCategory);
+    lotLayout.Set(row, "lotItemId01", goodsId);
+    lotLayout.Set(row, "lotItemNum01", 1);
     param.Rows.Add(row);
 }
-if (param.Rows.Select(row => row.ID).Distinct().Count() != param.Rows.Count)
+if (param.Rows.Select(row => row.Id).Distinct().Count() != param.Rows.Count)
     throw new InvalidDataException("suppression plan names the same lot id twice");
 
-var game = new BND4 { Compression = new DCX.DcxEdgeCompressionInfo() };
-game.Files.Add(new BinderFile(
-    Binder.FileFlags.Flag1, 0, @"N:\synthetic\param\ItemLotParam.param", param.Write()));
+var game = new Bnd4();
+game.Files.Add(new Bnd4File(0, @"N:\synthetic\param\ItemLotParam.param", param.Write()));
 
-var goodsDefinition = new PARAMDEF {
-    ParamType = "EquipParamGoods", DataVersion = 1, BigEndian = false, Unicode = true,
-};
-goodsDefinition.Fields.Add(new PARAMDEF.Field(
-    goodsDefinition, PARAMDEF.DefType.s32, "yesNoDialogMessageId"));
-goodsDefinition.Fields.Add(new PARAMDEF.Field(
-    goodsDefinition, PARAMDEF.DefType.u8, "isOnlyOne"));
+var goodsDefinition = new Paramdef { ParamType = "EquipParamGoods", DataVersion = 1, UnicodeText = true };
+goodsDefinition.Fields.Add(ParamdefField.Scalar("s32", "yesNoDialogMessageId"));
+goodsDefinition.Fields.Add(ParamdefField.Scalar("u8", "isOnlyOne"));
 foreach (string field in new[] { "properStrength", "properAgility", "properMagic", "properFaith" })
-    goodsDefinition.Fields.Add(new PARAMDEF.Field(goodsDefinition, PARAMDEF.DefType.u8, field));
-var goods = new PARAM { ParamType = "EquipParamGoods", ParamdefDataVersion = 1, Rows = [] };
-goods.ApplyParamdef(goodsDefinition);
-var vial = new PARAM.Row(1000, "Synthetic Blood Vial", goodsDefinition);
-vial["yesNoDialogMessageId"].Value = 0;
-vial["isOnlyOne"].Value = (byte)0;
+    goodsDefinition.Fields.Add(ParamdefField.Scalar("u8", field));
+var goodsLayout = new ParamLayout(goodsDefinition);
+var goods = new Param { ParamType = "EquipParamGoods", DataVersion = 1, UnicodeNames = true, RowSize = goodsLayout.RowSize };
+ParamRow NewGoods(int id, string name) => new(id, name, new byte[goodsLayout.RowSize]);
+var vial = NewGoods(1000, "Synthetic Blood Vial");
+goodsLayout.Set(vial, "yesNoDialogMessageId", 0);
+goodsLayout.Set(vial, "isOnlyOne", (byte)0);
 goods.Rows.Add(vial);
-var requirementControl = new PARAM.Row(999, "Non-tool requirement control", goodsDefinition);
-requirementControl["properStrength"].Value = (byte)1;
-requirementControl["properAgility"].Value = (byte)2;
-requirementControl["properMagic"].Value = (byte)3;
-requirementControl["properFaith"].Value = (byte)4;
+var requirementControl = NewGoods(999, "Non-tool requirement control");
+goodsLayout.Set(requirementControl, "properStrength", (byte)1);
+goodsLayout.Set(requirementControl, "properAgility", (byte)2);
+goodsLayout.Set(requirementControl, "properMagic", (byte)3);
+goodsLayout.Set(requirementControl, "properFaith", (byte)4);
 goods.Rows.Add(requirementControl);
 foreach ((int id, string name, byte strength, byte agility, byte magic, byte faith) in new[]
 {
@@ -162,31 +148,29 @@ foreach ((int id, string name, byte strength, byte agility, byte magic, byte fai
     (2140, "Madaras Whistle", (byte)0, (byte)0, (byte)18, (byte)0),
 })
 {
-    var tool = new PARAM.Row(id, name, goodsDefinition);
-    tool["properStrength"].Value = strength;
-    tool["properAgility"].Value = agility;
-    tool["properMagic"].Value = magic;
-    tool["properFaith"].Value = faith;
+    var tool = NewGoods(id, name);
+    goodsLayout.Set(tool, "properStrength", strength);
+    goodsLayout.Set(tool, "properAgility", agility);
+    goodsLayout.Set(tool, "properMagic", magic);
+    goodsLayout.Set(tool, "properFaith", faith);
     goods.Rows.Add(tool);
 }
-game.Files.Add(new BinderFile(
-    Binder.FileFlags.Flag1, 1, @"N:\synthetic\param\EquipParamGoods.param", goods.Write()));
+game.Files.Add(new Bnd4File(1, @"N:\synthetic\param\EquipParamGoods.param", goods.Write()));
 string gameparamPath = Path.Combine(outputRoot, "param", "gameparam.parambnd.dcx");
+Directory.CreateDirectory(Path.GetDirectoryName(gameparamPath)!);
 game.Write(gameparamPath);
 
-var defs = new BND4 { Compression = new DCX.DcxEdgeCompressionInfo() };
-defs.Files.Add(new BinderFile(
-    Binder.FileFlags.Flag1, 0, @"N:\synthetic\paramdef\ItemLotParam.paramdef", definition.Write()));
-defs.Files.Add(new BinderFile(
-    Binder.FileFlags.Flag1, 1, @"N:\synthetic\paramdef\EquipParamGoods.paramdef", goodsDefinition.Write()));
+var defs = new Bnd4();
+defs.Files.Add(new Bnd4File(0, @"N:\synthetic\paramdef\ItemLotParam.paramdef", definition.Write()));
+defs.Files.Add(new Bnd4File(1, @"N:\synthetic\paramdef\EquipParamGoods.paramdef", goodsDefinition.Write()));
 string paramdefPath = Path.Combine(outputRoot, "paramdef", "paramdef.paramdefbnd.dcx");
+Directory.CreateDirectory(Path.GetDirectoryName(paramdefPath)!);
 defs.Write(paramdefPath);
 
-var names = new FMG(FMG.FMGVersion.DarkSouls3);
+var names = new Fmg();
 names[1000] = "Blood Vial";
-var messages = new BND4 { Compression = new DCX.DcxEdgeCompressionInfo() };
-messages.Files.Add(new BinderFile(
-    Binder.FileFlags.Flag1, 0, @"N:\synthetic\msg\アイテム名.fmg", names.Write()));
+var messages = new Bnd4();
+messages.Files.Add(new Bnd4File(0, @"N:\synthetic\msg\アイテム名.fmg", names.Write()));
 string messagePath = Path.Combine(outputRoot, "msg", "engus", "item.msgbnd.dcx");
 Directory.CreateDirectory(Path.GetDirectoryName(messagePath)!);
 messages.Write(messagePath);
@@ -196,55 +180,77 @@ messages.Write(messagePath);
 int forgedEnemies = 0;
 foreach (string mapName in new[] { "m99_00_00_00", "m99_00_00_01" })
 {
-    MSBB check = MSBB.Read(Path.Combine(mapStudio, mapName + ".msb"));
-    forgedEnemies += check.Parts.Enemies.Count + check.Parts.DummyEnemies.Count;
+    Msbb check = Msbb.Read(Path.Combine(mapStudio, mapName + ".msb"));
+    forgedEnemies += check.Parts.Count(p => p.Type is MsbPartType.Enemy or MsbPartType.DummyEnemy);
 }
-BND4 gameCheck = BND4.Read(gameparamPath);
-BND4 defsCheck = BND4.Read(paramdefPath);
-FMG namesCheck = FMG.Read(BND4.Read(messagePath).Files.Single().Bytes);
+Bnd4 gameCheck = Bnd4.Read(gameparamPath);
+Bnd4 defsCheck = Bnd4.Read(paramdefPath);
+// Inspect the emitted profile as well as the round-trip.
+foreach (string binderPath in new[] { gameparamPath, paramdefPath, messagePath })
+{
+    byte[] bytes = Dcx.Decompress(File.ReadAllBytes(binderPath));
+    if (bytes[0x30] != 1 || bytes[0x31] != 0x74 || bytes[0x32] != 0
+        || System.Text.Encoding.ASCII.GetString(bytes, 0x18, 8) != "07D7R6\0\0")
+        throw new InvalidDataException("forged binder does not use the Bloodborne profile");
+}
+foreach (Bnd4File file in gameCheck.Files)
+{
+    byte[] bytes = file.Data;
+    int rows = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(0x0A));
+    ulong dataOffset = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(0x30));
+    if (bytes[0x2D] != 4 || bytes[0x2E] != 7 || dataOffset != 0x40UL + 24UL * (ulong)rows)
+        throw new InvalidDataException("forged PARAM does not use the Bloodborne 64-bit row layout");
+}
+foreach (Bnd4File file in defsCheck.Files)
+{
+    byte[] bytes = file.Data;
+    if (System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(0x0A)) != 0xD0
+        || System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(0x2E)) != 201)
+        throw new InvalidDataException("forged PARAMDEF does not use Bloodborne format 201");
+}
+Fmg namesCheck = Fmg.Read(Bnd4.Read(messagePath).Files.Single().Data);
 if (namesCheck[1000] != "Blood Vial")
     throw new InvalidDataException("synthetic item-name FMG did not round-trip");
-PARAM paramCheck = PARAM.Read(gameCheck.Files.Single(file =>
-    file.Name is not null && file.Name.EndsWith("ItemLotParam.param", StringComparison.OrdinalIgnoreCase)).Bytes);
-PARAMDEF defCheck = PARAMDEF.Read(defsCheck.Files.Single(file =>
-    file.Name is not null
-    && file.Name.EndsWith("ItemLotParam.paramdef", StringComparison.OrdinalIgnoreCase)).Bytes);
-if (!paramCheck.ApplyParamdefCarefully(defCheck))
-    throw new InvalidDataException("forged param does not accept its forged paramdef");
+Param paramCheck = Param.Read(gameCheck.SingleBySuffix("ItemLotParam.param").Data);
+Paramdef defCheck = Paramdef.Read(defsCheck.SingleBySuffix("ItemLotParam.paramdef").Data);
+try { paramCheck.Layout(defCheck); }
+catch (InvalidDataException ex) { throw new InvalidDataException("forged param does not accept its forged paramdef: " + ex.Message); }
 if (paramCheck.Rows.Count != plan.Edits.Count)
     throw new InvalidDataException("forged param lost rows on round-trip");
 
 // Synthetic opcode shapes for exercising the real event writer in CI.
 // Zero arguments witness byte lengths only, not game semantics or licensed data.
-var common = new EMEVD(EMEVD.Game.Bloodborne);
-common.Events.Add(new EMEVD.Event(0));
-var shapes = new EMEVD.Event(1);
+// Event fixtures are written uncompressed under their .dcx names, as before.
+// Event fixtures are DFLT-compressed like the game's .emevd.dcx files (the clean-room DCX probe checks them).
+var common = new Emevd { DcxTemplate = DcxTemplate.Common };
+common.Events.Add(new EmevdEvent(0));
+var shapes = new EmevdEvent(1);
 foreach (var (bank, id, length) in new[] {
     (2000, 0, 12), (2000, 2, 4), (3, 16, 12), (2003, 2, 8),
     (1001, 0, 4), (1014, 0, 0), (2003, 24, 12), (1000, 101, 4),
     (2003, 4, 4), (1000, 4, 4),
 })
-    shapes.Instructions.Add(new EMEVD.Instruction(bank, id, new byte[length]));
+    shapes.Instructions.Add(new EmevdInstruction(bank, id, new byte[length]));
 common.Events.Add(shapes);
 Directory.CreateDirectory(Path.Combine(outputRoot, "event"));
 string commonPath = Path.Combine(outputRoot, "event", "common.emevd.dcx");
 common.Write(commonPath);
-if (EMEVD.Read(commonPath).Events.Count != 2)
+if (Emevd.Read(commonPath).Events.Count != 2)
     throw new InvalidDataException("synthetic event fixture did not round-trip");
 
 // A synthetic Cathedral source exercises both owned transforms. Its Laurence
 // event retains only the guard fingerprints checked by the writer; all other
 // slots are no-ops. A separate shape event supplies opcodes cloned by the writer.
-var cathedral = new EMEVD(EMEVD.Game.Bloodborne);
-var cathedralConstructor = new EMEVD.Event(0);
-cathedralConstructor.Instructions.Add(new EMEVD.Instruction(
+var cathedral = new Emevd { DcxTemplate = DcxTemplate.Common };
+var cathedralConstructor = new EmevdEvent(0);
+cathedralConstructor.Instructions.Add(new EmevdInstruction(
     2000, 0, Convert.FromHexString("18000000b01d0000cba624009bae2400")));
 cathedral.Events.Add(cathedralConstructor);
-var laurence = new EMEVD.Event(12401803);
+var laurence = new EmevdEvent(12401803);
 // Keep only the exact instruction fingerprints checked by the transform.
 // Every untouched slot is an invented no-op, not a copy of the original event.
 for (int i = 0; i < 16; i++)
-    laurence.Instructions.Add(new EMEVD.Instruction(1014, 0, Array.Empty<byte>()));
+    laurence.Instructions.Add(new EmevdInstruction(1014, 0));
 foreach (var (index, bank, id, hex) in new[] {
     (1, 1003, 2, "0001010000000000"),
     (6, 1003, 6, "00010000"),
@@ -252,50 +258,50 @@ foreach (var (index, bank, id, hex) in new[] {
     (8, 3, 24, "010000000a9f240009a62400"),
     (9, 0, 0, "00010100"),
 })
-    laurence.Instructions[index] = new EMEVD.Instruction(bank, id, Convert.FromHexString(hex));
+    laurence.Instructions[index] = new EmevdInstruction(bank, id, Convert.FromHexString(hex));
 cathedral.Events.Add(laurence);
 
-var emblem = new EMEVD.Event(12400760);
+var emblem = new EmevdEvent(12400760);
 for (int i = 0; i < 58; i++)
-    emblem.Instructions.Add(new EMEVD.Instruction(1014, 0, Array.Empty<byte>()));
-emblem.Instructions[11] = new EMEVD.Instruction(5, 2, Convert.FromHexString("030000002a36bd00"));
-emblem.Instructions[14] = new EMEVD.Instruction(0, 0, Convert.FromHexString("ff010300"));
-emblem.Instructions[15] = new EMEVD.Instruction(0, 0, Convert.FromHexString("0001ff00"));
+    emblem.Instructions.Add(new EmevdInstruction(1014, 0));
+emblem.Instructions[11] = new EmevdInstruction(5, 2, Convert.FromHexString("030000002a36bd00"));
+emblem.Instructions[14] = new EmevdInstruction(0, 0, Convert.FromHexString("ff010300"));
+emblem.Instructions[15] = new EmevdInstruction(0, 0, Convert.FromHexString("0001ff00"));
 cathedral.Events.Add(emblem);
 
-var workshopDoor = new EMEVD.Event(12405710, EMEVD.Event.RestBehaviorType.Restart);
+var workshopDoor = new EmevdEvent(12405710, EmevdRest.Restart);
 // The writer checks these three guard/retention fingerprints. Other slots
 // deliberately carry no original door logic.
 for (int i = 0; i < 9; i++)
-    workshopDoor.Instructions.Add(new EMEVD.Instruction(1014, 0, Array.Empty<byte>()));
+    workshopDoor.Instructions.Add(new EmevdInstruction(1014, 0));
 foreach (var (index, bank, id, hex) in new[] {
     (0, 1003, 101, "00000000ed240000"),
     (1, 2005, 7, "b2a3240001000000"),
     (7, 2007, 1, "3bbe980001000100b2a324000000a040"),
 })
-    workshopDoor.Instructions[index] = new EMEVD.Instruction(bank, id, Convert.FromHexString(hex));
+    workshopDoor.Instructions[index] = new EmevdInstruction(bank, id, Convert.FromHexString(hex));
 cathedral.Events.Add(workshopDoor);
 
-var cathedralShapes = new EMEVD.Event(2);
+var cathedralShapes = new EmevdEvent(2);
 foreach (var (bank, id, length) in new[] {
     (3, 0, 8), (3, 4, 12), (3, 6, 4), (0, 0, 4), (2003, 2, 8), (1000, 4, 4),
     (1000, 101, 4),
 })
-    cathedralShapes.Instructions.Add(new EMEVD.Instruction(bank, id, new byte[length]));
+    cathedralShapes.Instructions.Add(new EmevdInstruction(bank, id, new byte[length]));
 cathedral.Events.Add(cathedralShapes);
 string cathedralPath = Path.Combine(outputRoot, "event", "m24_00_00_00.emevd.dcx");
 cathedral.Write(cathedralPath);
-if (EMEVD.Read(cathedralPath).Events.Single(e => e.ID == 12401803).Instructions.Count != 16)
+if (Emevd.Read(cathedralPath).Events.Single(e => e.Id == 12401803).Instructions.Count != 16)
     throw new InvalidDataException("synthetic Cathedral event fixture did not round-trip");
 
-var hemwick = new EMEVD(EMEVD.Game.Bloodborne);
-var hemwickConstructor = new EMEVD.Event(0);
-hemwickConstructor.Instructions.Add(new EMEVD.Instruction(
+var hemwick = new Emevd { DcxTemplate = DcxTemplate.Common };
+var hemwickConstructor = new EmevdEvent(0);
+hemwickConstructor.Instructions.Add(new EmevdInstruction(
     2000, 0, Convert.FromHexString("00000000b01d00008f9921005fa12100")));
 hemwick.Events.Add(hemwickConstructor);
 string hemwickPath = Path.Combine(outputRoot, "event", "m22_00_00_00.emevd.dcx");
 hemwick.Write(hemwickPath);
-if (EMEVD.Read(hemwickPath).Events.Single(e => e.ID == 0).Instructions.Count != 1)
+if (Emevd.Read(hemwickPath).Events.Single(e => e.Id == 0).Instructions.Count != 1)
     throw new InvalidDataException("synthetic Hemwick event fixture did not round-trip");
 
 Console.WriteLine(

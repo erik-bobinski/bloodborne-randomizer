@@ -4,13 +4,12 @@ This offline research tool reads decompressed Bloodborne `.msb` files and emits
 physical-provenance TSVs for treasures, enemies, and entity-bearing regions. It
 does not assign Archipelago regions or infer acquisition flags.
 
-It requires a checkout of `soulsmods/SoulsFormatsNEXT` and intentionally keeps
-that GPL-3.0 dependency out of the shipped Archipelago runtime. The first
-validated run used commit `ee1dd619`.
+It reads the maps with BBFormats (`tools/bb_formats`) and needs only the .NET
+SDK and this repository. The first validated run used SoulsFormatsNEXT commit
+`ee1dd619`, before the move to BBFormats.
 
 ```powershell
-dotnet run --project tools/msbb_miner/MSBBMiner.csproj -c Release `
-  -p:SoulsFormatsNextRoot=C:\path\to\SoulsFormatsNEXT -- `
+dotnet run --project tools/msbb_miner/MSBBMiner.csproj -c Release -- `
   C:\path\to\mapstudio C:\path\to\research\mined
 ```
 

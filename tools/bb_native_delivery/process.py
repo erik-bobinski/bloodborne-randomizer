@@ -263,9 +263,10 @@ def run_asserts(memory: ProcessMemory, base: int) -> list[AssertResult]:
 def require_validated_image(memory: ProcessMemory, base: int) -> None:
     """Fail closed unless every assert matches.
 
-    CUSA00900 and every other serial or app version land here and are refused:
-    the recorded contract is CUSA03173 01.09 only, and a partial match is a
-    different image, not a near-enough one.
+    The asserts are executable-based: the recorded contract targets the 01.09
+    eboot.bin (sha256 d65f0b4f...), which CUSA03173 and CUSA00900 ship
+    byte-identically, so both pass.  Every other app version lands here and is
+    refused, and a partial match is a different image, not a near-enough one.
     """
     failures = [result for result in run_asserts(memory, base) if not result.ok]
     if failures:
@@ -275,7 +276,8 @@ def require_validated_image(memory: ProcessMemory, base: int) -> None:
             for result in failures
         )
         raise ImageMismatch(
-            "refusing to patch: this is not the validated CUSA03173 01.09 image. " + detail
+            "refusing to patch: this is not the validated Bloodborne 01.09 executable "
+            "(CUSA03173/CUSA00900). " + detail
         )
 
 

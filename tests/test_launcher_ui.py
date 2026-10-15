@@ -166,8 +166,6 @@ class LauncherUiWorkflowTests(unittest.TestCase):
         (self.maps / "m24_01_00_00.msb.dcx").write_bytes(b"source-map")
         self.inventory = self.root / "msb_enemies.tsv"
         self.inventory.write_text("map_path\tmap_name\n", encoding="utf-8")
-        self.souls = self.root / "SoulsFormatsNEXT"
-        self.souls.mkdir()
         self.request = self.root / "slot.bbenemizer.json"
         self.request.write_text(
             json.dumps(
@@ -227,7 +225,6 @@ class LauncherUiWorkflowTests(unittest.TestCase):
             process_plan=self.process_plan,
             map_studio_source=self.maps if enemy_inputs else None,
             enemy_inventory=self.inventory if enemy_inputs else None,
-            soulsformats_next=self.souls if enemy_inputs else None,
             state_root=self.root / "state",
             shad_log=self.root / "shad_log.txt",
         )
@@ -815,7 +812,7 @@ class LauncherUiWorkflowTests(unittest.TestCase):
         self.assertTrue(result.enemizer_enabled)
         self.assertEqual(toolchain.calls[0]["map_studio_source"], installed_maps)
         self.assertIsNone(toolchain.calls[0]["inventory"])
-        self.assertIsNone(toolchain.calls[0]["soulsformats_next"])
+        self.assertNotIn("soulsformats_next", toolchain.calls[0])
 
     def test_installed_patch_maps_include_base_fallbacks_and_invalidate_cache(self):
         base = self.install.base / "dvdroot_ps4/map/MapStudio"
@@ -1086,7 +1083,6 @@ class LauncherUiWorkflowTests(unittest.TestCase):
             inventory=self.inventory,
             map_studio_source=self.maps,
             gameparam=self.gameparam, paramdef=self.paramdef,
-            soulsformats_next=self.souls,
             output_root=output_root,
             allow_tier_mixing=True,
             preserve_locomotion=True,
@@ -1131,7 +1127,6 @@ class LauncherUiWorkflowTests(unittest.TestCase):
             inventory=self.inventory,
             map_studio_source=self.maps,
             gameparam=self.gameparam, paramdef=self.paramdef,
-            soulsformats_next=self.souls,
             output_root=output_root,
             allow_tier_mixing=False,
             preserve_locomotion=False,
@@ -1164,7 +1159,6 @@ class LauncherUiWorkflowTests(unittest.TestCase):
                 inventory=self.inventory,
                 map_studio_source=self.maps,
             gameparam=self.gameparam, paramdef=self.paramdef,
-                soulsformats_next=self.souls,
                 output_root=self.root / "zero",
                 allow_tier_mixing=False,
                 preserve_locomotion=False,
@@ -1456,7 +1450,7 @@ class LauncherUiWorkflowTests(unittest.TestCase):
         build = source.split("def _build")[1].split("def _browse")[0]
         self.assertIn("if name in ENEMY_FIELDS", build)
         self.assertEqual(
-            ENEMY_FIELDS, {"map_studio_source", "enemy_inventory", "soulsformats_next"}
+            ENEMY_FIELDS, {"map_studio_source", "enemy_inventory"}
         )
         self.assertIn("self._enemy_widgets.extend((entry, button))", build)
         self.assertIn("self._enemy_widgets.extend((seed_entry, scaling))", build)
@@ -2198,10 +2192,13 @@ class BossPoolSelectionTests(unittest.TestCase):
             setattr(app, name, tk.StringVar(app.interpreter))
         app.enemy_seed.set("test-seed")
         app.boss_pool = tk.StringVar(app.interpreter, value="reviewed")
+        app.boss_selection = ()
+        app.boss_summary = tk.StringVar(app.interpreter)
         for name in ("randomize_enemies", "allow_tier_mixing", "normalize_scaling"):
             setattr(app, name, tk.BooleanVar(app.interpreter, value=True))
         for name in ("preserve_locomotion", "no_winter_lanterns", "boss_canary",
-                     "release_contracts", "release_spawns", "release_chara"):
+                     "release_contracts", "release_spawns", "release_chara", "dock_tracker",
+                     "tracker_overlay"):
             setattr(app, name, tk.BooleanVar(app.interpreter))
         app.messagebox = Mock()
         app.root = Mock()
@@ -2211,15 +2208,22 @@ class BossPoolSelectionTests(unittest.TestCase):
 
     def test_selected_pool_reaches_build_options_and_vanilla_keeps_choice(self):
         app = self.make_app(Path("unused.json"))
-        for pool in ("reviewed", "good"):
-            with self.subTest(pool=pool):
-                app.boss_pool.set(pool)
-                self.assertEqual(pool, app._enemizer_options(None).boss_pool)
+        app.boss_selection = ("ludwig", "rom")
+        app.boss_pool.set("reviewed")
+        self.assertEqual(("reviewed", ()), (app._enemizer_options(None).boss_pool,
+                                            app._enemizer_options(None).boss_selection))
+        app.boss_pool.set("custom")
+        self.assertEqual(("custom", ("ludwig", "rom")), (app._enemizer_options(None).boss_pool,
+                                                         app._enemizer_options(None).boss_selection))
+        app._update_boss_summary()  # make_app skips __init__ and its pool trace
+        self.assertIn("2 chosen, they repeat to fill all 21 arenas: Ludwig, Rom",
+                      app.boss_summary.get())
         app.randomize_enemies.set(False)
         self.assertIsNone(app._enemizer_options(None).boss_pool)
-        self.assertEqual("good", app.boss_pool.get())
+        self.assertEqual((), app._enemizer_options(None).boss_selection)
+        self.assertEqual("custom", app.boss_pool.get())
         app.randomize_enemies.set(True)
-        self.assertEqual("good", app._enemizer_options(None).boss_pool)
+        self.assertEqual("custom", app._enemizer_options(None).boss_pool)
         app.boss_canary.set(True)
         self.assertIsNone(app._enemizer_options(None).boss_pool)
 
@@ -2227,13 +2231,60 @@ class BossPoolSelectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "settings.json"
             app = self.make_app(path)
-            app.boss_pool.set("good")
+            app.boss_selection = ("abhorrent-beast", "ludwig")
+            app.boss_pool.set("custom")
             app._save_settings()
             reopened = self.make_app(path)
             reopened._load_settings_if_present()
-            self.assertEqual("good", reopened._enemizer_options(None).boss_pool)
+            options = reopened._enemizer_options(None)
+            self.assertEqual(("custom", ("abhorrent-beast", "ludwig")),
+                             (options.boss_pool, options.boss_selection))
             app.messagebox.showerror.assert_not_called()
             reopened.messagebox.showwarning.assert_not_called()
+
+    def test_saved_good_pool_opens_as_the_good_preset(self):
+        from tools.bb_enemizer.boss_selection import PRESETS
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            path.write_text(json.dumps({"format": SETTINGS_FORMAT, "enemy_seed": "test-seed",
+                                        "boss_pool": "good"}), encoding="utf-8")
+            app = self.make_app(path)
+            app._load_settings_if_present()
+            options = app._enemizer_options(None)
+            self.assertEqual(("custom", tuple(sorted(PRESETS["good"]))),
+                             (options.boss_pool, options.boss_selection))
+
+    def test_dock_tracker_survives_reopening_and_defaults_off(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            app = self.make_app(path)
+            app.dock_tracker.set(True)
+            app._save_settings()
+            reopened = self.make_app(path)
+            reopened._load_settings_if_present()
+            self.assertTrue(reopened.dock_tracker.get())
+            for old_value in (None, "yes", 1):
+                with self.subTest(old_value=old_value):
+                    path.write_text(json.dumps({"format": SETTINGS_FORMAT,
+                                                "enemy_seed": "test-seed",
+                                                "dock_tracker": old_value}), encoding="utf-8")
+                    reopened._load_settings_if_present()
+                    self.assertFalse(reopened.dock_tracker.get())
+
+    def test_tracker_overlay_survives_reopening_and_defaults_off(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            app = self.make_app(path)
+            app.tracker_overlay.set(True)
+            app._save_settings()
+            reopened = self.make_app(path)
+            reopened._load_settings_if_present()
+            self.assertTrue(reopened.tracker_overlay.get())
+            path.write_text(json.dumps({"format": SETTINGS_FORMAT, "enemy_seed": "test-seed"}),
+                            encoding="utf-8")
+            reopened._load_settings_if_present()
+            self.assertFalse(reopened.tracker_overlay.get())
 
     def test_legacy_or_unknown_pool_settings_use_reviewed(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -2244,7 +2295,7 @@ class BossPoolSelectionTests(unittest.TestCase):
                     path.write_text(json.dumps({"format": SETTINGS_FORMAT,
                                                 "enemy_seed": "test-seed",
                                                 "boss_pool": old_value}), encoding="utf-8")
-                    app.boss_pool.set("good")
+                    app.boss_pool.set("custom")
                     app._load_settings_if_present()
                     self.assertEqual("reviewed", app._enemizer_options(None).boss_pool)
 

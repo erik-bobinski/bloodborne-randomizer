@@ -20,7 +20,7 @@ from .core import (
     launcher_is_elevated,
 )
 from .doctor import _process_running, format_report, run_doctor
-from .plan import DEFAULT_SERVER, generate_process_plan, write_process_plan
+from .plan import DEFAULT_SERVER, OVERLAY_DIR_NAME, generate_process_plan, write_process_plan
 from .readiness import (
     format_client_health,
     format_readiness,
@@ -58,18 +58,17 @@ FIELD_DEFINITIONS = (
     ("suppression_manifest", "Override manifest (optional)", "file"),
     ("map_studio_source", "Source MapStudio", "directory"),
     ("enemy_inventory", "Enemy inventory", "file"),
-    ("soulsformats_next", "SoulsFormatsNEXT", "directory"),
     ("process_plan", "Launch plan", "file"),
     ("shad_executable", "shadPS4", "file"),
     ("cache_root", "Seed cache", "directory"),
     ("state_root", "Launcher state", "directory"),
     ("shad_log", "shadPS4 log", "file"),
 )
-DEVELOPMENT_FIELDS = {"enemy_inventory", "soulsformats_next"}
+DEVELOPMENT_FIELDS = {"enemy_inventory"}
 # The empty-state line under the seed row names both shapes the field accepts.
 SEED_PROMPT = "Choose a seed (.zip, .bbseed or .bbseed.json) to see its player and build."
 PRIMARY_FIELDS = {"ap_request", "game_root", "shad_executable"}
-ENEMY_FIELDS = {"map_studio_source", "enemy_inventory", "soulsformats_next"}
+ENEMY_FIELDS = {"map_studio_source", "enemy_inventory"}
 
 # The Play page's single enemy choice. Each mode is a preset over the saved
 # booleans (randomize_enemies plus the three release tranches), so settings
@@ -333,8 +332,12 @@ class LauncherApp:
         # settings.json); the var stays, permanently False, so nothing else
         # that reads it needs to change.
         self.boss_canary = tk.BooleanVar(value=False)
-        # Reviewed remains the default; the experimental good pool is opt-in.
+        # Vanilla bosses ("reviewed") is the default; choosing bosses is opt-in.
         self.boss_pool = tk.StringVar(value="reviewed")
+        # Boss families for the custom pool, sorted (boss_selection.py).
+        self.boss_selection: tuple[str, ...] = ()
+        self.boss_summary = tk.StringVar()
+        self.boss_pool.trace_add("write", lambda *_args: self._update_boss_summary())
         # Release tranches replace one blanket exclusion each with reviewed
         # compatibility handling (docs/ENEMIZER-EXPANSION.md). The GUI sets
         # all three together through "Randomize all enemies (experimental)";
@@ -353,6 +356,8 @@ class LauncherApp:
         self.allow_seed_mismatch = tk.BooleanVar(value=False)
         # Diagnostic probes are an explicit, per-session playtest aid.
         self.research_captures = tk.BooleanVar(value=False)
+        self.dock_tracker = tk.BooleanVar(value=False)
+        self.tracker_overlay = tk.BooleanVar(value=False)
         self.show_session_details = tk.BooleanVar(value=False)
         self.status = tk.StringVar(value="")
         self.client_health = tk.StringVar(value="Client: not running (no live status)")
@@ -487,15 +492,22 @@ class LauncherApp:
         boss_modes = ttk.Frame(play)
         boss_modes.grid(row=play_row, column=1, columnspan=2, sticky="w")
         for column, (pool, label) in enumerate((
-            ("reviewed", "Reviewed"),
-            ("good", "Only the good bosses (experimental)"),
+            ("reviewed", "Vanilla bosses"),
+            ("custom", "Choose bosses (experimental)"),
         )):
             boss_choice = ttk.Radiobutton(
                 boss_modes, text=label, variable=self.boss_pool, value=pool,
             )
             boss_choice.grid(row=0, column=column, sticky="w", padx=(0, 24))
             self._enemy_widgets.append(boss_choice)
-        play_row += 1
+        choose = ttk.Button(boss_modes, text="Choose...", command=self._choose_bosses)
+        choose.grid(row=0, column=2, sticky="w")
+        self._enemy_widgets.append(choose)
+        ttk.Label(play, textvariable=self.boss_summary, style="Dim.TLabel", wraplength=560).grid(
+            row=play_row + 1, column=1, columnspan=2, sticky="w", pady=(2, 0)
+        )
+        self._update_boss_summary()
+        play_row += 2
         # Shown, not buried: filled from the AP seed whenever one is chosen,
         # so two players on the same seed can compare it, and editable for a
         # different shuffle.
@@ -504,6 +516,19 @@ class LauncherApp:
             trailing="edit to reshuffle",
         )
         play_row += 1
+        option(
+            ttk, play, play_row, "Dock tracker to game", self.dock_tracker,
+            caption="Show the tracker over the right edge of the game window. "
+                    "F6 cycles it; Ctrl+Shift+F10 undocks. Windowed or borderless only.",
+        )
+        play_row += 3
+        option(
+            ttk, play, play_row, "In-game tracker overlay (experimental)", self.tracker_overlay,
+            caption="Draw the tracker inside the game image, so it also shows in fullscreen "
+                    "and in captures. Replaces docking. F6 cycles it; on an Xbox-style pad, "
+                    "hold Back and R3.",
+        )
+        play_row += 3
 
         # --- Create & host (inserts itself at index 1) --------------------
         from .local_session_ui import LocalSessionPanel
@@ -987,8 +1012,11 @@ class LauncherApp:
                 "preserve_locomotion": self.preserve_locomotion.get(),
                 "normalize_scaling": self.normalize_scaling.get(),
                 "no_winter_lanterns": self.no_winter_lanterns.get(),
+                "dock_tracker": self.dock_tracker.get(),
+                "tracker_overlay": self.tracker_overlay.get(),
                 "boss_canary": self.boss_canary.get(),
                 "boss_pool": self.boss_pool.get(),
+                "boss_selection": list(self.boss_selection),
                 "release_contracts": self.release_contracts.get(),
                 "release_spawns": self.release_spawns.get(),
                 "release_chara": self.release_chara.get(),
@@ -1024,9 +1052,20 @@ class LauncherApp:
             self.preserve_locomotion.set(False)
             self.normalize_scaling.set(bool(value.get("normalize_scaling", True)))
             self.no_winter_lanterns.set(bool(value.get("no_winter_lanterns", False)))
+            self.dock_tracker.set(value.get("dock_tracker") is True)
+            self.tracker_overlay.set(value.get("tracker_overlay") is True)
             self.boss_canary.set(bool(value.get("boss_canary", False)))
+            from tools.bb_enemizer.boss_selection import PRESETS, SELECTABLE_FAMILIES
+            saved = value.get("boss_selection")
+            self.boss_selection = tuple(sorted(
+                {item for item in saved if isinstance(item, str) and item in SELECTABLE_FAMILIES}
+            )) if isinstance(saved, list) else ()
             saved_pool = value.get("boss_pool")
-            self.boss_pool.set(saved_pool if saved_pool in ("reviewed", "good") else "reviewed")
+            if saved_pool == "good":
+                # "Only the good bosses" is now the Good preset of a chosen pool.
+                saved_pool, self.boss_selection = "custom", tuple(sorted(PRESETS["good"]))
+            self.boss_pool.set(saved_pool if saved_pool in ("reviewed", "custom") else "reviewed")
+            self._update_boss_summary()
             self.release_contracts.set(bool(value.get("release_contracts", False)))
             self.release_spawns.set(bool(value.get("release_spawns", False)))
             self.release_chara.set(bool(value.get("release_chara", False)))
@@ -1061,6 +1100,11 @@ class LauncherApp:
                 server=self.ap_server.get().strip() or DEFAULT_SERVER,
                 slot=request["slot"],
                 runtime_build=request["runtime_build"],
+                dock_tracker=self.dock_tracker.get(),
+                overlay_layer_dir=(
+                    application_root() / "tools" / OVERLAY_DIR_NAME
+                    if self.tracker_overlay.get() else None
+                ),
             )
             write_process_plan(output, document, force=True)
             self.fields["process_plan"].set(str(output))
@@ -1197,6 +1241,8 @@ class LauncherApp:
             no_winter_lanterns=self.no_winter_lanterns.get(),
             boss_canary=self.boss_canary.get(),
             boss_pool=self.boss_pool.get() if self.randomize_enemies.get() and not self.boss_canary.get() else None,
+            boss_selection=(self.boss_selection if self.randomize_enemies.get() and not self.boss_canary.get()
+                            and self.boss_pool.get() == "custom" else ()),
             release_contracts=self.release_contracts.get(),
             release_spawns=self.release_spawns.get(),
             release_chara=self.release_chara.get(),
@@ -1381,6 +1427,103 @@ class LauncherApp:
             daemon=True,
             name="bloodborne-enemy-report",
         ).start()
+
+    def _update_boss_summary(self) -> None:
+        from tools.bb_enemizer.boss_selection import BOSS_LABELS, RELEASE_ARENAS
+
+        if self.boss_pool.get() != "custom":
+            self.boss_summary.set("The main game's bosses trade arenas, each boss once.")
+            return
+        count, arenas = len(self.boss_selection), len(RELEASE_ARENAS)
+        if not count:
+            self.boss_summary.set("No bosses chosen yet: press Choose...")
+            return
+        names = ", ".join(BOSS_LABELS[boss] for boss in self.boss_selection)
+        how = ("each appears once" if count == arenas
+               else f"{arenas} of them appear, each once" if count > arenas
+               else f"they repeat to fill all {arenas} arenas")
+        self.boss_summary.set(f"{count} chosen, {how}: {names}")
+
+    def _choose_bosses(self) -> None:
+        """A modal checklist of the custom pool's bosses, with presets."""
+        from tkinter import ttk
+
+        from tools.bb_enemizer.boss_selection import (
+            BOSS_LABELS, CHALICE_FAMILIES, MAIN_FAMILIES, PRESETS, RELEASE_ARENAS,
+            SELECTABLE_FAMILIES, selection_problem,
+        )
+
+        from .theme import THEME_BACKGROUND
+
+        tk = self.tk
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Choose Bosses")
+        dialog.transient(self.root)
+        dialog.configure(bg=THEME_BACKGROUND)
+        dialog.resizable(False, False)
+        enable_dark_titlebar(dialog)
+        frame = ttk.Frame(dialog, padding=12)
+        frame.grid(row=0, column=0, sticky="nsew")
+        chosen = {family: tk.BooleanVar(value=family in self.boss_selection)
+                  for family in SELECTABLE_FAMILIES}
+        count = tk.StringVar()
+
+        def selected() -> tuple[str, ...]:
+            return tuple(sorted(family for family, var in chosen.items() if var.get()))
+
+        def refresh(*_args: Any) -> None:
+            number, arenas = len(selected()), len(RELEASE_ARENAS)
+            count.set("Choose at least one boss." if not number
+                      else f"{number} chosen: each appears once." if number == arenas
+                      else f"{number} chosen: {arenas} of them appear, each once." if number > arenas
+                      else f"{number} chosen: they repeat to fill all {arenas} arenas.")
+
+        def preset(name: str | None) -> None:
+            members = set(PRESETS[name]) if name else set()
+            for family, var in chosen.items():
+                var.set(family in members)
+
+        presets = ttk.Frame(frame)
+        presets.grid(row=0, column=0, sticky="w")
+        for column, (name, label) in enumerate((("main", "Main game"), ("good", "Good bosses"),
+                                                ("chalice", "Chalice Dungeon"), ("all", "All"),
+                                                (None, "None"))):
+            ttk.Button(presets, text=label, command=lambda name=name: preset(name)).grid(
+                row=0, column=column, padx=(0, 6))
+        row = 1
+        for title, families in (("Main game", MAIN_FAMILIES),
+                                ("Chalice Dungeon", CHALICE_FAMILIES)):
+            ttk.Label(frame, text=title).grid(row=row, column=0, sticky="w", pady=(10, 2))
+            grid = ttk.Frame(frame)
+            grid.grid(row=row + 1, column=0, sticky="w")
+            for index, family in enumerate(sorted(families, key=BOSS_LABELS.__getitem__)):
+                ttk.Checkbutton(grid, text=BOSS_LABELS[family], variable=chosen[family]).grid(
+                    row=index // 4, column=index % 4, sticky="w", padx=(0, 14))
+            row += 2
+        ttk.Label(frame, textvariable=count, style="Dim.TLabel").grid(
+            row=row, column=0, sticky="w", pady=(8, 0))
+        for var in chosen.values():
+            var.trace_add("write", refresh)
+        refresh()
+
+        def accept() -> None:
+            selection = selected()
+            problem = selection_problem(selection) if selection else "Choose at least one boss."
+            if problem:
+                self.messagebox.showerror("Choose Bosses", problem, parent=dialog)
+                return
+            self.boss_selection = selection
+            self.boss_pool.set("custom")
+            self._update_boss_summary()
+            dialog.destroy()
+
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=row + 1, column=0, sticky="e", pady=(10, 0))
+        ttk.Button(buttons, text="Cancel", command=dialog.destroy).grid(row=0, column=0, padx=(0, 8))
+        ttk.Button(buttons, text="Use These Bosses", command=accept,
+                   style="Accent.TButton").grid(row=0, column=1)
+        dialog.grab_set()
+        self.root.wait_window(dialog)
 
     def _ask_enemy_report_details(self) -> tuple[str | None, int | None, str] | None:
         """A small modal: which area, the echoes seen (optional), and a note."""

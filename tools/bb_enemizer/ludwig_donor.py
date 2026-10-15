@@ -3,8 +3,8 @@
 This preserves Ludwig's two-form combat graph while leaving each arena's
 terminal, rewards, fog, co-op entry, sounds, and telemetry in charge.  The
 source phase cutscene and m34 placement regions are replaced by an actor-to-
-actor floor copy.  As in m34, the Holy Blade body waits enabled and frozen
-below the arena so it receives the Accursed's referred damage.  Runtime arena
+actor floor copy.  The Holy Blade body waits hidden and loaded at the arena anchor
+so it receives the Accursed's referred damage without an underfloor stash.  Runtime arena
 geometry remains unobserved.
 """
 from __future__ import annotations
@@ -25,6 +25,7 @@ from .boss_contracts import (
     EBRIETAS_ARENA, PAARL_ARENA, ArenaContract,
 )
 from .ludwig_contract import EVENTS, P1, P2, SOURCE_HASHES
+from .ludwig_handoff import fresh_health, fresh_transition
 from .model import Slot, Swap
 from .scaling import plan_scaling
 
@@ -318,17 +319,14 @@ def _phase_graph(donor: Mapping[int, str], mapping: Mapping[int, int],
         elif event == 13404824:
             body = _replace_once(body, "    SetEventFlag(9180, ON);\n", "",
                                  "source phase cutscene flag")
-            # The parked Holy Blade body is the shared health pool: phase one
-            # refers its damage there.  Relocated Accursed bodies opened as
-            # the Holy Blade at full health, so phase one's own ratio alone
-            # may not open phase two; the pool must have lost half as well.
+            # Retail triggers from Accursed's HP. The hidden body's HP is not
+            # an independent transition condition; require it loaded for the warp.
             body = _replace_once(
                 body, "    WaitFor(HPRatio(3400800) < 0.5 && HPRatio(3400800) > 0);",
                 f"    WaitFor(EventFlag({allocation.readiness_event}));\n"
                 "    WaitFor(CharacterBackreadStatus(3400800) && "
                 "CharacterBackreadStatus(3400801) && "
-                "HPRatio(3400800) < 0.5 && HPRatio(3400800) > 0 && "
-                "HPRatio(3400801) < 0.5 && HPRatio(3400801) > 0);",
+                "HPRatio(3400800) < 0.5 && HPRatio(3400800) > 0);",
                 "loaded phase-one threshold",
             )
         elif event == 13404825:
@@ -367,6 +365,8 @@ def _phase_graph(donor: Mapping[int, str], mapping: Mapping[int, int],
                 f"    WaitFor(EventFlag({allocation.readiness_event}));\n",
                 "destination phase-graph readiness",
             )
+        if event == 13404825:
+            body = fresh_transition(body)
         bodies.append(_remap(body, mapping))
     return initializers, bodies
 
@@ -426,34 +426,11 @@ def _health(source: str, destination: str, mapping: Mapping[int, int],
         "        SetSpEffect(3400801, 8040, false);\n"
         "    }\n", "", "alternate source health",
     )
-    result = _replace_once(
-        result, "    SetCharacterAIState(3400801, Disabled);\n",
-        "    SetCharacterAIState(3400801, Disabled);\n"
-        "    ChangeCharacterEnableState(3400801, Enabled);\n"
-        "    SetCharacterDefaultBackreadState(3400801, Enabled);\n"
-        "    if (!EventFlag(13404825)) {\n"
-        "        SetCharacterGravity(3400801, Disabled);\n"
-        "    }\n",
-        "phase-two initial state",
-    )
+    result = fresh_health(result)
     result = _replace_once(
         result, "L0:\n    SetEventFlag(13404810, ON);",
         f"L0:\n    WaitFor(EventFlag({allocation.readiness_event}));\n"
         "    SetEventFlag(13404810, ON);", "saved-health readiness gate",
-    )
-    result = _replace_once(
-        result, "L4:\n    if (!EventFlag(13404825)) {",
-        "L4:\n    if (EventFlag(13404825)) {\n"
-        "        ChangeCharacterEnableState(3400801, Enabled);\n"
-        "    }\n"
-        "    if (!EventFlag(13404825)) {", "saved phase visibility",
-    )
-    # The hidden phase body must remain loaded to receive referred damage.
-    result = _replace_once(
-        result, "    CreateReferredDamagePair(3400800, 3400801);",
-        "    WaitFor(CharacterBackreadStatus(3400801));\n"
-        "    CreateReferredDamagePair(3400800, 3400801);",
-        "loaded referred-health body",
     )
     return _telemetry(_remap(result, mapping), destination)
 
@@ -645,8 +622,8 @@ def native_plan_ludwig_donor(arena: ArenaContract, slots: Sequence[Slot],
             "source_entity_id": two.entity_id, "source_archetype": asdict(two.archetype),
             "destination_map": target.map_name,
             "destination_anchor_part": target.part_name,
-            # m34 parks the enabled Holy Blade 103.8 m below the Accursed.
-            "placement_policy": "source-relative",
+            # Keep the hidden health pool on the destination floor.
+            "placement_policy": "destination-anchor",
             "destination_part": "ap_ludwig_phase_two",
             "destination_entity_id": allocation.phase_entity,
             "allocation_evidence": "Ludwig destination-native flag allocation v2; original operand scan",

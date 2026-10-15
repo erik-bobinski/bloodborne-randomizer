@@ -256,6 +256,12 @@ def native_plan_group_donor(arena, donor_key, slots, npcs, effects, seed):
             fields = ("boss_actor_additions", "boss_region_additions", "boss_generator_additions",
                       "primary_init_source_bindings", "boss_actor_scaling_requirements")
             for field in fields:
+                if arena.key == "cleric-beast" and field == "boss_actor_additions":
+                    for row in template[field]:
+                        if row["source_entity_id"] == shadows.SHADOWS[2]:
+                            # The forest offset puts the third body inside a bridge
+                            # carriage. Use the receiving arena's boss anchor.
+                            row["placement_policy"] = "destination-anchor"
                 result[field].extend(template[field])
         else:
             helpers = ((lf.PROXY, lf.PROXY_ARCHETYPE, lf.DEFAULT_IDS.proxy_entity, "ap_lf_proxy"),
@@ -270,6 +276,12 @@ def native_plan_group_donor(arena, donor_key, slots, npcs, effects, seed):
                                 ("boss_sfx_additions", lf._sfx(target))):
                 for row in rows:
                     row["destination_anchor_provenance"]["part_sha256"] = target_pin
+                    if (arena.key == "cleric-beast" and field == "boss_region_additions"
+                            and row["destination_region"].startswith("ap_lf_spawn_")):
+                        # Research Hall spawn offsets have no bridge placement review.
+                        # Keep each wave at the destination-owned boss anchor;
+                        # timing, roster and region provenance remain pinned.
+                        row["placement_policy"] = "destination-anchor"
                     if field == "boss_sfx_additions":
                         row["destination_part_name"] = target.collision_name
                 result.setdefault(field, []).extend(rows)

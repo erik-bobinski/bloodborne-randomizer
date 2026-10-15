@@ -14,14 +14,17 @@ which is the full one and the one to read if anything here does not match what y
 
 - **A Windows PC.** The launcher and the client are Windows-only.
 - **Your own Bloodborne game files**: a PS4 dump of **`CUSA03173`** (Game of the Year Edition)
-  at update **01.09**. No game files are distributed with this project, and no other release
-  works — not the US standard edition `CUSA00900`, not the EU `CUSA00207`, and not a pre-modded
-  repack, whose executable is usually already patched into something the client will refuse.
-  Either install layout is fine: a merged dump already at 01.09, or a vanilla base with the
-  update beside it in `CUSA03173-patch` / `CUSA03173-UPDATE`.
+  or **`CUSA00900`**, at update **01.09**. No game files are distributed with this project.
+  `CUSA00900` is accepted because its 01.09 executable is byte-identical to `CUSA03173`'s, but
+  it has not been gameplay-tested yet, and the **good** boss pool (Chalice Dungeon donor
+  bosses) is `CUSA03173`-only because the two releases' Chalice Dungeon files differ. No other
+  release works — not the EU `CUSA00207`, and not a pre-modded repack, whose executable is
+  usually already patched into something the client will refuse. Either install layout is
+  fine: a merged dump already at 01.09, or a vanilla base with the update beside it in
+  `<serial>-patch` / `<serial>-UPDATE` (for example `CUSA00900-patch`).
 - **shadPS4 0.18.0**, the emulator the mod runs under. You do not have to configure it first:
   the launcher hands it the game folder on the command line. "shadPS4 game folder" means the
-  folder *containing* `CUSA03173`, not the folder shadPS4 itself lives in.
+  folder *containing* `CUSA03173` (or `CUSA00900`), not the folder shadPS4 itself lives in.
 - **The launcher package**, `BloodborneAPLauncher-win-x64.zip`, from the
   [releases page](https://github.com/4laric/bb-archipelago/releases). Unzip it anywhere.
 - **The Bloodborne apworld**, `bloodborne.apworld`, from the same release. Only the person

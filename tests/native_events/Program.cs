@@ -1,52 +1,60 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using SoulsFormats;
+using BBFormats;
 
 // Binary integration checks from synthetic records; no game inputs or compiler.
-string root = Path.Combine(Path.GetTempPath(), "bb-native-events-" + Guid.NewGuid().ToString("N"));
+bool emit = args.Length == 2 && args[0] == "--emit-smoke-fixture";
+string root = emit ? Path.GetFullPath(args[1]) : Path.Combine(Path.GetTempPath(), "bb-native-events-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 void Need(bool value, string why) { if (!value) throw new Exception(why); }
 try {
-    var original = new EMEVD(EMEVD.Game.Bloodborne);
-    original.StringData = new byte[16];
+    var original = new Emevd { Strings = new byte[16], DcxTemplate = DcxTemplate.Common };
     original.LinkedFileOffsets.Add(0);
-    var constructor = new EMEVD.Event(0);
-    constructor.Instructions.Add(new EMEVD.Instruction(2000, 0, new byte[12]));
+    var constructor = new EmevdEvent(0);
+    constructor.Instructions.Add(new EmevdInstruction(2000, 0, new byte[12]));
     original.Events.Add(constructor);
-    var untouched = new EMEVD.Event(77, EMEVD.Event.RestBehaviorType.Restart);
-    untouched.Instructions.Add(new EMEVD.Instruction(2004, 2, new byte[8]) { Layer = 5 });
-    untouched.Parameters.Add(new EMEVD.Parameter(0, 4, 8, 4));
+    var untouched = new EmevdEvent(77, EmevdRest.Restart);
+    untouched.Instructions.Add(new EmevdInstruction(2004, 2, new byte[8]));
+    untouched.Parameters.Add(new EmevdParameter(0, 4, 8, 4));
     original.Events.Add(untouched);
-    var owned = new EMEVD.Event(88);
-    owned.Instructions.Add(new EMEVD.Instruction(1000, 0, new byte[4]));
+    var owned = new EmevdEvent(88);
+    owned.Instructions.Add(new EmevdInstruction(1000, 0, new byte[4]));
     original.Events.Add(owned);
     string source = Path.Combine(root, "original.emevd.dcx");
-    original.Write(source, new DCX.DcxEdgeCompressionInfo());
+    original.Write(source);
     string dump = Path.Combine(root, "dump.json");
     NativeEvents.Dump(source, dump);
     var dumped = JsonNode.Parse(File.ReadAllText(dump))![Path.GetFileName(source)]!;
     Need(dumped["fingerprints"]!["77"]!.GetValue<string>() == NativeEvents.Fingerprint(untouched), "dump fingerprint");
-    var changed = new EMEVD.Event(88, EMEVD.Event.RestBehaviorType.End);
-    changed.Instructions.Add(new EMEVD.Instruction(2004, 2, new byte[8]) { Layer = 3 });
-    changed.Parameters.Add(new EMEVD.Parameter(0, 4, 0, 4));
-    var added = new EMEVD.Event(99);
-    added.Instructions.Add(new EMEVD.Instruction(1000, 0, new byte[4]));
+    var changed = new EmevdEvent(88, EmevdRest.End);
+    changed.Instructions.Add(new EmevdInstruction(2004, 2, new byte[8]));
+    changed.Parameters.Add(new EmevdParameter(0, 4, 0, 4));
+    var added = new EmevdEvent(99);
+    added.Instructions.Add(new EmevdInstruction(1000, 0, new byte[4]));
     var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     var request = JsonSerializer.SerializeToNode(new {
         format = "bb-native-event-recipe-v1",
         original_sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(source))).ToLowerInvariant(),
-        events = new[] { changed, added }, protected_events = new[] { 77 },
+        events = new[] { NativeEvents.ToDto(changed), NativeEvents.ToDto(added) }, protected_events = new[] { 77 },
         fingerprints = new Dictionary<long, string> { [88] = NativeEvents.Fingerprint(changed), [99] = NativeEvents.Fingerprint(added) },
     }, options)!;
     string requestPath = Path.Combine(root, "recipe.json");
     string output = Path.Combine(root, "output.emevd.dcx");
     File.WriteAllText(requestPath, request.ToJsonString());
+    if (emit) {
+        NativeEvents.Write(source, requestPath, output);
+        NativeEvents.Dump(output, Path.Combine(root, "expected.json"));
+        File.Delete(output);
+        Console.WriteLine("synthetic native smoke fixture emitted: " + root);
+        return;
+    }
     NativeEvents.Write(source, requestPath, output);
-    var actual = EMEVD.Read(output);
-    Need(actual.Events.Select(e => e.ID).SequenceEqual(new long[] { 0, 77, 88, 99 }), "event order");
-    Need(actual.Events.Select(NativeEvents.Fingerprint).SequenceEqual(new[] { constructor, untouched, changed, added }.Select(NativeEvents.Fingerprint)), "instructions, layers and parameters");
-    Need(actual.StringData.SequenceEqual(original.StringData) && actual.LinkedFileOffsets.SequenceEqual(original.LinkedFileOffsets), "links and strings");
+    var actual = Emevd.Read(output);
+    Need(actual.Events.Select(e => e.Id).SequenceEqual(new long[] { 0, 77, 88, 99 }), "event order");
+    Need(actual.Events.Select(NativeEvents.Fingerprint).SequenceEqual(new[] { constructor, untouched, changed, added }.Select(NativeEvents.Fingerprint)), "instructions and parameters");
+    Need(actual.Strings.SequenceEqual(original.Strings) && actual.LinkedFileOffsets.SequenceEqual(original.LinkedFileOffsets), "links and strings");
+    Need(actual.DcxTemplate == DcxTemplate.Common, "DCX container kept");
     int refused = 0;
     void Refuse(Action<JsonNode> mutate, string fragment) {
         var invalid = request.DeepClone();
@@ -65,5 +73,13 @@ try {
     Refuse(r => r["fingerprints"]!.AsObject().Remove("99"), "coverage");
     Refuse(r => r["events"]![0]!["parameters"]![0]!["instruction_index"] = 9, "instruction index");
     Refuse(r => r["events"]![0]!["parameters"]![0]!["target_start_byte"] = 8, "target outside");
+    // Bloodborne has no instruction layers (every vanilla instruction, 1.29M of them), so a layered
+    // recipe is refused rather than written into a layer table the game never uses. The fingerprint
+    // is recomputed so the refusal is about the layer, not a fingerprint mismatch.
+    Refuse(r => {
+        r["events"]![1]!["instructions"]![0]!["layer"] = 3;
+        var layered = JsonSerializer.Deserialize<NativeEvents.EventDto>(r["events"]![1]!.ToJsonString(), options)!;
+        r["fingerprints"]!["99"] = NativeEvents.Fingerprint(layered);
+    }, "layers");
     Console.WriteLine($"native event binary round-trip and {refused} refusal checks passed");
-} finally { Directory.Delete(root, true); }
+} finally { if (!emit) Directory.Delete(root, true); }

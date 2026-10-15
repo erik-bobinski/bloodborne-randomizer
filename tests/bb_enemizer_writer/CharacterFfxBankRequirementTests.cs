@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 internal static class CharacterFfxBankRequirementTests
 {
@@ -30,22 +30,19 @@ internal static class CharacterFfxBankRequirementTests
             var verified = new CharacterFfxRequirements.Verified(sourceMap, sourcePart, 257010,
                 "c2570", "c2570.anibnd.dcx", new string('a', 64), [entry], [625700],
                 "partial-typed-witness", "not-validated");
-            var donor = new BND4 { Compression = new DCX.DcxDfltCompressionInfo(DCX.DfltCompressionPreset.DCX_DFLT_10000_44_9), Version = "FFX24TEST" };
-            donor.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 1,
-                "N:\\sfx\\effect\\f000625700.fxr", [1, 2, 3]) { CompressionInfo = new DCX.ZlibCompressionInfo() });
-            donor.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 2,
-                "N:\\sfx\\tex\\shared.tpf", [4, 5]) { CompressionInfo = new DCX.ZlibCompressionInfo() });
+            var donor = new Bnd4 { Version = "FFX24TST" };
+            donor.Files.Add(new Bnd4File(1,
+                "N:\\sfx\\effect\\f000625700.fxr", [1, 2, 3]));
+            donor.Files.Add(new Bnd4File(2,
+                "N:\\sfx\\tex\\shared.tpf", [4, 5]));
             donor.Write(Path.Combine(originals, sourceBank));
-            var destination = new BND4 { Compression = new DCX.DcxDfltCompressionInfo(DCX.DfltCompressionPreset.DCX_DFLT_10000_44_9), Version = "FFX23TEST" };
-            destination.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 8,
-                "N:\\sfx\\effect\\retained.fxr", [9]) { CompressionInfo = new DCX.ZlibCompressionInfo() });
+            var destination = new Bnd4 { Version = "FFX23TST" };
+            destination.Files.Add(new Bnd4File(8,
+                "N:\\sfx\\effect\\retained.fxr", [9]));
             destination.Write(Path.Combine(originals, destinationBank));
-            var map = new MSBB();
-            map.Models.Enemies.Add(new MSBB.Model.Enemy { Name = "c2570", SibPath = "" });
-            map.Parts.Enemies.Add(new MSBB.Part.Enemy {
-                Name = destinationPart, EntityID = 257011, ModelName = "c2570",
-            });
-            map.Write(Path.Combine(maps, destinationMap + ".msb"));
+            var map = new Msbb();
+            Syn.Enemy(map, destinationPart, 257011, "c2570");
+            MapAccess.Save(map, Path.Combine(maps, destinationMap + ".msb"));
 
             object Actor(string actorSourcePart = sourcePart, string actorDestinationPart = destinationPart) => new {
                 source_map = sourceMap, source_part = actorSourcePart, source_anchor_part = "anchor",
@@ -90,7 +87,7 @@ internal static class CharacterFfxBankRequirementTests
                 && delivered[0].RecursiveFxrDependencies == "not-validated"
                 && !delivered[0].RuntimeValidated,
                 "receipt records only the witnessed direct root delivery");
-            Need(BND4.Read(Path.Combine(output, destinationBank)).Files.Count == 3,
+            Need(Bnd4.Read(Path.Combine(output, destinationBank)).Files.Count == 3,
                 "whole donor bank, including texture, was preserved with destination entry");
 
             WritePlan([Requirement(witness with { EventIndex = 5 })], [Actor()], [Merge()]);
@@ -122,19 +119,16 @@ internal static class CharacterFfxBankRequirementTests
                 "boss_ffx_merges must not be empty");
 
             WritePlan([Requirement()], [Actor()], [Merge()]);
-            var wrongMap = new MSBB();
-            wrongMap.Models.Enemies.Add(new MSBB.Model.Enemy { Name = "c2571", SibPath = "" });
-            wrongMap.Parts.Enemies.Add(new MSBB.Part.Enemy {
-                Name = destinationPart, EntityID = 257011, ModelName = "c2571",
-            });
-            wrongMap.Write(Path.Combine(maps, destinationMap + ".msb"));
+            var wrongMap = new Msbb();
+            Syn.Enemy(wrongMap, destinationPart, 257011, "c2571");
+            MapAccess.Save(wrongMap, Path.Combine(maps, destinationMap + ".msb"));
             Refused(() => CharacterFfxBankRequirements.VerifyFinalActors(bound, maps),
                 "staged character FFX destination actor identity drift");
-            map.Write(Path.Combine(maps, destinationMap + ".msb"));
+            MapAccess.Save(map, Path.Combine(maps, destinationMap + ".msb"));
 
             string outputPath = Path.Combine(output, destinationBank);
-            var changed = BND4.Read(outputPath);
-            changed.Files.Single(file => file.Name.EndsWith("f000625700.fxr")).Bytes = [8];
+            var changed = Bnd4.Read(outputPath);
+            changed.Files.Single(file => file.Name.EndsWith("f000625700.fxr")).Data = [8];
             changed.Write(outputPath);
             var changedReport = applied.Select(item => item with {
                 OutputSha256 = Hash(File.ReadAllBytes(outputPath)),
@@ -148,8 +142,8 @@ internal static class CharacterFfxBankRequirementTests
             }).ToList();
             Refused(() => CharacterFfxBankRequirements.VerifyDelivered(bound, changedReport,
                 originals, output, plan), "missing or ambiguous output character FFX root");
-            var changedSource = BND4.Read(Path.Combine(originals, sourceBank));
-            changedSource.Files.Single(file => file.Name.EndsWith("f000625700.fxr")).Bytes = [7];
+            var changedSource = Bnd4.Read(Path.Combine(originals, sourceBank));
+            changedSource.Files.Single(file => file.Name.EndsWith("f000625700.fxr")).Data = [7];
             changedSource.Write(Path.Combine(originals, sourceBank));
             Refused(() => CharacterFfxBankRequirements.VerifyDelivered(bound, applied,
                 originals, output, plan), "source bank provenance drift");

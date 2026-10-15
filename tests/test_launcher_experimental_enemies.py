@@ -1,5 +1,6 @@
 """Experimental modes must compose, survive cache reuse, and roll back cleanly."""
 import json
+from dataclasses import replace
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -315,7 +316,7 @@ class ExperimentalLauncherTests(unittest.TestCase):
         donors = self.seed_good_pool_inputs()
         install = self.fixture.install
         selected = source_manifest('watchdog-of-the-old-lords')
-        event_key = 'dvdroot_ps4/event/' + selected['event_file']
+        event_key = 'dvdroot_ps4/event/m29.emevd.dcx'
         map_name = selected['source_map']
         map_key = f'dvdroot_ps4/map/MapStudio/{map_name[:-2]}00/{map_name}.msb.dcx'
         for relative in (event_key, map_key, 'dvdroot_ps4/chr/c5010.anibnd.dcx',
@@ -333,12 +334,10 @@ class ExperimentalLauncherTests(unittest.TestCase):
         maps = chalice_map_sources(install)
         characters = encounter_character_sources(install)
         effects = encounter_sfx_sources(install)
-        self.assertEqual({source_manifest(d)['event_file'] for d in donors},
-                         {key.split('dvdroot_ps4/event/', 1)[1] for key in events
-                          if key.startswith('dvdroot_ps4/event/m29_')})
+        self.assertTrue({unrelated.relative_to(install.base).as_posix()}.isdisjoint(events))
+        self.assertTrue(set(events).isdisjoint(
+            key for key in events if key.startswith('dvdroot_ps4/event/m29_')))
         self.assertEqual(9, len(maps))
-        self.assertEqual(install.base / 'dvdroot_ps4/event/m29.emevd.dcx',
-                         events['dvdroot_ps4/event/m29.emevd.dcx'])
         for key, sources in ((event_key, events), (map_key, maps),
                              ('dvdroot_ps4/chr/c5010.anibnd.dcx', characters),
                              ('dvdroot_ps4/sfx/frpg_sfxbnd_m29a.ffxbnd.dcx', effects)):
@@ -349,7 +348,7 @@ class ExperimentalLauncherTests(unittest.TestCase):
         self.seed_good_pool_inputs()
         install = self.fixture.install
         selected = source_manifest('watchdog-of-the-old-lords')
-        key = 'dvdroot_ps4/event/' + selected['event_file']
+        key = 'dvdroot_ps4/event/m29.emevd.dcx'
         patched = install.patch / key
         patched.parent.mkdir(parents=True, exist_ok=True)
         patched.write_bytes(b'official constructor v1')
@@ -378,7 +377,7 @@ class ExperimentalLauncherTests(unittest.TestCase):
         self.assertIn('dvdroot_ps4/event/m29.emevd.dcx', identity['source_hashes'])
         self.assertIn('dvdroot_ps4/chr/c5010.anibnd.dcx', identity['source_hashes'])
 
-    def test_good_builder_stages_nested_originals_and_passes_selected_pool(self):
+    def test_good_builder_stages_donor_maps_and_ap_overrides_without_nested_constructors(self):
         self.seed_good_pool_inputs()
         install = self.fixture.install
         selected = source_manifest('beast-possessed-soul')
@@ -404,8 +403,9 @@ class ExperimentalLauncherTests(unittest.TestCase):
             args = {command[index]: command[index + 1]
                     for index in range(len(command) - 1) if command[index].startswith('--')}
             self.assertEqual('good', args['--pool'])
-            self.assertEqual(b'updated original BPS constructor',
-                             (Path(args['--events']) / selected['event_file']).read_bytes())
+            self.assertFalse((Path(args['--events']) / selected['event_file']).exists())
+            self.assertEqual(b'AP rewritten arena event',
+                             (Path(args['--event-overrides']) / Path(BOSS_EVENT_PATH).name).read_bytes())
             map_name = selected['source_map']
             self.assertTrue((Path(args['--maps']) / f'{map_name[:-2]}00' / f'{map_name}.msb.dcx').is_file())
             self.assertEqual(b'base watchdog character',
@@ -417,6 +417,8 @@ class ExperimentalLauncherTests(unittest.TestCase):
             (output / 'bb-enemizer-plan.json').write_text('{}')
 
         toolchain = EnemizerToolchain(self.fixture.repo, app_root=tool_root, runner=runner)
+        ap_event = self.fixture.root / 'ap-arena.emevd.dcx'
+        ap_event.write_bytes(b'AP rewritten arena event')
         def ordinary_plan(**kwargs):
             path = kwargs['output_root'] / 'ordinary-plan.json'
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -425,12 +427,116 @@ class ExperimentalLauncherTests(unittest.TestCase):
         with patch.object(toolchain, 'build', side_effect=ordinary_plan):
             toolchain.build_boss_encounters(
                 options=EnemizerOptions(boss_pool='good'), install=install,
-                input_binder=self.fixture.suppression, darkscript=compiler, event_overrides={},
+                input_binder=self.fixture.suppression, darkscript=compiler,
+                event_overrides={BOSS_EVENT_PATH: ap_event},
                 output_root=self.fixture.root / 'direct-good', map_studio_source=self.fixture.maps,
                 seed='fixture:1', progress=lambda _: None,
             )
         self.assertEqual(1, len(commands))
         self.assertNotIn('--darkscript', commands[0])
+
+
+    def custom_command(self, selection):
+        """The boss builder command for a custom pool, with its staged inputs."""
+        self.seed_good_pool_inputs()
+        tool_root = self.fixture.root / f'custom-tools-{len(selection)}'
+        for executable in (tool_root / 'tools/BBBossEncounterBuilder/BBBossEncounterBuilder.exe',
+                           tool_root / 'tools/BBEnemizerWriter.exe'):
+            executable.parent.mkdir(parents=True, exist_ok=True)
+            executable.write_bytes(b'tool')
+        seen = {}
+
+        def runner(command, _cwd, _progress):
+            args = {command[index]: command[index + 1]
+                    for index in range(len(command) - 1) if command[index].startswith('--')}
+            seen.update(args, chalice_maps=sorted(
+                path.name for path in Path(args['--maps']).rglob('m29_*.msb.dcx')))
+            output = Path(args['--output'])
+            output.mkdir()
+            (output / 'boss-encounters-report.json').write_text(json.dumps({
+                'format': 'bb-boss-encounters-v1', 'applied': True, 'files': [{'path': 'fixture'}]}))
+            (output / 'bb-enemizer-plan.json').write_text('{}')
+
+        toolchain = EnemizerToolchain(self.fixture.repo, app_root=tool_root, runner=runner)
+
+        def ordinary_plan(**kwargs):
+            path = kwargs['output_root'] / 'ordinary-plan.json'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('{}')
+            return EnemizerBuild(self.fixture.maps, {}, sha256_file(path), path)
+        with patch.object(toolchain, 'build', side_effect=ordinary_plan):
+            toolchain.build_boss_encounters(
+                options=EnemizerOptions(boss_pool='custom', boss_selection=selection),
+                install=self.fixture.install, input_binder=self.fixture.suppression,
+                darkscript=None, event_overrides={},
+                output_root=self.fixture.root / f'direct-custom-{len(selection)}',
+                map_studio_source=self.fixture.maps, seed='fixture:1', progress=lambda _: None,
+            )
+        return seen
+
+    def test_custom_pool_passes_the_selection_and_reads_chalice_files_only_when_chosen(self):
+        chalice = self.custom_command(('abhorrent-beast', 'ludwig'))
+        self.assertEqual(('custom', 'abhorrent-beast,ludwig'), (chalice['--pool'], chalice['--bosses']))
+        self.assertTrue(chalice['chalice_maps'])
+        main = self.custom_command(('blood-starved-beast', 'ludwig', 'orphan-of-kos'))
+        self.assertEqual('blood-starved-beast,ludwig,orphan-of-kos', main['--bosses'])
+        self.assertEqual([], main['chalice_maps'])
+
+    def test_cusa00900_stages_one_official_alternate_for_two_missing_donors(self):
+        from tools.bb_enemizer.chalice_source_profiles import ALTERNATE_PATH
+
+        self.seed_good_pool_inputs()
+        install = replace(self.fixture.install, serial='CUSA00900')
+        self.fixture.install = install
+        for donor in ('undead-giant', 'beast-possessed-soul'):
+            name = source_manifest(donor)['source_map']
+            relative = f'dvdroot_ps4/map/MapStudio/{name[:-2]}00/{name}.msb.dcx'
+            (install.base / relative).unlink()
+            # Active mods cannot satisfy a missing original donor.
+            mod = install.mods / relative
+            mod.parent.mkdir(parents=True, exist_ok=True)
+            mod.write_bytes(b'foreign donor')
+        alternate_key = 'dvdroot_ps4/map/MapStudio/' + ALTERNATE_PATH
+        for layer, content in ((install.base, b'base alternate'),
+                               (install.patch, b'official alternate'),
+                               (install.mods, b'foreign alternate')):
+            path = layer / alternate_key
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        maps = chalice_map_sources(install)
+        self.assertEqual(8, len(maps))
+        self.assertEqual(install.patch / alternate_key, maps[alternate_key])
+        with patch.object(self, 'seed_good_pool_inputs'):
+            command = self.custom_command(('undead-giant', 'beast-possessed-soul', 'ludwig'))
+        self.assertEqual(8, len(command['chalice_maps']))
+        self.assertIn(Path(ALTERNATE_PATH).name, command['chalice_maps'])
+        (install.base / alternate_key).unlink()
+        (install.patch / alternate_key).unlink()
+        with self.assertRaises(ValidationError):
+            chalice_map_sources(install)
+
+    def test_custom_pool_identity_records_the_selection_and_refuses_unfillable_ones(self):
+        tools = ReviewedBossToolchain(self.fixture.root / 'custom-identity-tools')
+        workflow = LauncherWorkflow(
+            self.fixture.repo, toolchain=tools,
+            process_launcher=lambda _: [fixtures.Process(10), fixtures.Process(11)],
+        )
+        selection = ('blood-starved-beast', 'ludwig', 'orphan-of-kos')
+        result = workflow.randomize_and_launch(
+            self.fixture.settings(), EnemizerOptions(boss_pool='custom', boss_selection=selection),
+            process_is_running=lambda: False)
+        options = json.loads(result.build_path.joinpath('seed-manifest.json').read_text())['identity']['options']
+        self.assertEqual(('custom', list(selection)), (options['boss_pool'], options['boss_selection']))
+        self.assertEqual(selection, tools.calls[0]['options'].boss_selection)
+        with self.assertRaisesRegex(ValidationError, "select at least one boss"):
+            workflow.randomize_and_launch(
+                self.fixture.settings(), EnemizerOptions(boss_pool='custom', boss_selection=()),
+                process_is_running=lambda: False)
+        # Oversized bosses alone are accepted: Micolash keeps his vanilla fight.
+        workflow.prepare_seed(self.fixture.settings(),
+                              EnemizerOptions(boss_pool='custom', boss_selection=('cleric-beast', 'rom')))
+        reviewed = workflow.prepare_seed(self.fixture.settings(), EnemizerOptions(boss_pool='reviewed'))
+        self.assertNotIn('boss_selection', reviewed.identity.options)
 
 
 if __name__ == '__main__':

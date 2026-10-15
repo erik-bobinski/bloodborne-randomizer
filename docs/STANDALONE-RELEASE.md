@@ -48,7 +48,7 @@ or by manual dispatch with a `version` input (a draft by default):
    - extracts the zip and smoke-tests it again, signatures included;
    - attests build provenance (not for drafts), writes the release notes
      (the changelog section, the SHA-256, how to verify the attestation, and
-     the exact source and SoulsFormatsNEXT pin), uploads everything as a
+     the exact source), uploads everything as a
      workflow artifact, and creates or updates the GitHub release.
 
 **The smoke** (`packaging/smoke_standalone_package.py`) copies the package
@@ -197,11 +197,16 @@ and options of every run.
       strength.
 - [ ] Items + enemies + "Expanded coverage": builds, and the expanded areas
       play (including the Central Yharnam wakeup fallback).
-- [ ] Boss shuffle, pool "Reviewed": build, then fight several shuffled
+- [ ] Boss shuffle, pool "Vanilla bosses": build, then fight several shuffled
       bosses. Arenas start and end the fight, rewards and progression flags
       fire, and the run can continue.
-- [ ] Boss shuffle, pool "Only the good bosses": build, and fight at least
-      one Chalice-sourced boss.
+- [ ] Boss shuffle, pool "Choose bosses" with the Good bosses preset: build,
+      and fight at least one Chalice-sourced boss.
+- [ ] Boss shuffle, pool "Choose bosses" with three bosses: build, and fight
+      the same boss in two different arenas.
+- [ ] Boss shuffle, pool "Choose bosses" with one boss (Orphan of Kos): build,
+      and fight it in two arenas of one map (Blood-starved Beast's and
+      Darkbeast Paarl's).
 - [ ] Boss shuffle with "No Winter Lanterns": no Winter Lantern spawns at their
       usual places.
 - [ ] Same seed twice gives the same package. Build the same seed and options

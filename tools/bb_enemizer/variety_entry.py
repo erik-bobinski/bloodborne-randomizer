@@ -13,8 +13,6 @@ def correct_micolash_receiver_resume(arena, original: str, patched: str) -> str:
         raise ValueError('Micolash receiver entry source drift')
     body = after[eid]
     anchor = '    EndIf(ThisEvent());'
-    if body.count(anchor) != 1:
-        raise ValueError('Micolash receiver resume witness drift')
     # Entry is persistent, while donor readiness is reset on map load. Native
     # health restores start on resume; replacement health waits for readiness
     # first. Restore start from completed entry to break that dependency cycle.
@@ -23,6 +21,10 @@ def correct_micolash_receiver_resume(arena, original: str, patched: str) -> str:
               '        SetEventFlag(12604850, ON);\n'
               '        EndEvent();\n'
               '    }')
+    if body.count(resume) == 1 and anchor not in body:
+        return patched
+    if body.count(anchor) != 1:
+        raise ValueError('Micolash receiver resume witness drift')
     lines = patched.splitlines()
     for event in reversed(parse_events(patched)):
         if event.event_id == eid:
@@ -47,6 +49,8 @@ def correct_celestial_receiver_visibility(arena, original: str, patched: str) ->
                '    SetCharacterBackreadState(2420810, false);\n'
                '    SetCharacterDefaultBackreadState(2420810, Enabled);\n'
                '    WaitFor(CharacterBackreadStatus(2420810));\n')
+    if body.count(release + anchor) == 1:
+        return patched
     lines = patched.splitlines()
     for event in reversed(parse_events(patched)):
         if event.event_id == eid:
@@ -63,18 +67,28 @@ def correct_rom_receiver_entry(arena, original: str, patched: str) -> str:
         raise ValueError('Rom replacement entry source drift')
     body = after[eid]
     hit = 'HasDamageType(3200800, -1, DamageType.Unspecified)'
+    # Celestial's reviewed adapter imports its first-entry controller through
+    # Paarl's canonical port, whose trigger is a 16m actor radius.
+    imported_radius = 'EntityInRadiusOfEntity(3200800, 10000, 16)'
     predicate = '(' + arena_entry_predicate('rom') + ')'
     if body.count(hit) == 1:
         body = body.replace(hit, predicate, 1)
+    elif body.count(imported_radius) == 1:
+        body = body.replace(imported_radius, predicate, 1)
     elif body.count(predicate) != 1:
         raise ValueError('Rom replacement entry trigger drift')
     anchor = '    EndIf(ThisEvent());'
-    if body.count(anchor) != 1:
-        raise ValueError('Rom replacement resume witness drift')
-    body = body.replace(anchor, '    if (ThisEvent()) {\n'
+    resume = ('    if (ThisEvent()) {\n'
         '        SetEventFlag(13204800, ON);\n'
         '        EndEvent();\n'
-        '    }', 1)
+        '    }')
+    if body.count(resume) == 1 and anchor not in body:
+        if body == after[eid]:
+            return patched
+    else:
+        if body.count(anchor) != 1:
+            raise ValueError('Rom replacement resume witness drift')
+        body = body.replace(anchor, resume, 1)
     lines = patched.splitlines()
     for event in reversed(parse_events(patched)):
         if event.event_id == eid:

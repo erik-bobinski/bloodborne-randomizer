@@ -119,6 +119,12 @@ ACTIVATION_POLICIES: dict[str, ArenaActivationPolicy] = {
 
 
 def arena_entry_predicate(arena_key: str) -> str:
+    if arena_key == 'darkbeast-paarl':
+        # The music box extends onto the exterior approach. The native fog
+        # traversal uses 2302811 to confirm the player reached the inside.
+        # Keep entry latched after leaving that small crossing box.
+        return ('PlayerInMap(23, 0) && '
+                '(EventFlag(12304981) || InArea(10000, 2302811))')
     try:
         return ACTIVATION_POLICIES[arena_key].predicate
     except KeyError as exc:
@@ -133,6 +139,12 @@ def guard_shuffled_activation(arena, original: str, patched: str) -> str:
         raise ValueError(f"{arena.key} activation location source drift")
     if any(value not in witness for value in policy.witnesses):
         raise ValueError(f"{arena.key} activation location witness missing")
+    if arena.key == 'darkbeast-paarl':
+        fog = before[12304730]
+        if (hashlib.sha256(fog.encode()).hexdigest() !=
+                'a31229b0a44d29decd6daff6120c28e8d6e00e5bfe0f3517551bbcf00e9acffa'
+                or 'InArea(10000, 2302811)' not in fog):
+            raise ValueError('Paarl activation fog-crossing source drift')
     owned = {eid for eid, body in after.items() if before.get(eid) != body}
     owned.add(policy.health_event)
     display = re.compile(r"DisplayBossHealthBar\(Enabled, (\d+),")
@@ -147,12 +159,21 @@ def guard_shuffled_activation(arena, original: str, patched: str) -> str:
     marker = f"    $InitializeEvent(0, {flag});"
     existing = after.get(flag)
     latch = (f"$Event({flag}, Default, function() {{\n"
-             f"    WaitFor(EventFlag({policy.start_flag}) && ({policy.predicate}));\n"
+             f"    WaitFor(EventFlag({policy.start_flag}) && ({arena_entry_predicate(arena.key)}));\n"
              "});")
+    if arena.key == 'darkbeast-paarl':
+        # Remember crossing before the first-entry animation timer raises the
+        # start flag; the player may already have left the small entry box.
+        latch = (f"$Event({flag}, Default, function() {{\n"
+                 "    WaitFor(PlayerInMap(23, 0) && InArea(10000, 2302811));\n"
+                 f"    WaitFor(EventFlag({policy.start_flag}));\n"
+                 "});")
     if existing is not None:
         if existing != latch or marker not in after[0]:
             raise ValueError(f"{arena.key} activation latch collision")
-    elif re.search(rf"(?<![\w]){flag}(?![\w])", original + patched):
+    elif re.search(rf"(?<![\w]){flag}(?![\w])", original + (
+            patched.replace(arena_entry_predicate(arena.key), '')
+            if arena.key == 'darkbeast-paarl' else patched)):
         raise ValueError(f"{arena.key} activation latch collision")
     edits = {}
     for eid in owned:
@@ -177,7 +198,7 @@ def guard_shuffled_activation(arena, original: str, patched: str) -> str:
             notification = eid == policy.health_event and "IssueBossRoomEntryNotification(" in line
             if notification or (match and int(match[1]) in actors and (display.search(line) or enables_ai)):
                 indent = line[:len(line)-len(line.lstrip())]
-                condition = (policy.predicate if eid == policy.health_event else
+                condition = (policy.predicate if eid == policy.health_event and arena.key != 'darkbeast-paarl' else
                              f"EventFlag({flag}) && {policy.predicate.split(' && ')[0]}")
                 gate = f"{indent}WaitFor({condition});"
                 if not output or output[-1] != gate:

@@ -21,6 +21,7 @@ from .bsb_orphan_contract import ARENA_ALTERNATES as ORPHAN_ARENA_ALTERNATES
 from .ludwig_contract import EVENTS as LUDWIG_EVENTS
 from .ludwig_contract import P1, P2, SOURCE_HASHES as LUDWIG_SOURCE_HASHES
 from .model import Archetype, Slot, Swap
+from .ludwig_handoff import fresh_health, fresh_transition
 from .scaling import plan_scaling
 
 
@@ -202,15 +203,14 @@ def _normal_phase_graph(
             body = _replace_once(
                 body, "    SetEventFlag(9180, ON);\n", "", "source cutscene flag"
             )
-            # Orphan's parked phase body is the shared health pool. Phase
-            # one's own ratio alone may not open phase two.
+            # Match retail's primary-health threshold. The second body must
+            # be loaded for the warp, but does not own a separate HP gate.
             body = _replace_once(
                 body, "    WaitFor(HPRatio(3400800) < 0.5 && HPRatio(3400800) > 0);",
                 "    WaitFor(EventFlag(13404802));\n"
                 "    WaitFor(CharacterBackreadStatus(3400800) && "
                 "CharacterBackreadStatus(3400801) && "
-                "HPRatio(3400800) < 0.5 && HPRatio(3400800) > 0 && "
-                "HPRatio(3400801) < 0.5 && HPRatio(3400801) > 0);",
+                "HPRatio(3400800) < 0.5 && HPRatio(3400800) > 0);",
                 "phase threshold",
             )
         elif event == 13404825:
@@ -239,6 +239,8 @@ def _normal_phase_graph(
                 "3402806, -1, 3400800);\n",
             ):
                 body = _replace_once(body, instruction, "", "source arena warp")
+        if event == 13404825:
+            body = fresh_transition(body)
         events.append(_remap(body, mapping))
     return initializers, events
 
@@ -253,36 +255,14 @@ def _health(donor: str, mapping: Mapping[int, int]) -> str:
         "",
         "source-only normal branch condition",
     )
-    result = _replace_once(
-        result,
+    result = fresh_health(result)
+    result = _replace_once(result,
         "    SetCharacterAIState(3400801, Disabled);\n",
         "    SetCharacterAIState(3400801, Disabled);\n"
-        "    ChangeCharacterEnableState(3400801, Enabled);\n"
-        "    SetCharacterDefaultBackreadState(3400801, Enabled);\n"
-        "    if (!EventFlag(13404825)) {\n"
-        "        SetCharacterGravity(3400801, Disabled);\n"
-        "    }\n"
         "    SetCharacterAIState(3600803, Disabled);\n"
         "    SetCharacterHPBarDisplay(3600803, Disabled);\n"
         "    ChangeCharacterEnableState(3600803, Disabled);\n",
-        "destination phase/support initial state",
-    )
-    result = _replace_once(
-        result,
-        "L4:\n    if (!EventFlag(13404825)) {",
-        "L4:\n    if (EventFlag(13404825)) {\n"
-        "        ChangeCharacterEnableState(3400801, Enabled);\n"
-        "    }\n"
-        "    if (!EventFlag(13404825)) {",
-        "saved phase actor visibility",
-    )
-    # The hidden phase body must remain loaded to receive referred damage.
-    result = _replace_once(
-        result, "    CreateReferredDamagePair(3400800, 3400801);",
-        "    WaitFor(CharacterBackreadStatus(3400801));\n"
-        "    CreateReferredDamagePair(3400800, 3400801);",
-        "loaded referred-health body",
-    )
+        "destination support initial state")
     return _remap(result, mapping)
 
 

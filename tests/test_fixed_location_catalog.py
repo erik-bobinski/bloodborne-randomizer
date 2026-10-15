@@ -187,7 +187,16 @@ class FixedLocationCatalogTests(unittest.TestCase):
                 location.vanilla_award_suppressed,
                 wire[str(ap_id)]["vanilla_award_suppressed"],
             )
+            self.assertEqual(location.region, wire[str(ap_id)]["region"])
         self.assertEqual(len(ids), len(set(ids)))
+
+    def test_every_wire_location_names_an_active_logic_region(self):
+        from worlds.bloodborne.data import ALTERNATE_GAOL_REGIONS, SLICE_REGIONS
+        regions = set(SLICE_REGIONS) | set(ALTERNATE_GAOL_REGIONS)
+        wire = build_runtime_slot_data()["runtime_locations"]
+        self.assertTrue(wire)
+        for raw_id, row in wire.items():
+            self.assertIn(row["region"], regions, raw_id)
 
     def test_selected_location_names_and_flags_are_unique(self):
         self.assertEqual(len(FIXED_LOCATIONS), len({row.name for row in FIXED_LOCATIONS}))

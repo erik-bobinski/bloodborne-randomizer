@@ -26,7 +26,7 @@ from .core import (
     APP_VERSION,
     DVDROOT_PREFIX,
     SEED_MANIFEST_NAME,
-    SERIAL,
+    SUPPORTED_SERIALS,
     SUPPRESSION_PATH,
     BuildResult,
     GameInstall,
@@ -805,7 +805,7 @@ def verify_external_activation(
         raise ValidationError("external receipt compatibility is no longer accepted")
     if (_absolute(install.root) != document.game_root or install.serial != document.game_serial
             or install.app_version != document.app_version
-            or install.serial != SERIAL or install.app_version != APP_VERSION):
+            or install.serial not in SUPPORTED_SERIALS or install.app_version != APP_VERSION):
         raise ValidationError("external receipt belongs to a different game installation")
 
     mods = _regular_directory(mods_root, "BBLauncher Mods directory")

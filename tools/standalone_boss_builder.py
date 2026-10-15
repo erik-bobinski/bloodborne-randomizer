@@ -4,7 +4,8 @@
 Original events, map actors and scaling parameters are read from the player's
 installation. Bundled reference patches describe the edits; no research or
 slim event database is required. AP-only overrides and development input
-overrides are refused, and the pool must be ``reviewed`` or ``good``.
+overrides are refused, and the pool must be ``reviewed``, ``good`` or
+``custom`` (with ``--bosses``).
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ if str(ROOT) not in sys.path:
 DATA = ROOT / "tools" / "bb_enemizer"
 NATIVE_ROUTES = (DATA / 'native_routes_base.json', DATA / 'native_routes_update.json')
 NATIVE_PLANS = DATA / 'native_plan_templates.json'
-POOLS = ("reviewed", "good")
+POOLS = ("reviewed", "good", "custom")
 _REFUSED = ("--bundle", "--event-overrides", "--darkscript", "--arena", "--donor",
             "--native-routes", "--native-plans")
 
@@ -40,7 +41,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                for argument in arguments):
             raise SystemExit(f"standalone boss builder does not accept {refused}")
     if _option_value(arguments, "--pool") not in POOLS:
-        raise SystemExit("standalone boss builder requires --pool reviewed or --pool good")
+        raise SystemExit("standalone boss builder requires --pool reviewed, good or custom")
     from tools.build_boss_encounters import main as boss_main
 
     return boss_main([*arguments, "--release-boss-policy", "--native-routes", *map(str, NATIVE_ROUTES),

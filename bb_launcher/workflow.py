@@ -16,7 +16,10 @@ from pathlib import Path
 from queue import SimpleQueue
 from typing import Any, Callable, Mapping, Sequence
 
+from tools.bb_enemizer.boss_sources import CHALICE_DONOR_SERIALS
+
 from .core import (
+    PLAN_ENVIRONMENT_KEYS,
     BuildResult,
     AI_PREFIX,
     AI_FILE_PATTERN,
@@ -274,7 +277,6 @@ class LauncherSettings:
     process_plan: Path
     map_studio_source: Path | None = None
     enemy_inventory: Path | None = None
-    soulsformats_next: Path | None = None
     state_root: Path | None = None
     shad_log: Path | None = None
     # Retained so settings files written by earlier builds still load. The
@@ -324,7 +326,6 @@ class LauncherSettings:
             process_plan=required("process_plan"),
             map_studio_source=optional("map_studio_source"),
             enemy_inventory=optional("enemy_inventory"),
-            soulsformats_next=optional("soulsformats_next"),
             state_root=optional("state_root"),
             shad_log=optional("shad_log"),
             darkscript=optional("darkscript"),
@@ -345,7 +346,6 @@ class LauncherSettings:
             "process_plan": str(self.process_plan),
             "map_studio_source": None if self.map_studio_source is None else str(self.map_studio_source),
             "enemy_inventory": None if self.enemy_inventory is None else str(self.enemy_inventory),
-            "soulsformats_next": None if self.soulsformats_next is None else str(self.soulsformats_next),
             "state_root": None if self.state_root is None else str(self.state_root),
             "shad_log": None if self.shad_log is None else str(self.shad_log),
             "darkscript": None if self.darkscript is None else str(self.darkscript),
@@ -373,6 +373,9 @@ class EnemizerOptions:
     # this separate from the legacy single canary so their receipts cannot be
     # confused in a seed cache.
     boss_pool: str | None = None
+    # Boss families for boss_pool "custom" (tools.bb_enemizer.boss_selection),
+    # sorted; fewer than the 21 arenas repeat.
+    boss_selection: tuple[str, ...] = ()
     # Release tranches replace one blanket exclusion each with reviewed
     # compatibility handling (docs/ENEMIZER-EXPANSION.md). All default off;
     # the conservative 308-swap policy is unchanged unless opted in.
@@ -386,6 +389,7 @@ class EnemizerOptions:
         # Normalize legacy callers/settings so cache identities describe the
         # engine policy actually used, including an explicit old False value.
         object.__setattr__(self, "allow_tier_mixing", True)
+        object.__setattr__(self, "boss_selection", tuple(self.boss_selection))
         if self.rng_version is not None:
             from tools.bb_enemizer.rng_version import validate_rng_version
             validate_rng_version(self.rng_version)
@@ -480,6 +484,19 @@ def load_process_plan(path: Path | str) -> ProcessPlan:
             raise ValidationError(f"process plan {name} arguments must be strings")
         if not isinstance(expected_hash, str) or not expected_hash:
             raise ValidationError(f"process plan {name} requires a sha256")
+        environment = record.get("environment")
+        if environment is not None:
+            if not isinstance(environment, dict) or not all(
+                isinstance(key, str) and isinstance(item, str)
+                for key, item in environment.items()
+            ):
+                raise ValidationError(f"process plan {name} environment must map strings")
+            unknown = sorted(set(environment) - PLAN_ENVIRONMENT_KEYS)
+            if unknown:
+                raise ValidationError(
+                    f"process plan {name} sets environment the launcher does not allow: "
+                    + ", ".join(unknown)
+                )
         raw_working = record.get("working_directory")
         working = None
         if raw_working is not None:
@@ -493,6 +510,7 @@ def load_process_plan(path: Path | str) -> ProcessPlan:
                 arguments=tuple(arguments),
                 working_directory=working,
                 expected_sha256=expected_hash,
+                environment=environment or None,
             )
         )
     return ProcessPlan(shad_build, runtime_build, tuple(processes))
@@ -564,8 +582,9 @@ def resolve_process_plan(
     """Return the plan with launch-time placeholders substituted throughout.
 
     ``game_path`` is the game directory shadPS4 should boot -- the installation's
-    own ``CUSA03173`` folder, which is what the ``{game_path}`` placeholder in a
-    generated plan resolves to (bb-archipelago#177).
+    own ``CUSA03173`` (or ``CUSA00900``) folder, which is what the
+    ``{game_path}`` placeholder in a generated plan resolves to
+    (bb-archipelago#177).
 
     Both children get a session ``log_path``, because that names the file the
     early-exit dialog reads.  Who *writes* it is decided by the entry's own
@@ -601,6 +620,17 @@ def resolve_process_plan(
                 # pinned before bb-archipelago#181 needs, so a stale plan keeps
                 # a populated client.log instead of silently losing it.
                 self_logging=(CLIENT_LOG_FLAG in spec.arguments),
+                # The overlay needs a session (its view file lives there), so a
+                # vanilla launch drops it rather than failing on the placeholder.
+                environment=(
+                    dict(zip(
+                        spec.environment,
+                        substitute_plan_arguments(
+                            tuple(spec.environment.values()), paths, game_path=game_path
+                        ),
+                    ))
+                    if spec.environment and paths is not None else None
+                ),
             )
             for spec in plan.processes
         ),
@@ -707,19 +737,15 @@ class EnemizerToolchain:
 
     def write_seed_weapons(
         self, *, request_path: Path, input_binder: Path, paramdef: Path,
-        output_binder: Path, soulsformats_next: Path | None, progress: Progress,
+        output_binder: Path, progress: Progress,
     ) -> None:
         if self.parameter_writer_executable.is_file():
             command = [str(self.parameter_writer_executable)]
         else:
-            if soulsformats_next is None or not soulsformats_next.is_dir():
-                raise ValidationError(
-                    "SoulsFormatsNEXT is required when the packaged parameter writer is unavailable"
-                )
             command = [
                 self.dotnet, "run", "--project",
                 str(self.repo_root / "tools" / "bb_suppression_writer" / "BBSuppressionWriter.csproj"),
-                "-c", "Release", f"-p:SoulsFormatsNextRoot={soulsformats_next}", "--",
+                "-c", "Release", "--",
             ]
         command.extend([
             "--seed-weapons", str(request_path), str(input_binder), str(paramdef),
@@ -730,33 +756,27 @@ class EnemizerToolchain:
         if not output_binder.is_file():
             raise ValidationError("parameter writer produced no starting-weapon binder")
 
-    def _event_writer_command(self, soulsformats_next: Path | None) -> list[str]:
+    def _event_writer_command(self) -> list[str]:
         if self.event_writer_executable.is_file():
             return [str(self.event_writer_executable)]
-        if soulsformats_next is None or not soulsformats_next.is_dir():
-            raise ValidationError(
-                "SoulsFormatsNEXT is required when the packaged event writer is unavailable"
-            )
         return [
             self.dotnet, "run", "--project",
             str(self.repo_root / "tools" / "bb_event_writer" / "BBEventWriter.csproj"),
-            "-c", "Release", f"-p:SoulsFormatsNextRoot={soulsformats_next}", "--",
+            "-c", "Release", "--",
         ]
 
     def write_pickup_names(
         self, *, plan: Mapping[str, Any], input_binder: Path, paramdef: Path,
         input_names: Path, output_binder: Path, output_names: Path,
-        soulsformats_next: Path | None, progress: Progress, canary: bool = False,
+        progress: Progress, canary: bool = False,
     ) -> None:
         executable = self.app_root / "tools" / "BBToastWriter.exe"
         if executable.is_file():
             command = [str(executable)]
         else:
-            if soulsformats_next is None or not soulsformats_next.is_dir():
-                raise ValidationError("SoulsFormatsNEXT is required when the packaged pickup-name writer is unavailable")
             command = [self.dotnet, "run", "--project",
                        str(self.repo_root / "tools/bb_toast_writer/BBToastWriter.csproj"),
-                       "-c", "Release", f"-p:SoulsFormatsNextRoot={soulsformats_next}", "--"]
+                       "-c", "Release", "--"]
         plan_path = output_binder.with_suffix(".toast-plan.json")
         plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         command.extend([str(plan_path), str(input_binder), str(paramdef), str(input_names),
@@ -769,15 +789,15 @@ class EnemizerToolchain:
 
     def write_cathedral_event(
         self, *, source: Path, output: Path, manifest: Path,
-        soulsformats_next: Path | None, progress: Progress, access_flag: int | None = None,
+        progress: Progress, access_flag: int | None = None,
     ) -> None:
         """Write the Laurence's Skull / Hunter Chief Emblem overlay for m24_00_00_00.
 
-        The writer edits the licensed event file in place with SoulsFormats and
+        The writer edits the licensed event file in place with BBFormats and
         refuses the result unless every unrelated event is byte-identical to
         the source; see docs/EVENT-WRITER.md.
         """
-        command = self._event_writer_command(soulsformats_next)
+        command = self._event_writer_command()
         command.extend([
             "cathedral", "--source", str(source), "--output", str(output),
             "--manifest", str(manifest),
@@ -791,9 +811,9 @@ class EnemizerToolchain:
 
     def write_hemwick_event(
         self, *, source: Path, output: Path, manifest: Path, access_flag: int,
-        soulsformats_next: Path | None, progress: Progress,
+        progress: Progress,
     ) -> None:
-        command = self._event_writer_command(soulsformats_next)
+        command = self._event_writer_command()
         command.extend(["hemwick", "--source", str(source), "--output", str(output),
                         "--manifest", str(manifest), "--access-flag", str(access_flag)])
         progress("Writing and verifying the Hemwick access gate overlay...")
@@ -803,10 +823,10 @@ class EnemizerToolchain:
 
     def write_common_event(
         self, *, request_path: Path, source: Path, output: Path, manifest: Path,
-        soulsformats_next: Path | None, progress: Progress,
+        progress: Progress,
     ) -> None:
         """Write the category-8 award bridge (event 98000000) into common.emevd."""
-        command = self._event_writer_command(soulsformats_next)
+        command = self._event_writer_command()
         command.extend([
             "common", "--source", str(source), "--request", str(request_path),
             "--output", str(output), "--manifest", str(manifest),
@@ -818,7 +838,7 @@ class EnemizerToolchain:
 
     def write_enemy_ai(
         self, *, manifest: Mapping[str, Any], install: GameInstall,
-        output_root: Path, soulsformats_next: Path | None, progress: Progress,
+        output_root: Path, progress: Progress,
     ) -> Path:
         sources = enemy_ai_sources(install)
         stage = output_root / "ai-input"
@@ -834,11 +854,9 @@ class EnemizerToolchain:
         if self.writer_executable.is_file():
             command = [str(self.writer_executable)]
         else:
-            if soulsformats_next is None:
-                raise ValidationError("SoulsFormatsNEXT is required for the enemy AI writer")
             command = [self.dotnet, "run", "--project",
                        str(self.repo_root / "tools/bb_enemizer_writer/BBEnemizerWriter.csproj"),
-                       "-c", "Release", f"-p:SoulsFormatsNextRoot={soulsformats_next}", "--"]
+                       "-c", "Release", "--"]
         command.extend(["--ai", str(plan_path),
                         str(install.resolve_file(SUPPRESSION_PATH, include_mods=False)[1]),
                         str(install.resolve_file(PARAMDEF_PATH, include_mods=False)[1]),
@@ -871,7 +889,6 @@ class EnemizerToolchain:
         seed: str,
         inventory: Path | None,
         map_studio_source: Path,
-        soulsformats_next: Path | None,
         output_root: Path,
         allow_tier_mixing: bool,
         preserve_locomotion: bool,
@@ -905,11 +922,10 @@ class EnemizerToolchain:
         if self.writer_executable.is_file():
             reader = [str(self.writer_executable)]
         else:
-            if soulsformats_next is None or not soulsformats_next.is_dir():
-                raise ValidationError('packaged enemy input reader is unavailable; SoulsFormatsNEXT is required')
+            # Source checkouts build the writer with the in-repo BBFormats library.
             reader = [self.dotnet, 'run', '--project',
                       str(self.repo_root / 'tools/bb_enemizer_writer/BBEnemizerWriter.csproj'),
-                      '-c', 'Release', f'-p:SoulsFormatsNextRoot={soulsformats_next}', '--']
+                      '-c', 'Release', '--']
         player_inputs = output_root / 'player-inputs'
         progress('Reading enemy slots and parameters from the installed game...')
         self.runner([*reader, '--player-inputs', str(map_studio_source), str(gameparam),
@@ -1002,10 +1018,6 @@ class EnemizerToolchain:
                 "--apply",
             ]
         else:
-            if soulsformats_next is None or not soulsformats_next.is_dir():
-                raise ValidationError(
-                    "SoulsFormatsNEXT is required when the packaged enemizer writer is unavailable"
-                )
             writer_project = self.repo_root / "tools" / "bb_enemizer_writer" / "BBEnemizerWriter.csproj"
             writer = [
                 self.dotnet,
@@ -1014,7 +1026,6 @@ class EnemizerToolchain:
                 str(writer_project),
                 "-c",
                 "Release",
-                f"-p:SoulsFormatsNextRoot={soulsformats_next}",
                 "--",
                 str(plan_path),
                 str(map_studio_source),
@@ -1039,7 +1050,6 @@ class EnemizerToolchain:
     def write_wakeup_fallback(
         self, *, plan_path: Path, source_event: Path, output_event: Path,
         report_path: Path, expected_fallbacks: Sequence[Mapping[str, Any]],
-        soulsformats_next: Path | None,
         progress: Progress = lambda _message: None,
     ) -> Mapping[str, Any]:
         """Apply only the planner-recorded sleep fallbacks to m24_01's event."""
@@ -1053,11 +1063,9 @@ class EnemizerToolchain:
         if self.writer_executable.is_file():
             command = [str(self.writer_executable)]
         else:
-            if soulsformats_next is None:
-                raise ValidationError("SoulsFormatsNEXT is required for the wakeup fallback writer")
             command = [self.dotnet, "run", "--project",
                        str(self.repo_root / "tools/bb_enemizer_writer/BBEnemizerWriter.csproj"),
-                       "-c", "Release", f"-p:SoulsFormatsNextRoot={soulsformats_next}", "--"]
+                       "-c", "Release", "--"]
         command.extend(["--wakeup-fallback", str(plan_path), str(source_event),
                         str(output_event), str(report_path)])
         self.runner(
@@ -1096,14 +1104,11 @@ class EnemizerToolchain:
             if sha256_file(source) != sha256_file(destination):
                 raise ValidationError('enemy AI input copy failed')
         output = root / 'experimental-overlay'
-        sf = kwargs['soulsformats_next']
         if self.writer_executable.is_file():
             command = [str(self.writer_executable)]
         else:
-            if sf is None:
-                raise ValidationError('SoulsFormatsNEXT is required for experimental enemy builds')
             command = [self.dotnet, 'run', '--project', str(self.repo_root / 'tools/bb_enemizer_writer'),
-                       '-c', 'Release', f'-p:SoulsFormatsNextRoot={sf}', '--']
+                       '-c', 'Release', '--']
         command += ['--boss-native' if options.boss_canary else '--scaled', str(staged_plan),
                     str(staged_binder), str(install.resolve_file(PARAMDEF_PATH, include_mods=False)[1]),
                     str(kwargs['map_studio_source']), str(stage)]
@@ -1135,8 +1140,9 @@ class EnemizerToolchain:
         inputs, including AP event rewrites, and publishes its own audited
         overlay rather than allowing launcher-side file splicing.
         """
-        if options.boss_pool not in ("reviewed", "good"):
+        if options.boss_pool not in BOSS_POOLS:
             raise ValidationError("unsupported boss pool")
+        chalice = boss_pool_uses_chalice(options)
         planned = self.build(**kwargs, normalize_scaling=True, plan_only=True)
         root = kwargs["output_root"]
         inputs = root / "boss-encounter-input"
@@ -1159,14 +1165,14 @@ class EnemizerToolchain:
             shutil.copyfile(source, target)
             if sha256_file(source) != sha256_file(target):
                 raise ValidationError(f"boss AI input copy failed: {relative}")
-        if options.boss_pool == "good":
+        if chalice:
             for relative, source in chalice_map_sources(install).items():
                 target = maps / relative.split('/MapStudio/', 1)[1]
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, target)
                 if sha256_file(source) != sha256_file(target):
                     raise ValidationError(f"chalice map input copy failed: {relative}")
-        for relative, source in encounter_event_sources(install, chalice=options.boss_pool == "good").items():
+        for relative, source in encounter_event_sources(install, chalice=chalice).items():
             target = events / relative.split('/event/', 1)[1]
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
@@ -1213,6 +1219,7 @@ class EnemizerToolchain:
             "--sfx", str(sfx), "--characters", str(characters),
             "--event-overrides", str(overrides),
             "--ordinary-plan", str(planned.plan_path), "--pool", options.boss_pool,
+            *(["--bosses", ",".join(options.boss_selection)] if options.boss_pool == "custom" else []),
             "--seed", kwargs["seed"], "--output", str(output), "--apply",
         ]
         if not options.normalize_scaling:
@@ -1734,9 +1741,9 @@ def encounter_event_sources(install: GameInstall, *, chalice: bool = False) -> d
     if not names:
         raise ValidationError("reviewed boss encounters require installed map EMEVD files")
     if chalice:
-        from tools.bb_enemizer.chalice_recipes import source_manifest, chalice_recipes
-        names.add('m29.emevd.dcx')
-        names.update(source_manifest(donor)['event_file'] for _, donor in chalice_recipes())
+        require_chalice_donor_sources(install)
+        from tools.bb_enemizer.boss_sources import chalice_requirements
+        names.update(chalice_requirements()[0])
     return {prefix + name: install.resolve_file(prefix + name, include_mods=False)[1]
             for name in sorted(names)}
 
@@ -1762,11 +1769,64 @@ def encounter_character_sources(install: GameInstall) -> dict[str, Path]:
             for name in sorted(names)}
 
 
+# "reviewed" is shown as Vanilla bosses; "good" remains for saved settings and
+# hand-written requests; "custom" takes EnemizerOptions.boss_selection.
+BOSS_POOLS = ("reviewed", "good", "custom")
+
+
+def boss_pool_uses_chalice(options: "EnemizerOptions") -> bool:
+    """Whether the chosen boss pool reads the Chalice Dungeon donor files."""
+    from tools.bb_enemizer.boss_selection import uses_chalice
+
+    return bool(options.boss_pool) and uses_chalice(options.boss_pool, options.boss_selection)
+
+
+def validate_boss_selection(options: "EnemizerOptions") -> None:
+    """Refuse an unknown or unfillable custom selection before any build work."""
+    from tools.bb_enemizer.boss_selection import normalize_selection
+
+    if options.boss_pool != "custom":
+        if options.boss_selection:
+            raise ValidationError("a boss selection requires the custom boss pool")
+        return
+    try:
+        if normalize_selection(options.boss_selection) != options.boss_selection:
+            raise ValidationError("the boss selection must be sorted, known boss names")
+    except ValueError as exc:
+        raise ValidationError(f"boss selection: {exc}") from exc
+    from tools.bb_enemizer.boss_selection import selection_problem
+
+    problem = selection_problem(options.boss_selection)
+    if problem:
+        raise ValidationError(problem)
+
+
+def require_chalice_donor_sources(install: GameInstall) -> None:
+    """Require a supported regional profile before resolving donor files."""
+
+    if install.serial not in CHALICE_DONOR_SERIALS:
+        raise ValidationError(
+            f"Chalice Dungeon bosses are not available for unsupported release {install.serial}; "
+            "use CUSA03173 or CUSA00900 1.09"
+        )
+
+
 def chalice_map_sources(install: GameInstall) -> dict[str, Path]:
-    from tools.bb_enemizer.chalice_recipes import source_manifest, chalice_recipes
-    names = {source_manifest(donor)['source_map'] for _, donor in chalice_recipes()}
-    paths = [f'{DVDROOT_PREFIX}map/MapStudio/{name[:-2]}00/{name}.msb.dcx' for name in sorted(names)]
-    return {path: install.resolve_file(path, include_mods=False)[1] for path in paths}
+    from tools.bb_enemizer.boss_sources import resolve_chalice_maps
+
+    require_chalice_donor_sources(install)
+    prefix = f'{DVDROOT_PREFIX}map/MapStudio/'
+
+    def find_file(relative: str) -> Path | None:
+        try:
+            return install.resolve_file(prefix + relative, include_mods=False)[1]
+        except ValidationError:
+            return None
+
+    sources, missing = resolve_chalice_maps(find_file)
+    if missing:
+        raise ValidationError('missing reviewed Chalice map sources: ' + ', '.join(missing))
+    return {prefix + relative: source for relative, source in sources.items()}
 
 
 def _source_hashes(
@@ -2069,7 +2129,7 @@ class LauncherWorkflow:
         player_name: str = "",
         progress: Progress = lambda _message: None,
     ) -> PreparedSeed:
-        progress("Validating CUSA03173 01.09 and launch components...")
+        progress("Validating Bloodborne 01.09 (CUSA03173/CUSA00900) and launch components...")
         if pickup_name_language not in (None, "engus", "enggb"):
             raise ValidationError("pickup-name language must be engus or enggb")
         install = GameInstall.from_root(settings.game_root)
@@ -2087,8 +2147,9 @@ class LauncherWorkflow:
         request['category8_awards'] = effective_awards
         if migrated_awards:
             progress("Migrating legacy category-8 reward lots; token and acknowledgement identities are preserved.")
-        if options.boss_pool not in (None, "reviewed", "good"):
-            raise ValidationError("supported boss pools are reviewed and good")
+        if options.boss_pool not in (None, *BOSS_POOLS):
+            raise ValidationError("supported boss pools are reviewed, good and custom")
+        validate_boss_selection(options)
         if options.boss_pool is not None and not options.enabled:
             raise ValidationError("reviewed boss encounters require Randomize Enemies")
         if options.enabled and options.no_winter_lanterns and not options.boss_pool:
@@ -2144,12 +2205,13 @@ class LauncherWorkflow:
                 sources.update(install.source_hashes([BOSS_EVENT_PATH]))
             if options.boss_pool:
                 sources.update({relative: sha256_file(path)
-                                for relative, path in encounter_event_sources(install, chalice=options.boss_pool == "good").items()})
+                                for relative, path in encounter_event_sources(
+                                    install, chalice=boss_pool_uses_chalice(options)).items()})
                 sources.update({relative: sha256_file(path)
                                 for relative, path in encounter_sfx_sources(install).items()})
                 sources.update({relative: sha256_file(path)
                                 for relative, path in encounter_character_sources(install).items()})
-                if options.boss_pool == "good":
+                if boss_pool_uses_chalice(options):
                     sources.update({relative: sha256_file(path)
                                     for relative, path in chalice_map_sources(install).items()})
                 identity_inputs = getattr(self.toolchain, "boss_encounter_identity_inputs", None)
@@ -2198,6 +2260,9 @@ class LauncherWorkflow:
                 "normalize_scaling": bool(options.enabled and (options.normalize_scaling or options.boss_canary)),
                 "boss_canary": bool(options.enabled and options.boss_canary),
                 "boss_pool": options.boss_pool if options.enabled else None,
+                # Recorded only for the custom pool so existing caches keep their keys.
+                **({"boss_selection": list(options.boss_selection)}
+                   if options.enabled and options.boss_pool == "custom" else {}),
                 "boss_encounters": bool(options.enabled and options.boss_pool),
                 "boss_encounter_version": 2 if options.enabled and options.boss_pool else None,
                 "experimental_enemy_version": 1 if options.enabled and (options.normalize_scaling or options.boss_canary or options.boss_pool) else None,
@@ -2272,7 +2337,7 @@ class LauncherWorkflow:
                 writers.append(lambda report: self.toolchain.write_cathedral_event(
                     source=source_event, output=cathedral_output,
                     manifest=cathedral_manifest,
-                    soulsformats_next=settings.soulsformats_next, progress=report,
+                    progress=report,
                     access_flag=(request["hemwick_gate"] or {}).get("access_flag"),
                 ))
                 if request["hemwick_gate"] is not None:
@@ -2285,7 +2350,7 @@ class LauncherWorkflow:
                         source=source_hemwick, output=hemwick_output,
                         manifest=hemwick_manifest,
                         access_flag=request["hemwick_gate"]["access_flag"],
-                        soulsformats_next=settings.soulsformats_next, progress=report,
+                        progress=report,
                     ))
                 # The bridge carries the complete reviewed category-8 table, not
                 # only this seed's rows, exactly as the compiled overlay did:
@@ -2306,7 +2371,7 @@ class LauncherWorkflow:
                 writers.append(lambda report: self.toolchain.write_common_event(
                     request_path=common_rows, source=source_common,
                     output=common_output, manifest=common_manifest,
-                    soulsformats_next=settings.soulsformats_next, progress=report,
+                    progress=report,
                 ))
                 if _composes_seed_binder(request):
                     assert temporary is not None
@@ -2321,7 +2386,7 @@ class LauncherWorkflow:
                     writers.append(lambda report: self.toolchain.write_seed_weapons(
                         request_path=parameter_request, input_binder=binder, paramdef=paramdef,
                         output_binder=composed_binder,
-                        soulsformats_next=settings.soulsformats_next, progress=report,
+                        progress=report,
                     ))
                 # Separate packaged executables read immutable inputs and write
                 # disjoint files. Source `dotnet run` calls can build the same
@@ -2346,7 +2411,7 @@ class LauncherWorkflow:
                             paramdef=install.resolve_file(PARAMDEF_PATH, include_mods=False)[1],
                             input_names=install.resolve_file(names_path, include_mods=False)[1],
                             output_binder=named_binder, output_names=names_output[names_path],
-                            soulsformats_next=settings.soulsformats_next, progress=progress,
+                            progress=progress,
                             canary=pickup_name_canary is not None,
                         )
                         current_hash = sha256_file(named_binder)
@@ -2362,7 +2427,6 @@ class LauncherWorkflow:
                     if not getattr(self.toolchain, "is_bundled", False):
                         for path, label in (
                             (settings.enemy_inventory, "enemy inventory"),
-                            (settings.soulsformats_next, "SoulsFormatsNEXT"),
                         ):
                             if path is None:
                                 raise ValidationError(f"Randomize Enemies requires {label}")
@@ -2382,7 +2446,6 @@ class LauncherWorkflow:
                         map_studio_source=map_root,
                         gameparam=install.resolve_file(SUPPRESSION_PATH, include_mods=False)[1],
                         paramdef=install.resolve_file(PARAMDEF_PATH, include_mods=False)[1],
-                        soulsformats_next=settings.soulsformats_next,
                         output_root=temporary,
                         allow_tier_mixing=options.allow_tier_mixing,
                         preserve_locomotion=options.preserve_locomotion,
@@ -2433,7 +2496,7 @@ class LauncherWorkflow:
                         enemizer = self.toolchain.build(**build_args)
                         script_output = self.toolchain.write_enemy_ai(
                             manifest=enemizer.manifest, install=install, output_root=temporary,
-                            soulsformats_next=settings.soulsformats_next, progress=progress,
+                            progress=progress,
                         )
                         ai_report = _read_object(temporary / 'script.json', 'enemy AI report')
                     if boss_encounter_overlay is None:
@@ -2454,7 +2517,7 @@ class LauncherWorkflow:
                             plan_path=enemizer.plan_path, source_event=wakeup_source_event,
                             output_event=enemy_event_output, report_path=report_path,
                             expected_fallbacks=planned_wakeup,
-                            soulsformats_next=settings.soulsformats_next, progress=progress,
+                            progress=progress,
                         )
                 progress("Composing and verifying the seed cache...")
                 result = cache.build(
@@ -2661,7 +2724,7 @@ class LauncherWorkflow:
         if settings.integration_mode == "bblauncher":
             raise ValidationError("BBLauncher owns activation and deactivation in this mode. Use BBLauncher to change mods; standalone activation/restore is unavailable.")
 
-        progress("Validating CUSA03173 01.09 and launch components...")
+        progress("Validating Bloodborne 01.09 (CUSA03173/CUSA00900) and launch components...")
         install = GameInstall.from_root(settings.game_root)
         plan = load_process_plan(settings.process_plan)
         validate_processes(plan.processes)
@@ -2701,7 +2764,7 @@ class LauncherWorkflow:
         if settings.integration_mode == "bblauncher":
             raise ValidationError("BBLauncher owns activation and deactivation in this mode. Use BBLauncher to change mods; standalone activation/restore is unavailable.")
 
-        progress("Validating CUSA03173 01.09...")
+        progress("Validating Bloodborne 01.09 (CUSA03173/CUSA00900)...")
         install = GameInstall.from_root(settings.game_root)
         owner = restore_previous_build(
             install,

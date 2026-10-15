@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using SoulsFormats;
+using BBFormats;
 
 if (args.Length != 3)
 {
@@ -13,27 +13,22 @@ string gamePath = Path.GetFullPath(args[0]);
 string defsPath = Path.GetFullPath(args[1]);
 string outputPath = Path.GetFullPath(args[2]);
 
-BND4 game = BND4.Read(gamePath);
-BND4 defs = BND4.Read(defsPath);
-BinderFile paramFile = RequireSingleFile(game, "ObjActParam.param");
-PARAM param = PARAM.Read(paramFile.Bytes);
-PARAMDEF definition = ReadMatchingDefinition(defs, param);
-param.ApplyParamdef(definition);
+Bnd4 game = Bnd4.Read(gamePath);
+Bnd4 defs = Bnd4.Read(defsPath);
+Param param = Param.Read(RequireSingleFile(game, "ObjActParam.param").Data);
+ParamLayout layout = param.Layout(ReadMatchingDefinition(defs, param));
 
-string[] fields = param.Rows.SelectMany(row => row.Cells)
-    .Select(cell => cell.Def.InternalName)
-    .Distinct(StringComparer.Ordinal)
-    .ToArray();
+string[] fields = layout.Cells.Select(cell => cell.Name).Distinct(StringComparer.Ordinal).ToArray();
 var output = new StringBuilder();
 output.Append("row_id\trow_name");
 foreach (string field in fields)
     output.Append('\t').Append(field);
 output.Append('\n');
-foreach (PARAM.Row row in param.Rows.OrderBy(row => row.ID))
+foreach (ParamRow row in param.Rows.OrderBy(row => row.Id))
 {
-    output.Append(row.ID).Append('\t').Append(Clean(row.Name));
+    output.Append(row.Id).Append('\t').Append(Clean(row.Name));
     foreach (string field in fields)
-        output.Append('\t').Append(Format(row[field]?.Value));
+        output.Append('\t').Append(Format(layout.Get(row, layout.Cells.First(c => c.Name == field))));
     output.Append('\n');
 }
 Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
@@ -51,26 +46,24 @@ static string Format(object? value) => value switch
     _ => Clean(value.ToString()),
 };
 
-static BinderFile RequireSingleFile(BND4 binder, string suffix)
+static Bnd4File RequireSingleFile(Bnd4 binder, string suffix)
 {
-    List<BinderFile> matches = binder.Files.Where(file => file.Name is not null
-        && file.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).ToList();
+    List<Bnd4File> matches = binder.Files.Where(file => file.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).ToList();
     if (matches.Count != 1)
         throw new InvalidDataException($"expected one binder file ending {suffix}, found {matches.Count}");
     return matches[0];
 }
 
-static PARAMDEF ReadMatchingDefinition(BND4 binder, PARAM param)
+static Paramdef ReadMatchingDefinition(Bnd4 binder, Param param)
 {
-    var candidates = new List<PARAMDEF>();
-    foreach (BinderFile file in binder.Files)
+    var candidates = new List<Paramdef>();
+    foreach (Bnd4File file in binder.Files)
     {
-        if (file.Name is null || !file.Name.EndsWith(".paramdef", StringComparison.OrdinalIgnoreCase))
+        if (!file.Name.EndsWith(".paramdef", StringComparison.OrdinalIgnoreCase))
             continue;
-        PARAMDEF definition = PARAMDEF.Read(file.Bytes);
-        if (definition.ParamType == param.ParamType
-            && definition.DataVersion == param.ParamdefDataVersion
-            && (param.DetectedSize == -1 || definition.GetRowSize() == param.DetectedSize))
+        Paramdef definition = Paramdef.Read(file.Data);
+        if (definition.ParamType == param.ParamType && definition.DataVersion == param.DataVersion
+            && (param.Rows.Count == 0 || new ParamLayout(definition).RowSize == param.RowSize))
             candidates.Add(definition);
     }
     if (candidates.Count != 1)

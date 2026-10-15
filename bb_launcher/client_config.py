@@ -61,7 +61,13 @@ CLIENT_LOG_PLACEHOLDER = "client_log"
 # in a plan entry is what marks that entry self-logging, so the launcher leaves
 # its output alone (bb-archipelago#181, clients#425).
 CLIENT_LOG_FLAG = "--log-file"
-CLIENT_PLACEHOLDERS = ("runtime_config", "ledger", "bridge_root", CLIENT_LOG_PLACEHOLDER)
+# The in-game overlay's view file (docs/SPEC-in-game-tracker.md section 7.3): the client
+# writes it, the Vulkan layer in shadPS4 reads it. Per session, like the client log.
+TRACKER_VIEW_PLACEHOLDER = "tracker_view"
+TRACKER_VIEW_NAME = "tracker-view.json"
+CLIENT_PLACEHOLDERS = (
+    "runtime_config", "ledger", "bridge_root", CLIENT_LOG_PLACEHOLDER, TRACKER_VIEW_PLACEHOLDER,
+)
 # The game directory shadPS4 is told to boot (bb-archipelago#177). Unlike the
 # client placeholders this one is satisfiable on a vanilla launch too, because
 # the game folder comes from the launcher settings, not from the AP session.
@@ -84,6 +90,7 @@ class ClientRuntimePaths:
     # Where shadPS4's own stdout/stderr is appended for this session.
     shad_process_log: Path
     client_health: Path
+    tracker_view: Path
 
 
 def default_state_root() -> Path:
@@ -115,6 +122,7 @@ def session_paths(state_root: Path | str, *, seed: str, slot: str) -> ClientRunt
         client_log=session / CLIENT_LOG_NAME,
         shad_process_log=session / SHAD_LOG_NAME,
         client_health=session / CLIENT_HEALTH_NAME,
+        tracker_view=session / TRACKER_VIEW_NAME,
     )
 
 
@@ -239,6 +247,7 @@ def substitute_plan_arguments(
             # a generated plan passes it as ``--log-file {client_log}`` and the
             # client tees console and file itself (clients#425).
             "client_log": str(paths.client_log),
+            TRACKER_VIEW_PLACEHOLDER: str(paths.tracker_view),
         }
     if game_path is not None:
         tokens[GAME_PATH_PLACEHOLDER] = str(game_path)

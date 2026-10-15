@@ -1,0 +1,131 @@
+{
+  "format": "bb-living-failures-bank-preflight-v1",
+  "scope": "Whole native bank closure and all-byte-offset isolation proof, synthetic policy actor context; native actor transplantation and runtime effects not validated.",
+  "writer_sha256": "d0167bc1a486ab0b688327574a805e80c0faa9cdc6f93c846393b9b561d0a0de",
+  "source_file": "frpg_sfxbnd_m35.ffxbnd.dcx",
+  "source_sha256": "fd656c4a23d3a45202e7d0a5aec1b4f3bea95f71d96af3d1b4b181bcf24b931e",
+  "required_effect_ids": [
+    640320,
+    640321,
+    640322,
+    640323,
+    640324
+  ],
+  "cases": [
+    {
+      "destination_file": "frpg_sfxbnd_m21.ffxbnd.dcx",
+      "destination_sha256": "ac9c86d74fe048b694f8b63940ae404404de6b78184d01d613362b3774258825",
+      "policy": "preserve_destination_union_source_v1",
+      "excluded_effect_ids": [],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m22.ffxbnd.dcx",
+      "destination_sha256": "b02ae9d7086e1306c52abae497eedf2ad97abbde41d103190ca21589af79195e",
+      "policy": "stable_bullet_destination_literal_isolation_v1",
+      "excluded_effect_ids": [
+        626200,
+        626210,
+        626217,
+        626220,
+        626221,
+        626223,
+        626224
+      ],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m23.ffxbnd.dcx",
+      "destination_sha256": "b92037c5ae58ac81e5e59f7b9596966faf65ea56bf1b9ea9913045097213cfec",
+      "policy": "stable_bullet_destination_literal_isolation_v1",
+      "excluded_effect_ids": [
+        626200,
+        626210,
+        626217,
+        626220,
+        626221,
+        626223,
+        626224
+      ],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m24.ffxbnd.dcx",
+      "destination_sha256": "56103cdfe6b3f9298a32fc515be67c6117f555ae69cb87a8cbbb8bcba2abac99",
+      "policy": "preserve_destination_union_source_v1",
+      "excluded_effect_ids": [],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m25.ffxbnd.dcx",
+      "destination_sha256": "4e1cc0ffb8a47b369ceb4dc57b095d42b4b302bc61952b3b1fe3c3102fe57584",
+      "policy": "preserve_destination_union_source_v1",
+      "excluded_effect_ids": [],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m26.ffxbnd.dcx",
+      "destination_sha256": "3c6867267f838ed63d7071f95466ba90c3046b302d590ce2780161c32db70bfb",
+      "policy": "preserve_destination_union_source_v1",
+      "excluded_effect_ids": [],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m27.ffxbnd.dcx",
+      "destination_sha256": "adb5b10fa4a7c6e02f007b4c9ccf087ceffc1b0956952ef839f341e12af2d5e4",
+      "policy": "preserve_destination_union_source_v1",
+      "excluded_effect_ids": [],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m28.ffxbnd.dcx",
+      "destination_sha256": "5bd699c3256482caa252964c553356e957ca0ec259480d090f0b0040bf3c0f6c",
+      "policy": "stable_bullet_destination_literal_isolation_v1",
+      "excluded_effect_ids": [
+        626200,
+        626210,
+        626217,
+        626220,
+        626221,
+        626223,
+        626224
+      ],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m32.ffxbnd.dcx",
+      "destination_sha256": "3a1a2b79c8fff0f13fdd4a6b65622f11946dda346cdf1768c17043ae18bdbf7b",
+      "policy": "preserve_destination_union_source_v1",
+      "excluded_effect_ids": [],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m33.ffxbnd.dcx",
+      "destination_sha256": "850e8354601f85e59166aaeceb0dea48018fd21afbad005f78b7732fc3889a29",
+      "policy": "preserve_destination_union_source_v1",
+      "excluded_effect_ids": [],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m34.ffxbnd.dcx",
+      "destination_sha256": "c02322d8ad0e50b18e5f678f3bbfe735971e24aa4c5484f3849ace93f1dfd3b3",
+      "policy": "preserve_destination_union_source_v1",
+      "excluded_effect_ids": [],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m35.ffxbnd.dcx",
+      "destination_sha256": "fd656c4a23d3a45202e7d0a5aec1b4f3bea95f71d96af3d1b4b181bcf24b931e",
+      "policy": "preserve_destination_union_source_v1",
+      "excluded_effect_ids": [],
+      "conflicts": 0
+    },
+    {
+      "destination_file": "frpg_sfxbnd_m36.ffxbnd.dcx",
+      "destination_sha256": "6b3a7971712c29fb16a4eec322254447dba1d8add16e4311d03ae9b24e34be73",
+      "policy": "preserve_destination_union_source_v1",
+      "excluded_effect_ids": [],
+      "conflicts": 0
+    }
+  ]
+}

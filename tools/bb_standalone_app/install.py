@@ -19,8 +19,13 @@ import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Collection, Iterable
+from tools.bb_enemizer.boss_sources import CHALICE_DONOR_SERIALS, resolve_chalice_maps
 
 SERIAL = "CUSA03173"
+# CUSA00900 1.09 reads byte-identical item, DLC, map, event, AI-script and
+# reviewed boss-shuffle inputs to CUSA03173 1.09. Chalice donors use the
+# installed region's available donor maps. CUSA00900 is not gameplay tested.
+SUPPORTED_SERIALS = (SERIAL, "CUSA00900")
 APP_VERSION = "01.09"
 DVDROOT = "dvdroot_ps4"
 PATCH_SUFFIXES = ("-UPDATE", "-patch")
@@ -64,6 +69,7 @@ class GameFolders:
     base: Path
     patch: Path | None
     version_source: str
+    serial: str = SERIAL
 
     def layers(self) -> tuple[Path, ...]:
         """``dvdroot_ps4`` roots in lookup order: update first, then base."""
@@ -149,17 +155,23 @@ def _game_directory(selected: Path) -> Path:
         return selected.parent
     if _child(selected, DVDROOT) is not None:
         return selected
-    serial = _child(selected, SERIAL)
-    if serial is not None and _child(serial, DVDROOT) is not None:
-        return serial
+    games = [found for found in (_child(selected, serial) for serial in SUPPORTED_SERIALS)
+             if found is not None and _child(found, DVDROOT) is not None]
+    if len(games) == 1:
+        return games[0]
+    if len(games) > 1:
+        raise SetupError(
+            f"{selected} contains more than one Bloodborne installation "
+            f"({', '.join(game.name for game in games)}). Choose one game folder."
+        )
     raise SetupError(
         f"{selected} does not look like a Bloodborne installation. Choose the game "
-        f"folder that contains {DVDROOT} and sce_sys (usually named {SERIAL}), "
-        f"or the {DVDROOT} folder itself."
+        f"folder that contains {DVDROOT} and sce_sys (usually named {SERIAL} or "
+        f"{SUPPORTED_SERIALS[1]}), or the {DVDROOT} folder itself."
     )
 
 
-def resolve_game_folder(selected: Path | str) -> GameFolders:
+def resolve_game_folder(selected: Path | str, *, include_updates: bool = True) -> GameFolders:
     """Resolve whatever folder the player picked into base + optional update."""
     if not str(selected).strip():
         raise SetupError("Choose your Bloodborne game folder.")
@@ -169,11 +181,11 @@ def resolve_game_folder(selected: Path | str) -> GameFolders:
     game = _game_directory(raw.resolve())
     base, patch = game, None
     stem = _strip_patch_suffix(game.name)
-    if stem is not None:
+    if include_updates and stem is not None:
         sibling = _child(game.parent, stem)
         if sibling is not None and _child(sibling, DVDROOT) is not None:
             base, patch = sibling, game
-    if patch is None:
+    if include_updates and patch is None:
         patches = [
             found for found in (_child(base.parent, base.name + suffix)
                                 for suffix in PATCH_SUFFIXES)
@@ -201,18 +213,23 @@ def resolve_game_folder(selected: Path | str) -> GameFolders:
         serial = base_sfo.get("TITLE_ID")
         version = base_sfo.get("APP_VER")
         source = f"game folder {base.name}"
-    if serial != SERIAL:
+    if serial not in SUPPORTED_SERIALS:
         raise SetupError(
-            f"This is not the supported Bloodborne release: expected {SERIAL}, "
-            f"the {source} reports {serial or 'no title ID'}."
+            "This is not a supported Bloodborne release: expected "
+            f"{' or '.join(SUPPORTED_SERIALS)}, the {source} reports {serial or 'no title ID'}."
         )
     if version != APP_VERSION:
+        if not include_updates:
+            raise SetupError("BBPort requires a merged Bloodborne 1.09 game folder, "
+                             "with the update already applied. The selected folder reports "
+                             f"{version or 'no version'}; separate shadPS4 update folders "
+                             "are not loaded by BBPort.")
         raise SetupError(
             f"Bloodborne must be updated to version {APP_VERSION.lstrip('0')}; the "
             f"{source} reports {version or 'no version'}. Install the 1.09 update "
             f"(shadPS4 keeps it in a folder named {base.name}-UPDATE next to the game)."
         )
-    return GameFolders(base=base, patch=patch, version_source=source)
+    return GameFolders(base=base, patch=patch, version_source=source, serial=serial)
 
 
 @dataclass(frozen=True)
@@ -239,20 +256,22 @@ def _named_files(folders: GameFolders, relative: str, suffix: str,
 
 def check_boss_inputs(
     folders: GameFolders, *, boss_pool: str, no_winter_lanterns: bool,
-    supplied: Collection[str] = (),
+    supplied: Collection[str] = (), boss_selection: Collection[str] = (),
 ) -> tuple[dict[str, dict[str, Path]], list[str]]:
     """Resolve the event, effect, animation and Chalice files boss shuffle reads.
 
     Kinds named in ``supplied`` are left empty; supplied ``maps`` must then
     hold the Chalice maps themselves, which the builder checks.
     """
-    from tools.build_standalone_randomizer import boss_event_requirements, chalice_requirements
+    from tools.build_standalone_randomizer import (
+        boss_event_requirements, uses_chalice,
+    )
 
     missing: list[str] = []
     events: dict[str, Path] = {}
     if "events" not in supplied:
         events = _named_files(folders, EVENT_DIR, ".emevd.dcx", EVENT_NAME)
-        for relative in boss_event_requirements(boss_pool, no_winter_lanterns):
+        for relative in boss_event_requirements(boss_pool, no_winter_lanterns, tuple(boss_selection)):
             if relative in events:
                 continue
             found = folders.find_file(f"{EVENT_DIR}/{relative}")
@@ -271,13 +290,10 @@ def check_boss_inputs(
         if not characters:
             missing.append(f"{DVDROOT}/{CHARACTER_DIR}/c*.anibnd.dcx")
     chalice: dict[str, Path] = {}
-    if boss_pool == "good" and "maps" not in supplied:
-        for relative in chalice_requirements()[1]:
-            found = folders.find_file(f"{MAP_DIR}/{relative}")
-            if found is None:
-                missing.append(f"{DVDROOT}/{MAP_DIR}/{relative}")
-            else:
-                chalice[relative] = found
+    if uses_chalice(boss_pool, tuple(boss_selection)) and "maps" not in supplied:
+        chalice, chalice_missing = resolve_chalice_maps(
+            lambda relative: folders.find_file(f"{MAP_DIR}/{relative}"))
+        missing.extend(f"{DVDROOT}/{MAP_DIR}/{relative}" for relative in chalice_missing)
     files = {"events": events, "sfx": sfx, "characters": characters, "chalice_maps": chalice}
     return files, missing
 
@@ -286,6 +302,7 @@ def check_game_inputs(
     folders: GameFolders, *, randomize_enemies: bool, expanded_coverage: bool,
     shuffle_bosses: bool = False, boss_pool: str = "reviewed",
     no_winter_lanterns: bool = False, supplied: Collection[str] = (),
+    boss_selection: Collection[str] = (),
 ) -> GameInputs:
     """Confirm every original file the selected options need is present.
 
@@ -322,7 +339,7 @@ def check_game_inputs(
     if shuffle_bosses:
         boss_files, boss_missing = check_boss_inputs(
             folders, boss_pool=boss_pool, no_winter_lanterns=no_winter_lanterns,
-            supplied=supplied)
+            supplied=supplied, boss_selection=boss_selection)
         missing.extend(item for item in boss_missing if item not in missing)
     if missing:
         raise MissingGameFiles(
@@ -361,6 +378,19 @@ def resolve_mods_folder(selected: Path | str) -> Path:
             f"BBLauncher's Mods folder does not exist: {path}. Start BBLauncher once "
             "so it creates its Mods folder, then try again."
         )
+    return path
+
+
+def resolve_bbport_mods_folder(selected: Path | str) -> Path:
+    """BBPort accepts a configurable library name; use the exact selected folder."""
+    if not str(selected).strip():
+        raise SetupError("Choose the Mods folder configured in BBPort's Mods & patches page.")
+    path = _absolute(selected)
+    if not path.is_dir() or path.is_symlink():
+        raise SetupError(f"BBPort's mods folder does not exist or is a link: {path}.")
+    if (any(part.casefold() == ACTIVE_MODS_DIR_NAME.casefold() for part in path.parts)
+            or any((path / name).exists() for name in (DVDROOT, "eboot.bin", "sce_sys"))):
+        raise SetupError("Choose BBPort's mods library, separate from the game files.")
     return path
 
 

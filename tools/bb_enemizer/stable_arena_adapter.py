@@ -231,8 +231,8 @@ def _canonical_mapping(arena,payload,destination):
     added=sorted((set(patched)-set(original)) | {eid for eid,body in patched.items() if eid in original and eid not in owned and body!=original[eid] and len(body.splitlines())>3})
     allocated=set(_original_literals())|set(map(int,re.findall(r'(?<![\w])-?\d+(?![\w])',destination)))
     base=arena.health_bar_event//1000*1000+_RECEIVER_OFFSETS[arena.key]
-    window = 120 if payload.donor_key == 'rom' else _RECEIVER_WINDOW
-    if payload.donor_key == 'rom':
+    window = 120 if payload.donor_key in ('rom', 'the-one-reborn') else _RECEIVER_WINDOW
+    if window == 120:
         for key, offset in _RECEIVER_OFFSETS.items():
             other=receiving_arena(key)
             if key!=arena.key and other.health_bar_event//1000==arena.health_bar_event//1000:
@@ -253,6 +253,7 @@ def _canonical_mapping(arena,payload,destination):
             else:
                 width = max(int(slot) for slot in calls) + 1
             limit = 8
+            if payload.donor_key == 'the-one-reborn':limit = 24
             if payload.donor_key == 'rom':limit = 30
             if payload.donor_key == 'celestial-emissary':
                 from .celestial_donor import DEFAULT_ALLOCATION as celestial
@@ -284,10 +285,8 @@ def _canonical_mapping(arena,payload,destination):
         for i in range(10):mapping[PART_VALUE_FLAG+i]=cursor+i
         allocated.update(range(cursor,cursor+10));cursor+=10
     if payload.donor_key == 'micolash':
-        from .micolash_donor import ids_for_arena
-        # These signals use the canonical arena's native bank, not a synthetic
-        # 129xx family. Include the non-event marker and notification explicitly.
-        project_flags.update(ids_for_arena(source_arena).values())
+        from .micolash_donor import DEFAULT_IDS
+        project_flags.update(DEFAULT_IDS.values())
     if payload.donor_key == 'mergos-wet-nurse':
         from .wet_nurse_donor import DEFAULT_ALLOCATION as nurse
         project_flags.add(nurse.notification_flag)
@@ -315,8 +314,7 @@ def _canonical_mapping(arena,payload,destination):
             for i in range(count):mapping[first+i]=cursor+i
             allocated.update(range(cursor,cursor+count));cursor+=count
     if payload.donor_key == 'the-one-reborn':
-        from .one_reborn_donor import arena_one_reborn_allocation
-        one = arena_one_reborn_allocation(source_arena)
+        from .one_reborn_donor import DEFAULT_ALLOCATION as one
         project_flags.update(one.values()[:-9])
         first = one.caster_count_flag
         while any(cursor+i in allocated for i in range(4)):
@@ -471,8 +469,8 @@ def patch_canonical_donor(arena_key,payload,destination):
         from .gascoigne_donor import DEFAULT_GASCOIGNE_IDS
         witnesses = [f'EventFlag({DEFAULT_GASCOIGNE_IDS.phase_event})']
     if payload.donor_key == 'micolash':
-        from .micolash_donor import ids_for_arena
-        witnesses = [f'EventFlag({ids_for_arena(source_arena).phase_marker_flag})']
+        from .micolash_donor import DEFAULT_IDS
+        witnesses = [f'EventFlag({DEFAULT_IDS.phase_marker_flag})']
     if payload.donor_key == 'mergos-wet-nurse':
         from .wet_nurse_donor import DEFAULT_ALLOCATION as nurse
         witnesses = [f'HPRatio({nurse.proxy_entity}) < 0.7']
@@ -607,6 +605,12 @@ def plan_canonical_donor(arena_key,payload,slots,npcs,effects,seed):
                 source=next((row for row in group if row.get('destination_map','').endswith('_'+state)),None)
                 if source is None:raise ValueError('canonical helper has no declared map-state source')
                 row=copy.deepcopy(source)
+                if (source_arena.key == 'cleric-beast' and payload.donor_key == 'shadows-of-yharnam'
+                        and row.get('source_entity_id') == 2700802
+                        and row.get('placement_policy') == 'destination-anchor'):
+                    # The carriage correction belongs to the bridge. Canonical
+                    # transport must retain the forest formation at other arenas.
+                    row.pop('placement_policy')
                 row['destination_map']=target.map_name
                 if 'destination_anchor_part' in row:row['destination_anchor_part']=target.part_name
                 if 'destination_anchor_entity_id' in row:row['destination_anchor_entity_id']=target.entity_id

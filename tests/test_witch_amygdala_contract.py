@@ -134,15 +134,15 @@ class WitchAmygdalaContractTests(unittest.TestCase):
         self.assertEqual(1, plan["swap_count"])
         self.assertEqual("c2100", plan["swaps"][0]["target"]["model_name"])
         self.assertEqual(4, len(plan["boss_actor_additions"]))
-        self.assertTrue(all(row["placement_policy"] == "destination-anchor"
-                            for row in plan["boss_actor_additions"]))
+        for row in plan["boss_actor_additions"]:
+            self.assertEqual("destination-anchor", row["placement_policy"])
         self.assertEqual(
             {980800, 980801, 980802, 980803},
             {row["destination_entity_id"] for row in plan["boss_actor_additions"]},
         )
         self.assertEqual(20, len(plan["boss_region_additions"]))
-        self.assertTrue(all(row["placement_policy"] == "destination-anchor"
-                            for row in plan["boss_region_additions"]))
+        for row in plan["boss_region_additions"]:
+            self.assertEqual("destination-anchor", row["placement_policy"])
         self.assertEqual(
             set(range(980810, 980818)) | set(range(980820, 980832)),
             {row["destination_entity_id"] for row in plan["boss_region_additions"]},

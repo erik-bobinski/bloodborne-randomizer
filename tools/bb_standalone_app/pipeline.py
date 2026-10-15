@@ -2,8 +2,9 @@
 
 The builder owns planning and native writes. This module resolves folders and
 stages update-over-base sources in the app's work directory. shadPS4 receives
-a verified inactive BBLauncher export; bbhost receives an isolated offline
-profile. It never writes to the game folder or an existing save.
+a verified inactive BBLauncher export; BBPort receives a loose-file package;
+bbhost receives an isolated offline profile. It never writes to the game
+folder or an existing save.
 """
 from __future__ import annotations
 
@@ -23,8 +24,10 @@ from pathlib import Path
 from typing import Any, Callable, Collection, Mapping, Sequence
 
 from .install import (
-    ACTIVE_MODS_DIR_NAME, GameFolders, GameInputs, MissingGameFiles, SetupError,
+    ACTIVE_MODS_DIR_NAME, CHALICE_DONOR_SERIALS, SERIAL, GameFolders, GameInputs,
+    MissingGameFiles, SetupError,
     check_game_inputs, require_separate, resolve_game_folder, resolve_mods_folder,
+    resolve_bbport_mods_folder,
 )
 from .settings import BOSS_POOLS, GOALS, RUNTIMES, AppDirs, AppSettings
 from .version import product_version
@@ -37,9 +40,10 @@ GOAL_LABELS = {
     "submit_to_gehrman": "Honoring Wishes (submit to Gehrman)",
 }
 BOSS_POOL_LABELS = {
-    "reviewed": "Reviewed",
-    "good": "Only the good bosses (experimental)",
+    "reviewed": "Vanilla bosses",
+    "custom": "Choose bosses (experimental)",
 }
+from tools.bb_enemizer.boss_selection import ARENA_LABELS, BOSS_LABELS  # noqa: E402
 SEED_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 MAX_SEED_LENGTH = 64
 CREATE_NO_WINDOW = 0x08000000
@@ -82,6 +86,7 @@ class RandomizerRequest:
     boss_pool: str = "reviewed"
     no_winter_lanterns: bool = False
     enemy_rng_version: str = "slot-v2"
+    boss_selection: tuple[str, ...] = ()
 
     @property
     def shuffle_bosses(self) -> bool:
@@ -94,7 +99,8 @@ class RandomizerRequest:
     ) -> "RandomizerRequest":
         return cls(
             game_folder=settings.game_folder,
-            mods_folder=settings.mods_folder,
+            mods_folder=(settings.bbport_mods_folder if settings.runtime == "bbport"
+                         else settings.mods_folder),
             seed=seed,
             runtime=settings.runtime,
             bbhost_executable=settings.bbhost_executable,
@@ -108,6 +114,7 @@ class RandomizerRequest:
             boss_pool=settings.boss_pool,
             no_winter_lanterns=settings.randomize_enemies and settings.no_winter_lanterns,
             enemy_rng_version=settings.enemy_rng_version,
+            boss_selection=tuple(settings.boss_selection),
         )
 
     def summary(self) -> list[str]:
@@ -121,10 +128,14 @@ class RandomizerRequest:
             f"Randomize bosses: {'yes' if self.randomize_bosses else 'no'}",
         ]
         if self.randomize_bosses:
+            pool, selection = boss_choice(self.boss_pool, self.boss_selection, checked=False)
             lines += [
                 f"  Enemy algorithm: {self.enemy_rng_version}",
-                f"  Boss pool: {BOSS_POOL_LABELS.get(self.boss_pool, self.boss_pool)}",
+                f"  Boss pool: {BOSS_POOL_LABELS.get(pool, pool)}",
             ]
+            if pool == "custom":
+                lines.append(f"  Bosses ({len(selection)}): " + ", ".join(
+                    BOSS_LABELS.get(boss, boss) for boss in selection))
         if self.randomize_enemies:
             lines.append(f"  No Winter Lanterns: {'yes' if self.no_winter_lanterns else 'no'}")
         return lines
@@ -164,11 +175,16 @@ def prepare_inputs(
         raise SetupError("No Winter Lanterns works only together with Randomize enemies.")
     if request.boss_pool not in BOSS_POOLS:
         raise SetupError(f"Unknown boss pool: {request.boss_pool}")
-    folders = resolve_game_folder(request.game_folder)
+    pool, selection = boss_choice(request.boss_pool, request.boss_selection,
+                                  checked=request.randomize_bosses)
+    folders = resolve_game_folder(request.game_folder, include_updates=request.runtime != "bbport")
+    require_boss_pool_support(folders, request.randomize_bosses, pool, selection)
+    if request.randomize_bosses and pool == "custom":
+        check_boss_selection(selection, seed)
     inputs = check_game_inputs(
         folders, randomize_enemies=request.randomize_enemies,
         expanded_coverage=request.randomize_enemies,
-        shuffle_bosses=request.shuffle_bosses, boss_pool=request.boss_pool,
+        shuffle_bosses=request.shuffle_bosses, boss_pool=pool, boss_selection=selection,
         no_winter_lanterns=request.no_winter_lanterns, supplied=supplied)
     tools = package_root / "tools"
     bundled = [] if item_writer is not None or not request.randomize_items else [tools / ITEM_WRITER_NAME]
@@ -185,14 +201,63 @@ def prepare_inputs(
     return PreparedRun(seed, folders, inputs, None, item, enemy)
 
 
+def boss_choice(pool: str, selection: Sequence[str] = (), *,
+                checked: bool = True) -> tuple[str, tuple[str, ...]]:
+    """The builder's pool and boss selection for a request.
+
+    The former "Only the good bosses" pool is now the Good preset of a custom
+    selection. ``checked=False`` tolerates an invalid selection that is unused
+    because boss shuffle is off.
+    """
+    from tools.bb_enemizer.boss_selection import normalize_selection
+
+    if pool == "good":
+        return "custom", normalize_selection(["preset:good"])
+    if pool != "custom":
+        return "reviewed", ()
+    try:
+        return "custom", normalize_selection(selection)
+    except ValueError as error:
+        if not checked:
+            return "custom", ()
+        raise SetupError(f"Boss selection: {error}.") from error
+
+
+def check_boss_selection(selection: Sequence[str], seed: str = "check") -> None:
+    """Refuse, before any file is copied, a selection that cannot fill every arena."""
+    from tools.bb_enemizer.boss_selection import selection_problem
+
+    problem = selection_problem(selection, seed)
+    if problem:
+        raise SetupError(problem)
+
+
+def require_boss_pool_support(folders: GameFolders, randomize_bosses: bool,
+                              boss_pool: str, selection: Sequence[str] = ()) -> None:
+    """Require a supported release before resolving its Chalice donor files."""
+    from tools.bb_enemizer.boss_selection import CHALICE_FAMILIES
+    from tools.build_standalone_randomizer import uses_chalice
+
+    if not randomize_bosses or folders.serial in CHALICE_DONOR_SERIALS:
+        return
+    if uses_chalice(boss_pool, selection):
+        chosen = [BOSS_LABELS[boss] for boss in selection if boss in CHALICE_FAMILIES]
+        raise SetupError(
+            f"Chalice Dungeon bosses are not available for unsupported release {folders.serial}. "
+            "Use CUSA03173 or CUSA00900 1.09. Selected bosses: " + ", ".join(chosen) + ".")
+
+
 def preflight(request: RandomizerRequest, *, package_root: Path, dirs: AppDirs) -> PreparedRun:
     """Check everything that can be checked before any file is written."""
     prepared = prepare_inputs(request, package_root=package_root)
     protected = [("The game folder", root) for root in prepared.folders.protected_roots()]
-    if request.runtime == "shadps4":
-        mods = resolve_mods_folder(request.mods_folder)
+    if request.runtime in ("shadps4", "bbport"):
+        mods = (resolve_bbport_mods_folder(request.mods_folder) if request.runtime == "bbport"
+                else resolve_mods_folder(request.mods_folder))
         require_separate(mods, protected)
-        require_separate(dirs.root, protected + [("BBLauncher's folder", mods.parent)])
+        library = (("BBPort's mods folder", mods) if request.runtime == "bbport"
+                   else ("BBLauncher's folder", mods.parent))
+        require_separate(dirs.root, protected + [library])
         return replace(prepared, mods=mods)
     from tools.bbhost_compat import EBOOT_SHA256, probe_binary
 
@@ -233,13 +298,15 @@ def describe_game_folder(settings: AppSettings) -> str:
     Raises :class:`SetupError` with a short, plain message; the full list of
     missing files is left for the run log.
     """
-    folders = resolve_game_folder(settings.game_folder)
+    folders = resolve_game_folder(settings.game_folder, include_updates=settings.runtime != "bbport")
     enemies = settings.randomize_enemies
     bosses = settings.randomize_bosses
+    pool, selection = boss_choice(settings.boss_pool, settings.boss_selection, checked=bosses)
+    require_boss_pool_support(folders, bosses, pool, selection)
     try:
         check_game_inputs(
             folders, randomize_enemies=enemies, expanded_coverage=enemies,
-            shuffle_bosses=bosses, boss_pool=settings.boss_pool,
+            shuffle_bosses=bosses, boss_pool=pool, boss_selection=selection,
             no_winter_lanterns=enemies and settings.no_winter_lanterns)
     except MissingGameFiles as error:
         count = len(error.missing)
@@ -250,11 +317,18 @@ def describe_game_folder(settings: AppSettings) -> str:
         ) from error
     layers = (f"base game + update folder {folders.patch.name}" if folders.patch
               else "1.09 install")
-    return f"Bloodborne found ({layers}). Every game file the chosen options read is here."
+    region = ("" if folders.serial == SERIAL
+              else f" {folders.serial}: supported; not yet gameplay tested.")
+    return f"Bloodborne found ({layers}). Every game file the chosen options read is here.{region}"
 
 
-def describe_mods_folder(selected: str) -> tuple[Path, str]:
+def describe_mods_folder(selected: str, runtime: str = "shadps4") -> tuple[Path, str]:
     """The resolved Mods folder and its status line; raises :class:`SetupError`."""
+    if runtime == "bbport":
+        mods = resolve_bbport_mods_folder(selected)
+        return mods, ("Experimental BBPort support. Close BBPort before randomizing. New folders "
+                      "are enabled automatically; disable older randomizer packages "
+                      "in Mods & patches before playing.")
     mods = resolve_mods_folder(selected)
     return mods, "BBLauncher's Mods folder. New packages are added here, inactive."
 
@@ -274,7 +348,8 @@ def build_config(
 
     enemies = request.randomize_enemies
     bosses = request.shuffle_bosses
-    boss_options = (BossOptions(enabled=True, pool=request.boss_pool,
+    pool, selection = boss_choice(request.boss_pool, request.boss_selection)
+    boss_options = (BossOptions(enabled=True, pool=pool, bosses=selection,
                                 no_winter_lanterns=request.no_winter_lanterns)
                     if bosses else BossOptions())
     return BuildConfig(
@@ -474,6 +549,14 @@ class RunResult:
     launch_spec: Mapping[str, Any] | None = None
 
     def activation_message(self) -> str:
+        if self.runtime == "bbport":
+            return (f"Created and verified {self.package_name} in {self.package_path.parent}.\n\n"
+                    "Open BBPort's Mods & patches page, enable Load mods and select this "
+                    "mods folder. New folders are enabled automatically. Keep only this "
+                    "randomizer package enabled; disable older seeds and conflicting mods. "
+                    "Lower entries load later and win conflicts. Then play through BBPort. "
+                    "BBPort support is experimental. Linux upstream gameplay remains "
+                    "unverified; Windows fork playtests do not establish upstream compatibility.")
         if self.runtime == "bbhost":
             return (f"Prepared {self.package_name} for offline bbhost. The generated "
                     "files and isolated config passed their checks; in-game behavior "
@@ -601,6 +684,10 @@ def explain_failure(error: BaseException) -> str:
         return ("BBLauncher's Mods folder already has a different package with this "
                 "name. Delete or rename it in BBLauncher's Mod Manager, or use a "
                 f"different seed.\n\nDetails: {message}")
+    if "refusing to overwrite existing bbport package" in lowered:
+        return ("BBPort's mods folder already contains a different package with this "
+                "name. Keep it and use a different seed, or move it out of the library."
+                f"\n\nDetails: {message}")
     if "active mods directory" in lowered:
         return ("Choose BBLauncher's Mods folder, not 'Mods-Active (DO NOT DELETE)'."
                 f"\n\nDetails: {message}")
@@ -773,8 +860,9 @@ class RandomizerPipeline:
         log(f"Game folder: {folders.base}")
         log(f"Update folder: {folders.patch or '(none; merged 1.09 install)'}")
         log(f"Version checked from the {folders.version_source}")
-        if request.runtime == "shadps4":
-            log(f"BBLauncher Mods folder: {prepared.mods}")
+        if request.runtime in ("shadps4", "bbport"):
+            manager = "BBPort" if request.runtime == "bbport" else "BBLauncher"
+            log(f"{manager} Mods folder: {prepared.mods}")
         else:
             log("bbhost target: isolated offline profile; existing configs remain untouched")
         self.dirs.create()
@@ -862,10 +950,11 @@ class RandomizerPipeline:
                     log(f"The existing package differs from this build: {error}")
                 else:
                     log("The existing package matches this build byte for byte.")
-                    return RunResult(name, target, receipt, overlay, prepared.seed, True)
+                    return RunResult(name, target, receipt, overlay, prepared.seed, True,
+                                     runtime=request.runtime)
             active = prepared.mods.with_name(ACTIVE_MODS_DIR_NAME)
-            if active.is_dir() and any(child.name.casefold() == name.casefold()
-                                       for child in active.iterdir()):
+            if (request.runtime == "shadps4" and active.is_dir()
+                    and any(child.name.casefold() == name.casefold() for child in active.iterdir())):
                 raise SetupError(
                     f"This exact seed and options are already active in BBLauncher as "
                     f"{name}. Nothing to do: start the game from BBLauncher, or pick a "
@@ -878,7 +967,8 @@ class RandomizerPipeline:
                     f"-{uuid.uuid4().hex[:6]}.json")
                 receipt.rename(stale)
                 log(f"Kept the previous receipt for a removed package as {stale.name}")
-            log("Exporting into BBLauncher's Mods folder (inactive)...")
+            log("Exporting into BBPort's mods library (new mods enable automatically)..."
+                if request.runtime == "bbport" else "Exporting into BBLauncher's Mods folder (inactive)...")
             exported = export(overlay, mods_root=prepared.mods, receipt_root=self.dirs.receipts)
         except BaseException:
             shutil.rmtree(overlay, ignore_errors=True)
@@ -888,7 +978,7 @@ class RandomizerPipeline:
         log(f"Verified: {exported.package_path}")
         log(f"Receipt: {exported.receipt_path}")
         return RunResult(name, Path(exported.package_path), Path(exported.receipt_path),
-                         overlay, prepared.seed)
+                         overlay, prepared.seed, runtime=request.runtime)
 
 
 class BackgroundRun:

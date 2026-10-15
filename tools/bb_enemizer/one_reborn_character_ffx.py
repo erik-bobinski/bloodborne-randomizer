@@ -12,15 +12,19 @@ from pathlib import Path
 from typing import Sequence
 
 PROOF_FILE = Path(__file__).with_suffix(".json")
-PROOF_SHA256 = "a7626146127e3e66345395c9841d86237c2bea221ba9a09828f318207bda6cbf"
+PROOF_SHA256 = "ea41be98e7cd690e3ba3273c71ddbc8d9489929bd0c979f0dccb6c709a0c21d1"
+
+
+def _proof():
+    raw = PROOF_FILE.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != PROOF_SHA256:
+        raise ValueError("One Reborn character effect proof resource changed")
+    return json.loads(raw)
 
 
 def character_ffx_plan(actors: Sequence[dict], arena_key: str) -> dict:
     """Bind original TAE proofs to every core, body and caster destination."""
-    raw = PROOF_FILE.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != PROOF_SHA256:
-        raise ValueError("One Reborn character effect proof resource changed")
-    proof = json.loads(raw)
+    proof = _proof()
     destination = proof["destinations"][arena_key]
     source = proof["source_bank"]
     rosters: dict[str, Counter] = defaultdict(Counter)
@@ -73,3 +77,54 @@ def character_ffx_plan(actors: Sequence[dict], arena_key: str) -> dict:
             "policy": "preserve_destination_union_source_v1",
         }],
     }
+
+
+def apply_character_effect_delivery(plan, arena_key):
+    """Deliver all declared m28 character/projectile roots through the pinned bank."""
+    if plan['boss_contract']['donor'] != 'the-one-reborn':
+        raise ValueError('One Reborn bank delivery requires its donor contract')
+    actors = [*plan['primary_init_source_bindings'], *plan.get('boss_actor_additions', [])]
+    assets = character_ffx_plan(actors, arena_key)
+    merge, = assets['boss_ffx_merges']
+    required = set(merge['required_effect_ids'])
+    retained = []
+    for row in plan.get('boss_ffx_merges', []):
+        if row['source_file'] == merge['source_file']:
+            if row['source_sha256'] != merge['source_sha256']:
+                raise ValueError('One Reborn source bank provenance drift')
+            required.update(row['required_effect_ids'])
+        else:
+            retained.append(row)
+    for row in plan.get('boss_bullet_ffx_requirements', []):
+        if row['source_ffx_file'] != merge['source_file']:
+            raise ValueError('One Reborn projectile delivery uses an unrelated bank')
+        row['destination_ffx_file'] = merge['destination_file']
+        required.update(row['required_effect_ids'])
+    merge['required_effect_ids'] = sorted(required)
+    plan.update(assets)
+    plan['boss_ffx_merges'] = [*retained, merge]
+    plan['one_reborn_effect_delivery'] = dict(
+        format='bb-one-reborn-pinned-bank-delivery-v1', arena=arena_key,
+        destination_file=merge['destination_file'], destination_sha256=merge['destination_sha256'],
+        runtime_bank_precedence='not-validated', recursive_fxr_dependencies='not-validated')
+
+
+def bullet_destination(plan, actor):
+    """Permit repeat projectile finalization without reverting to the area bank."""
+    marker = plan.get('one_reborn_effect_delivery')
+    if marker is None:
+        return None
+    proof = _proof()
+    destination = proof['destinations'][marker['arena']]
+    if (marker.get('format') != 'bb-one-reborn-pinned-bank-delivery-v1'
+            or plan['boss_contract']['donor'] != 'the-one-reborn'
+            or not actor['source_map'].startswith('m28_')
+            or actor['source_archetype']['model_name'] not in {'c5070', 'c5071', 'c5072', 'c1050'}
+            or (marker['destination_file'], marker['destination_sha256']) !=
+            (destination['file'], destination['sha256'])):
+        raise ValueError('One Reborn projectile destination provenance drift')
+    expected_files = {'frpg_sfxbnd_'+actor['destination_map'][:3]+'.ffxbnd.dcx',
+                      'frpg_sfxbnd_'+actor['destination_map'][:6]+'.ffxbnd.dcx'}
+    if destination['file'] not in expected_files:
+        raise ValueError('One Reborn projectile destination does not match actor map')
+    return destination

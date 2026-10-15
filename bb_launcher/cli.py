@@ -64,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     discover.add_argument("--game-root", action="append", required=True, dest="game_roots")
     discover.add_argument("--shad-root", action="append", required=True, dest="shad_roots")
 
-    validate = commands.add_parser("validate-game", help="validate CUSA03173 AppVer 01.09")
+    validate = commands.add_parser("validate-game", help="validate CUSA03173 or CUSA00900 AppVer 01.09")
     validate.add_argument("--game-root", required=True)
 
     resolve = commands.add_parser("resolve", help="show the shad backend selected for one file")
@@ -141,6 +141,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     plan.add_argument("--force", action="store_true", help="overwrite an existing plan")
+    plan.add_argument(
+        "--dock-tracker", action="store_true",
+        help="start the client with its tracker docked over the game window",
+    )
+    plan.add_argument(
+        "--overlay-layer",
+        help="folder holding the in-game overlay layer (manifest and DLL) to enable on shadPS4",
+    )
 
     doctor = commands.add_parser(
         "doctor", help="preflight the whole player chain in one pass (#103)"
@@ -492,6 +500,8 @@ def main(argv: list[str] | None = None) -> int:
                 shad_build=args.shad_build,
                 slot=slot,
                 runtime_build=runtime_build,
+                dock_tracker=args.dock_tracker,
+                overlay_layer_dir=args.overlay_layer,
             )
             destination = write_process_plan(args.output, document, force=args.force)
             _print(

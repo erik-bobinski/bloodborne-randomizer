@@ -10,15 +10,52 @@ which may still say "unreleased".
 
 ## 1.0.1 (unreleased)
 
+- Linux release candidates now use the current MIT BBFormats native writers and
+  include the same chosen-boss repeat generation as Windows. Linux gameplay
+  remains unverified.
+
+- Add a BBPort target to the desktop app and CLI for item, enemy and boss
+  randomization. Export verified loose-file packages into BBPort's configured
+  mods folder, with separate remembered folders for BBPort and BBLauncher.
+  BBPort needs a merged 1.09 installation and enables new mod folders
+  automatically; close it before exporting and disable older randomizer seeds
+  in Mods & patches before playing. A limited Awakenchan/BloodBorneButPc
+  v0.9.23 Windows playtest loaded a shuffled fight. Canonical Linux BBPort
+  gameplay remains unverified. Living Failures can end prematurely while
+  shared health remains; that separate completion bug is under investigation.
 - Read original enemy placements, scaling parameters and boss event data from
   the player's installation. The download no longer needs the extracted event
   database, script catalog, or pre-extracted enemy tables.
 - Apply boss edits locally using the included native tool; DarkScript is not
   required.
-- Include the GPLv3 notice and corresponding native build-source snapshot.
-  Omit the unused texture-conversion dependency from the native library build.
+- Use the MIT-licensed BBFormats library for native game-format writes.
 - Reject known original-game payloads during package creation and in the
   release workflows.
+- Support Bloodborne CUSA00900 1.09. Every file the item, DLC, enemy and
+  reviewed boss options read is byte-identical to CUSA03173 1.09, so the same
+  seed builds the same package for those options. Chalice Dungeon bosses use
+  available donor maps from the installed region. Not yet
+  gameplay tested on CUSA00900.
+- Rename the "Reviewed" boss pool to "Vanilla bosses".
+- Replace "Only the good bosses" with "Choose bosses" (experimental): pick any
+  of 28 bosses, including the Chalice Dungeon bosses on both supported regions, or start
+  from a preset. Every one of the 21 arenas is filled; with fewer than 21
+  bosses chosen, bosses repeat. The Good bosses preset is the former pool.
+  Saved settings for the old pool open as that preset. Command line:
+  `--boss-pool custom --bosses ...`.
+- "Choose bosses" no longer limits repeats: any boss can fill every arena, so
+  one boss alone is a valid choice. Each repeated copy gets its own map
+  objects, event IDs and flags. A chosen boss can keep its own arena's vanilla
+  fight when that is the only way to fill every arena, and Micolash keeps his
+  vanilla fight when no chosen boss fits his arena. Single-boss seeds pass
+  native builds; in-game validation is outstanding.
+- Add `BloodborneRandomizer inspect`, a read-only compatibility report for an
+  installation.
+- Fix the third Shadow spawning inside the Cleric Beast bridge carriage and
+  keep Living Failures spawns inside that arena.
+- Restore boss startup, phase, helper and scaling fixes for Amelia, Paarl,
+  Logarius, Gascoigne, Wet Nurse, Laurence, Micolash, Celestial Emissary, Rom
+  and Chalice Dungeon donors.
 
 ## 1.0.0 (2026-10-07)
 

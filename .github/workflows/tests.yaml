@@ -1,29 +1,33 @@
-# Manual review candidate: automatic push, PR, schedule, and tag triggers are disabled.
 name: tests
 
 on:
+  push:
+    branches: ["**"]
+  pull_request:
   workflow_dispatch:
     inputs:
       client_ref:
-        description: "Reviewed client source commit SHA (blank: packaging/client-public-source.json)"
+        description: "from-software-archipelago-clients branch, tag, or SHA"
         required: false
-        default: ""
-      client_repository:
-        description: "Owner/repository containing the reviewed Bloodborne client source branch"
-        required: true
-        default: "alaric/from-software-archipelago-clients-public"
+        default: "main"
       standalone_version:
         description: "Stamp the standalone package artifact with this X.Y.Z[-rc.N] (blank: an unstamped dev build)"
         required: false
         default: ""
+  repository_dispatch:
+    types: [client-commit]
 
 permissions:
   contents: read
 
+concurrency:
+  group: tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 env:
   PIP_DEPS: >-
     pathspec pyyaml schema jellyfish websockets platformdirs typing_extensions
-    orjson colorama certifi bsdiff4 jinja2
+    orjson colorama certifi bsdiff4 jinja2 pytest
 
 jobs:
   source-compliance:
@@ -37,7 +41,6 @@ jobs:
         with:
           python-version: "3.11"
       - run: python packaging/source_audit.py
-      - run: python -m unittest tests.test_source_audit tests.test_distribution_audit
 
   fork-release-packaging:
     name: BBLauncher release finalizer
@@ -53,65 +56,7 @@ jobs:
         shell: pwsh
         run: ./tests/test_vc_runtime.ps1
 
-  # Does this pull request touch anything the suppression binder build reads?
-  # #391..#397 left main red because a pull request moved
-  # SUPPRESSION_PLAN_SHA256 while the binder job only ran on main, so nothing
-  # noticed that EXPECTED_OUTPUT_SHA256 had gone stale until after the merge.
-  # A plain git diff answers this; no third-party action is needed. The job
-  # runs unconditionally and simply reports false off pull requests, so that
-  # the binder job never has a skipped dependency to reason about.
-  binder-inputs:
-    name: binder inputs touched
-    runs-on: ubuntu-latest
-    outputs:
-      changed: ${{ steps.filter.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Diff the pull request against its base
-        id: filter
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          # Everything the suppression-binder job reads: the plan pin and its
-          # checker, the planner and the build script, the native writer and
-          # the ObjAct miner, the inputs bundle and the committed mine output,
-          # the shop and enemy-drop fixtures and the drop catalog they are
-          # generated from -- and this workflow itself, so a change to the
-          # filter exercises the path it claims to add.
-          patterns='
-          ^worlds/bloodborne/__init__\.py$
-          ^tools/plan_vanilla_suppression\.py$
-          ^tools/check_suppression_plan_pin\.py$
-          ^tools/build_vanilla_suppression\.ps1$
-          ^tools/bb_inputs\.py$
-          ^tools/bb_suppression_writer/
-          ^tools/bb_objact_miner/
-          ^research/private-inputs-manifest\.json$
-          ^research/joined/objact_params\.tsv$
-          ^tests/fixtures/shop-seed-request\.json$
-          ^tests/fixtures/enemy-drop-request\.json$
-          ^tests/fixtures/enemy-drop-request-v2\.json$
-          ^worlds/bloodborne/enemy_drop_catalog\.json$
-          ^\.github/workflows/tests\.yaml$
-          '
-          regex="$(echo "$patterns" | grep -v '^[[:space:]]*$' | sed 's/^[[:space:]]*//' | paste -sd'|' -)"
-          git diff --name-only "$BASE_SHA...$HEAD_SHA" > changed.txt
-          echo "changed files:"
-          cat changed.txt
-          if grep -Eq "$regex" changed.txt; then
-            echo "binder inputs touched:"
-            grep -E "$regex" changed.txt
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "no binder inputs touched"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
+  # Original-data research and binder checks live in private-validation.yaml.
   native-suppression-writer:
     name: native suppression writer builds
     runs-on: windows-latest
@@ -120,182 +65,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
-      - name: Fetch the pinned SoulsFormatsNEXT writer dependency
-        shell: pwsh
-        run: |
-          git clone https://github.com/soulsmods/SoulsFormatsNEXT.git _soulsformats
-          git -C _soulsformats checkout f2192ec0de9ec81b975cc5e622481daad0945d67
-          python packaging/prepare_souls_upstream.py _soulsformats _soulsformats-profile
       - name: Build the native binder writer
         shell: pwsh
         run: |
-          dotnet build tools/bb_suppression_writer/BBSuppressionWriter.csproj -p:SoulsFormatsNextRoot=$PWD\_soulsformats -v:minimal
-          dotnet build tools/bb_toast_writer/BBToastWriter.csproj -p:SoulsFormatsNextRoot=$PWD\_soulsformats -v:minimal
-          dotnet build tools/bb_event_writer/BBEventWriter.csproj -p:SoulsFormatsNextRoot=$PWD\_soulsformats -v:minimal
-
-  # The binder the launcher validates, rebuilt from the repo alone (#138). The
-  # world pins SUPPRESSION_PLAN_SHA256 into every seed and the launcher refuses
-  # a binder whose manifest plan_sha256 disagrees, so this proves the repo can
-  # still produce a binder that satisfies the seeds it generates. Built twice:
-  # a binder CI cannot reproduce byte-for-byte is a binder nobody can check.
-  suppression-binder:
-    name: suppression binder from the inputs bundle
-    # Slow and never waited on for review, so a pull request normally gets its
-    # verdict from the fast tier -- unless the pull request moves something the
-    # binder build reads, in which case only this job can catch the break
-    # before it reaches main. Main pushes and manual/client dispatches run it
-    # exactly as before. The job clones only public sources and reads only
-    # committed files, so it needs no secrets and is safe on fork pull
-    # requests; the downstream launcher-package job keeps its own main-only
-    # condition and simply stays skipped here.
-    needs: binder-inputs
-    if: >-
-      github.ref == 'refs/heads/main'
-      || github.event_name == 'workflow_dispatch'
-      || github.event_name == 'repository_dispatch'
-      || needs.binder-inputs.outputs.changed == 'true'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 9.0.x
-      - name: Fetch the pinned SoulsFormatsNEXT writer dependency
-        shell: pwsh
-        run: |
-          git clone https://github.com/soulsmods/SoulsFormatsNEXT.git _soulsformats
-          git -C _soulsformats checkout f2192ec0de9ec81b975cc5e622481daad0945d67
-          python packaging/prepare_souls_upstream.py _soulsformats _soulsformats-profile
-      - name: Restore reviewed private research inputs
-        env:
-          BB_PRIVATE_INPUTS_ZIP_URL: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_URL }}
-          BB_PRIVATE_INPUTS_ZIP_SHA256: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_SHA256 }}
-        run: python tools/fetch_private_ci_inputs.py
-      - name: Extract the inputs bundle
-        shell: pwsh
-        run: |
-          python tools/bb_inputs.py --verify
-          python tools/bb_inputs.py --extract work/inputs
-      - name: The ObjActParam mine reproduces from the bundle
-        shell: pwsh
-        run: |
-          dotnet run --project tools/bb_objact_miner/BBObjActMiner.csproj -c Release `
-            -p:SoulsFormatsNextRoot=$PWD\_soulsformats -- `
-            work/inputs/parambnd/gameparam.parambnd.dcx `
-            work/inputs/parambnd/paramdef.paramdefbnd.dcx `
-            work/objact_params.tsv
-          if ((Get-FileHash work/objact_params.tsv).Hash -ne `
-              (Get-FileHash research/joined/objact_params.tsv).Hash) {
-            Write-Error "research/joined/objact_params.tsv is stale"
-            exit 1
-          }
-      - name: Build the binder from bundled inputs, twice
-        shell: pwsh
-        run: |
-          foreach ($n in 1, 2) {
-            ./tools/build_vanilla_suppression.ps1 `
-              -GameParam work/inputs/parambnd/gameparam.parambnd.dcx `
-              -Paramdef work/inputs/parambnd/paramdef.paramdefbnd.dcx `
-              -OutputRoot "work/binder$n" `
-              -SoulsFormatsNextRoot $PWD\_soulsformats `
-              -Apply
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
-      - name: The plan matches the pin the world ships
-        shell: pwsh
-        run: python tools/check_suppression_plan_pin.py --manifest work/binder1/build-manifest.json
-      - name: The two builds agree byte-for-byte
-        shell: pwsh
-        run: |
-          $a = (Get-Content work/binder1/build-manifest.json | ConvertFrom-Json).output_gameparam_sha256
-          $b = (Get-Content work/binder2/build-manifest.json | ConvertFrom-Json).output_gameparam_sha256
-          if ($a -ne $b) { Write-Error "binder output is not reproducible: $a vs $b"; exit 1 }
-          Write-Host "binder $a reproduced"
-      - name: Compose and verify a seed-specific Bath shop permutation
-        shell: pwsh
-        run: |
-          dotnet run --project tools/bb_suppression_writer/BBSuppressionWriter.csproj `
-            -p:SoulsFormatsNextRoot=$PWD\_soulsformats --no-build -- `
-            --seed-weapons tests/fixtures/shop-seed-request.json `
-            work/binder1/gameparam.parambnd.dcx `
-            work/inputs/parambnd/paramdef.paramdefbnd.dcx `
-            work/shop-seed-gameparam.parambnd.dcx --apply
-          if ($LASTEXITCODE -ne 0 -or `
-              -not (Test-Path work/shop-seed-gameparam.parambnd.dcx -PathType Leaf)) {
-            Write-Error "seed-specific Bath shop composition failed"
-            exit 1
-          }
-      - name: Compose and verify a v1 enemy drop permutation
-        shell: pwsh
-        run: |
-          dotnet run --project tools/bb_suppression_writer/BBSuppressionWriter.csproj `
-            -p:SoulsFormatsNextRoot=$PWD\_soulsformats --no-build -- `
-            --seed-weapons tests/fixtures/enemy-drop-request.json `
-            work/binder1/gameparam.parambnd.dcx `
-            work/inputs/parambnd/paramdef.paramdefbnd.dcx `
-            work/enemy-drop-v1-gameparam.parambnd.dcx --apply
-          if ($LASTEXITCODE -ne 0 -or `
-              -not (Test-Path work/enemy-drop-v1-gameparam.parambnd.dcx -PathType Leaf)) {
-            Write-Error "v1 enemy drop permutation composition failed"
-            exit 1
-          }
-      # The only place the v2 rewrite path compiles and runs. The fixture is
-      # generated from the world by tests/test_enemy_drops.py, so a generator
-      # change that the native writer would reject fails here rather than in a
-      # player's seed.
-      - name: Compose and verify a v2 enemy drop rewrite
-        shell: pwsh
-        run: |
-          dotnet run --project tools/bb_suppression_writer/BBSuppressionWriter.csproj `
-            -p:SoulsFormatsNextRoot=$PWD\_soulsformats --no-build -- `
-            --seed-weapons tests/fixtures/enemy-drop-request-v2.json `
-            work/binder1/gameparam.parambnd.dcx `
-            work/inputs/parambnd/paramdef.paramdefbnd.dcx `
-            work/enemy-drop-v2-gameparam.parambnd.dcx --apply
-          if ($LASTEXITCODE -ne 0 -or `
-              -not (Test-Path work/enemy-drop-v2-gameparam.parambnd.dcx -PathType Leaf)) {
-            Write-Error "v2 enemy drop rewrite composition failed"
-            exit 1
-          }
-      - name: Forge a v2 rewrite that overstacks a good
-        shell: bash
-        run: |
-          python - <<'PYEOF'
-          import json
-          from pathlib import Path
-          plan = json.loads(Path("tests/fixtures/enemy-drop-request-v2.json").read_text())
-          for row in plan["enemy_drop_assignments"]:
-              for slot in row["lot"]["slots"]:
-                  if slot["category"] == 4:
-                      slot["quantity"] = 250
-          Path("work/forged-enemy-drop-v2.json").write_text(json.dumps(plan, indent=2))
-          PYEOF
-      - name: The forged v2 rewrite is refused
-        shell: pwsh
-        run: |
-          dotnet run --project tools/bb_suppression_writer/BBSuppressionWriter.csproj `
-            -p:SoulsFormatsNextRoot=$PWD\_soulsformats --no-build -- `
-            --seed-weapons work/forged-enemy-drop-v2.json `
-            work/binder1/gameparam.parambnd.dcx `
-            work/inputs/parambnd/paramdef.paramdefbnd.dcx `
-            work/forged-gameparam.parambnd.dcx --apply
-          if ($LASTEXITCODE -eq 0) {
-            Write-Error "the writer accepted a quantity past the good's maxNum"
-            exit 1
-          }
-          # The writer exits non-zero on purpose here; pwsh would otherwise
-          # inherit $LASTEXITCODE and fail the step for the expected refusal.
-          Write-Host "forged v2 rewrite refused as expected"
-          exit 0
-      # Private regression outputs remain local to this job. Never upload the
-      # binder, restored game inputs, or the reconstructed suppression plan.
+          dotnet build tools/bb_suppression_writer/BBSuppressionWriter.csproj -v:minimal
+          dotnet build tools/bb_toast_writer/BBToastWriter.csproj -v:minimal
+          dotnet build tools/bb_event_writer/BBEventWriter.csproj -v:minimal
 
   launcher-package:
     name: commit playtest bundle
-    needs: [suppression-binder, source-compliance]
+    needs: source-compliance
     # Slow and never waited on for review: run for main and manual/dispatch
     # runs only, so a pull request gets its verdict from the fast tier.
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch'
@@ -307,44 +86,25 @@ jobs:
           python-version: "3.11"
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: |
-            9.0.x
-            10.0.401
-      - name: Fetch the pinned SoulsFormatsNEXT packaging dependency
-        shell: pwsh
-        run: |
-          git clone https://github.com/soulsmods/SoulsFormatsNEXT.git _soulsformats
-          git -C _soulsformats checkout f2192ec0de9ec81b975cc5e622481daad0945d67
-          python packaging/prepare_souls_upstream.py _soulsformats _soulsformats-profile
-      # The bundle pairs the world with the clean client source commit pinned in
-      # packaging/client-public-source.json. A manual ref
+          dotnet-version: 9.0.x
+      # The bundle pairs the world with the client commit pinned in
+      # packaging/client-ref.txt. A client-commit dispatch or a manual ref
       # builds against that ref instead, which is how a pin bump is proven
       # before it is committed.
       - name: Resolve the pinned AP client ref
         id: client-pin
         shell: bash
         run: |
-          pin=$(python -c "import json; print(json.load(open('packaging/client-public-source.json'))['public_source_revision'])")
-          [[ "$pin" =~ ^[0-9a-f]{40}$ ]] || { echo "public client source mapping must hold one full commit SHA"; exit 1; }
-          override="${{ inputs.client_ref }}"
-          ref="${override:-$pin}"
-          [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "client source ref must be a full reviewed commit SHA"; exit 1; }
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "branch=bb-release-source" >> "$GITHUB_OUTPUT"
+          pin=$(tr -d '[:space:]' < packaging/client-ref.txt)
+          [[ "$pin" =~ ^[0-9a-f]{40}$ ]] || { echo "packaging/client-ref.txt must hold one full commit SHA"; exit 1; }
+          override="${{ github.event.client_payload.ref || inputs.client_ref }}"
+          echo "ref=${override:-$pin}" >> "$GITHUB_OUTPUT"
       - name: Check out the AP client
-        shell: pwsh
-        env:
-          CLIENT_REPOSITORY: ${{ inputs.client_repository }}
-          CLIENT_REF: ${{ steps.client-pin.outputs.ref }}
-          CLIENT_BRANCH: ${{ steps.client-pin.outputs.branch }}
-          GIT_TERMINAL_PROMPT: '0'
-        run: |
-          if ($env:CLIENT_REPOSITORY -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'client_repository must be owner/repository' }
-          if ($env:CLIENT_BRANCH -ne 'bb-release-source' -or $env:CLIENT_REF -notmatch '^[0-9a-f]{40}$') { throw 'Client source branch/ref is not reviewed' }
-          git clone --single-branch --branch $env:CLIENT_BRANCH "https://git.peliarch.ca/$env:CLIENT_REPOSITORY.git" _client
-          if ($LASTEXITCODE -ne 0) { throw 'Public Forgejo client source checkout failed' }
-          git -C _client checkout --detach $env:CLIENT_REF
-          if ($LASTEXITCODE -ne 0 -or "$(git -C _client rev-parse HEAD)".Trim() -ne $env:CLIENT_REF) { throw 'Public Forgejo client source revision differs from the reviewed ref' }
+        uses: actions/checkout@v4
+        with:
+          repository: 4laric/from-software-archipelago-clients
+          ref: ${{ steps.client-pin.outputs.ref }}
+          path: _client
       - name: Build the AP client
         shell: pwsh
         run: |
@@ -364,7 +124,6 @@ jobs:
         shell: pwsh
         run: >-
           ./packaging/build_launcher.ps1
-          -SoulsFormatsNextRoot $PWD\_soulsformats
           -ClientPath $PWD\_client\target\release\bb-ap-client.exe
           -ClientMaterials $PWD\build\client-materials
           -ClientRef $(git -C _client rev-parse HEAD)
@@ -424,10 +183,6 @@ jobs:
           # from -- and this workflow and the release workflow themselves.
           patterns='
           ^packaging/build_standalone\.ps1$
-          ^packaging/build_native_dependencies\.ps1$
-          ^packaging/native_source\.py$
-          ^packaging/prepare_souls_upstream\.py$
-          ^tools/native_dependencies/
           ^licenses/
           ^packaging/standalone_
           ^packaging/smoke_standalone_package\.py$
@@ -445,6 +200,21 @@ jobs:
           ^tools/build_boss_encounters\.py$
           ^tools/build_boss_shuffle\.py$
           ^tools/bb_inputs\.py$
+          ^tools/bb_event_writer/
+          ^tools/check_standalone_boss_inputs\.py$
+          ^tools/patch_
+          ^packaging/release_guard\.py$
+          ^packaging/distribution_audit\.py$
+          ^packaging/native_source\.py$
+          ^tools/bb_formats/
+          ^tools/bbhost_compat\.py$
+          ^tools/native_subprocess\.py$
+          ^tools/packaged_native_probe\.py$
+          ^packaging/run_pyinstaller\.py$
+          ^packaging/copy_vc_runtime\.ps1$
+          ^packaging/validate_standalone_candidate\.py$
+          ^packaging/check_release_tag\.py$
+          ^tests/native_events/
           ^tools/bb_enemizer/
           ^tools/bb_suppression_writer/
           ^tools/bb_enemizer_writer/
@@ -475,15 +245,8 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # The unsigned standalone package, built and smoked exactly as the release
-  # workflow does (packaging/smoke_standalone_package.py: both executables, the
-  # version, every shipped data file, the frozen planner and boss builder, and a
-  # real items-only build/export/verify with the parameter archives from the
-  # inputs bundle -- the only native writer run CI can do, since CI has no map,
-  # event, effect or animation binaries). The zip is uploaded as an artifact, so a
-  # release candidate can be taken from a branch by dispatching this workflow on
-  # it (optionally with standalone_version to stamp it) without tagging. It needs
-  # no secrets and signs nothing; the release workflow signs.
+  # Exercise the shipped GUI/native process boundary with synthetic inputs.
+  # Full CUSA00900 generation additionally gates the final signed release ZIP.
   standalone-package:
     name: standalone package build and smoke
     needs: [standalone-inputs, source-compliance]
@@ -518,32 +281,12 @@ jobs:
             "STANDALONE_VERSION=dev" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
             "STANDALONE_TAG=" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           }
-      # Outside the workspace, as in the release workflow, so dirty_worktree stays false.
-      - name: Fetch the pinned SoulsFormatsNEXT packaging dependency
-        shell: pwsh
-        run: |
-          git clone https://github.com/soulsmods/SoulsFormatsNEXT.git "$env:RUNNER_TEMP\soulsformats"
-          git -C "$env:RUNNER_TEMP\soulsformats" checkout f2192ec0de9ec81b975cc5e622481daad0945d67
-          if ($LASTEXITCODE -ne 0) { throw "SoulsFormatsNEXT pin checkout failed" }
       - name: Install the pinned Windows packager
         run: python -m pip install --disable-pip-version-check -r packaging/requirements-build.txt
-      - name: Restore reviewed private research inputs
-        env:
-          BB_PRIVATE_INPUTS_ZIP_URL: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_URL }}
-          BB_PRIVATE_INPUTS_ZIP_SHA256: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_SHA256 }}
-        run: python tools/fetch_private_ci_inputs.py
-      - name: Extract the game parameter archives from the inputs bundle
-        shell: pwsh
-        run: |
-          python tools/bb_inputs.py --verify
-          if ($LASTEXITCODE -ne 0) { throw "inputs bundle verification failed" }
-          python tools/bb_inputs.py --extract work/inputs
-          if ($LASTEXITCODE -ne 0) { throw "inputs bundle extraction failed" }
       - name: Build the unsigned standalone package
         shell: pwsh
         run: |
           $arguments = @{
-            SoulsFormatsNextRoot = "$env:RUNNER_TEMP\soulsformats"
             PythonExecutable = "$env:pythonLocation\python.exe"
           }
           if ($env:STANDALONE_TAG) { $arguments.ReleaseVersion = $env:STANDALONE_TAG }
@@ -555,6 +298,8 @@ jobs:
           ./packaging/verify_standalone_version.ps1
           -PackageRoot $PWD\build\BloodborneStandaloneRandomizer
           -ReleaseVersion $env:STANDALONE_TAG
+      - name: Forge synthetic native event fixture
+        run: dotnet run --project tests/native_events -c Release -- --emit-smoke-fixture work/native-fixture
       - name: Packaging smoke - the package as extracted from its zip
         shell: pwsh
         run: |
@@ -564,10 +309,15 @@ jobs:
           python packaging/smoke_standalone_package.py (Join-Path $extracted "BloodborneStandaloneRandomizer") `
             --expected-version $env:STANDALONE_VERSION `
             --require-version-command --require-boss-planning `
-            --inputs work\inputs `
+            --skip-items-build --require-gui-native-regression --native-fixture work\native-fixture `
             --work "$env:RUNNER_TEMP\standalone-smoke" `
             --report work\standalone-smoke.json
           if ($LASTEXITCODE -ne 0) { throw "standalone package smoke failed" }
+      - name: Guard every package attachment
+        shell: pwsh
+        run: |
+          python packaging/release_guard.py "build/BloodborneStandaloneRandomizer-$env:STANDALONE_VERSION-win-x64.zip" "build/BloodborneStandaloneRandomizer-$env:STANDALONE_VERSION-win-x64.zip.sha256" work/standalone-smoke.json
+          if ($LASTEXITCODE -ne 0) { throw "package artifact publication guard failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: BloodborneStandaloneRandomizer-${{ env.STANDALONE_VERSION }}-unsigned-${{ github.sha }}
@@ -587,9 +337,19 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install workflow inspection dependency
-        run: python -m pip install pyyaml
+        run: python -m pip install PyYAML pytest
+      - name: Run synthetic compatibility pytest checks
+        run: python tools/run_pytest_checks.py --tier public --environment shared
       - name: Run the AP-free tier
-        run: python tools/run_tests.py --tier public --expect-file tests/expected_counts_public.tsv --require test_launcher_external=22
+        run: python tools/run_tests.py --tier public --environment shared --expect-file tests/expected_counts_public_shared.tsv --require test_launcher_external=22 --summary-json work/tests-shared.json
+      - name: Guard timing report
+        if: always()
+        run: python packaging/release_guard.py work/tests-shared.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-test-timings
+          path: work/tests-shared.json
+          if-no-files-found: error
 
   # A contract change here reds nothing until someone touches the clients repo,
   # whose Contract::assert_agrees_with_crate guard only runs in the clients CI.
@@ -631,7 +391,7 @@ jobs:
             || { echo "checkout is not $PIN"; exit 1; }
 
       - name: Install headless dependencies
-        run: pip install --no-cache-dir $PIP_DEPS
+        run: pip install $PIP_DEPS
 
       # The world is installed the way Archipelago loads it, and tools/,
       # research/ and docs/ come along because the suite imports and reads
@@ -640,25 +400,28 @@ jobs:
       #
       # site/, release/, examples/ and the issue template come along for the
       # same reason: tests/test_site_assets.py and the generators it re-runs
-      # read them by path. Both public tiers collect the same tests; the AP
-      # tier requires the AP-dependent cases that the AP-free tier explicitly
-      # allows to skip. Neither public tier restores private game inputs.
+      # read them by path. AP executes only explicitly classified dependent
+      # cases; shared cases run once in unit. The partition is checked against
+      # collected public IDs. Neither job restores private game inputs.
       - name: Install the world
         run: |
           rm -rf _ap/worlds/bloodborne
           cp -r worlds/bloodborne _ap/worlds/bloodborne
-          cp -r bb_launcher tools tests research packaging docs site release examples _ap/
+          cp -r bb_launcher tools tests research packaging docs site release examples tables _ap/
           mkdir -p _ap/.github
-          cp -r .github/ISSUE_TEMPLATE _ap/.github/
+          cp -r .github/ISSUE_TEMPLATE .github/workflows _ap/.github/
           cp build.ps1 _ap/
 
+      - name: Install workflow inspection dependency
+        run: python -m pip install PyYAML pytest
       - name: Run the suite inside Archipelago
         working-directory: _ap
         env:
           AP_NONINTERACTIVE: "1"
           SKIP_REQUIREMENTS_UPDATE: "1"
         run: |
-          python tools/run_tests.py --tier public --expect-file tests/expected_counts_public_ap.tsv
+          python tools/run_pytest_checks.py --tier public --environment ap
+          python tools/run_tests.py --tier public --environment ap --expect-file tests/expected_counts_public_ap_selected.tsv --summary-json work/tests-ap.json
 
   generate:
     name: generation
@@ -673,7 +436,7 @@ jobs:
           git clone --depth 1 --branch "$(cat .ap-version)" \
             https://github.com/ArchipelagoMW/Archipelago.git _ap
       - name: Install headless dependencies
-        run: pip install --no-cache-dir $PIP_DEPS
+        run: pip install $PIP_DEPS
       - name: Install the world
         run: |
           rm -rf _ap/worlds/bloodborne
@@ -824,11 +587,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
-      - name: Fetch the pinned SoulsFormatsNEXT dependency
-        run: |
-          git clone https://github.com/soulsmods/SoulsFormatsNEXT.git _soulsformats
-          git -C _soulsformats checkout f2192ec0de9ec81b975cc5e622481daad0945d67
-          python packaging/prepare_souls_upstream.py _soulsformats _soulsformats-profile
       - name: Build the native tools
         run: |
           set -e
@@ -840,16 +598,16 @@ jobs:
             tools/bb_toast_writer/BBToastWriter.csproj \
             tools/bb_event_writer/BBEventWriter.csproj; do
             dotnet build "$project" -c Release \
-              -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" -v:minimal
+              -v:minimal
           done
+      - name: MIT format library (BBFormats) synthetic checks
+        run: dotnet run --project tests/bb_formats -c Release
       - name: Enemy AI transplant binary integration tests
         run: >
           dotnet run --project tests/bb_enemizer_writer -c Release
-          -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT"
       - name: Native encounter event binary integration tests
         run: >
           dotnet run --project tests/native_events -c Release
-          -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT"
       - name: Forge the synthetic fixtures
         run: |
           python - <<'PY'
@@ -871,7 +629,7 @@ jobs:
       - name: Mine the forged maps
         run: >
           dotnet run --project tools/msbb_miner -c Release --no-build
-          -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" --
+          --
           work/integration/fixtures/mapstudio work/integration/mined
       - name: The mined inventory is what the forge placed
         run: |
@@ -909,13 +667,13 @@ jobs:
       - name: Write the enemizer plan into the forged maps
         run: >
           dotnet run --project tools/bb_enemizer_writer -c Release --no-build
-          -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" --
+          --
           work/integration/enemizer-plan.json work/integration/fixtures/mapstudio
           work/integration/written-mapstudio --apply
       - name: Re-mining the written maps shows the swaps
         run: |
           dotnet run --project tools/msbb_miner -c Release --no-build \
-            -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" -- \
+            -- \
             work/integration/written-mapstudio work/integration/remined
           python - <<'PY'
           import csv, json
@@ -934,7 +692,7 @@ jobs:
       - name: Apply the suppression plan to the forged gameparam
         run: >
           dotnet run --project tools/bb_suppression_writer -c Release --no-build
-          -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" --
+          --
           work/integration/suppression-plan.json
           work/integration/fixtures/param/gameparam.parambnd.dcx
           work/integration/fixtures/paramdef/paramdef.paramdefbnd.dcx
@@ -950,21 +708,21 @@ jobs:
               json.dump({"category8_awards": [asdict(row) for row in CATEGORY8_AWARDS]}, out)
           PY
           dotnet run --project tools/bb_event_writer -c Release --no-build \
-            -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" -- common \
+            -- common \
             --source work/integration/fixtures/event/common.emevd.dcx \
             --request work/integration/category8-rows.json \
             --output work/integration/common.emevd.dcx \
             --manifest work/integration/common-manifest.json
           dotnet run --project tools/bb_event_writer -c Release --no-build \
-            -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" -- dump \
+            -- dump \
             work/integration/common.emevd.dcx > work/integration/common-dump.txt
           python tools/check_category8_event_runtime.py \
             work/integration/common-dump.txt work/integration/category8-rows.json --mutation-controls
       - name: Verify Cathedral patch records against the synthetic event fixture
         run: |
-          dotnet run --project tools/bb_event_writer -c Release --no-build -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" -- cathedral --source work/integration/fixtures/event/m24_00_00_00.emevd.dcx --output work/integration/m24_00_00_00.emevd.dcx --manifest work/integration/cathedral-manifest.json --access-flag 12201898
-          dotnet run --project tools/bb_event_writer -c Release --no-build -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" -- dump work/integration/m24_00_00_00.emevd.dcx 12401803 > work/integration/laurence-dump.txt
-          dotnet run --project tools/bb_event_writer -c Release --no-build -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" -- dump work/integration/m24_00_00_00.emevd.dcx 12405710 > work/integration/workshop-dump.txt
+          dotnet run --project tools/bb_event_writer -c Release --no-build -- cathedral --source work/integration/fixtures/event/m24_00_00_00.emevd.dcx --output work/integration/m24_00_00_00.emevd.dcx --manifest work/integration/cathedral-manifest.json --access-flag 12201898
+          dotnet run --project tools/bb_event_writer -c Release --no-build -- dump work/integration/m24_00_00_00.emevd.dcx 12401803 > work/integration/laurence-dump.txt
+          dotnet run --project tools/bb_event_writer -c Release --no-build -- dump work/integration/m24_00_00_00.emevd.dcx 12405710 > work/integration/workshop-dump.txt
           python - <<'PY'
           from pathlib import Path
           import re
@@ -981,9 +739,9 @@ jobs:
           python -m unittest tests.test_laurence_skull_event_runtime
       - name: Verify both Hemwick boundary writers and lifecycle
         run: |
-          dotnet run --project tools/bb_event_writer -c Release --no-build -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" -- hemwick --source work/integration/fixtures/event/m22_00_00_00.emevd.dcx --output work/integration/m22_00_00_00.emevd.dcx --manifest work/integration/hemwick-manifest.json --access-flag 12201898
-          dotnet run --project tools/bb_event_writer -c Release --no-build -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" -- dump work/integration/m24_00_00_00.emevd.dcx 12409990 > work/integration/hemwick-cathedral-dump.txt
-          dotnet run --project tools/bb_event_writer -c Release --no-build -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" -- dump work/integration/m22_00_00_00.emevd.dcx 12209990 > work/integration/hemwick-map-dump.txt
+          dotnet run --project tools/bb_event_writer -c Release --no-build -- hemwick --source work/integration/fixtures/event/m22_00_00_00.emevd.dcx --output work/integration/m22_00_00_00.emevd.dcx --manifest work/integration/hemwick-manifest.json --access-flag 12201898
+          dotnet run --project tools/bb_event_writer -c Release --no-build -- dump work/integration/m24_00_00_00.emevd.dcx 12409990 > work/integration/hemwick-cathedral-dump.txt
+          dotnet run --project tools/bb_event_writer -c Release --no-build -- dump work/integration/m22_00_00_00.emevd.dcx 12209990 > work/integration/hemwick-map-dump.txt
           python tools/check_hemwick_gate_runtime.py work/integration/hemwick-cathedral-dump.txt work/integration/hemwick-map-dump.txt --mutation-controls
       - name: Execute native inventory guards in an x86-64 CPU emulator
         run: |
@@ -1007,7 +765,7 @@ jobs:
           json.dump(plan, open("work/integration/toast-plan.json", "w", encoding="utf-8"))
           PY
           dotnet run --project tools/bb_toast_writer -c Release --no-build \
-            -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT" -- \
+            -- \
             work/integration/toast-plan.json \
             work/integration/gameparam.suppressed.parambnd.dcx \
             work/integration/fixtures/paramdef/paramdef.paramdefbnd.dcx \
@@ -1028,61 +786,9 @@ jobs:
               input_names=root / "work/integration/fixtures/msg/engus/item.msgbnd.dcx",
               output_binder=root / "work/integration/gameparam.canary.parambnd.dcx",
               output_names=root / "work/integration/item.canary.msgbnd.dcx",
-              soulsformats_next=root / "_soulsformats-profile" / "SoulsFormatsNEXT", progress=print, canary=True,
+              progress=print, canary=True,
           )
           PY
-
-  # The control that makes the inputs bundle trustworthy: extract it, re-run the
-  # derivation, and require the committed research to be exactly what came out.
-  # Without this, "the bundle reproduces the research" is a claim, and the first
-  # silent divergence makes every number downstream unfalsifiable.
-  research:
-    name: research regenerates from the bundle
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Restore reviewed private research inputs
-        env:
-          BB_PRIVATE_INPUTS_ZIP_URL: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_URL }}
-          BB_PRIVATE_INPUTS_ZIP_SHA256: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_SHA256 }}
-        run: python tools/fetch_private_ci_inputs.py
-      - name: The bundle is intact and covers what the tools read
-        run: |
-          python tools/bb_inputs.py --verify
-          python tools/bb_inputs.py --check-coverage
-
-      # A param writer that cannot reproduce its own input has no business
-      # modifying it. This runs against the real 2 MB table, not a fixture.
-      - name: The param writer round-trips losslessly
-        run: python tools/apply_vanilla_suppression.py --check
-
-      # The slice-3 flag audit is a claim about the corpus, so it is checked
-      # against the corpus rather than trusted as a committed file (#158).
-      - name: The slice-3 witness audit still says what the corpus says
-        run: python tools/audit_slice3_witnesses.py --check
-
-      - name: Extract and re-run the param joins
-        run: |
-          python tools/bb_inputs.py --extract work/inputs
-          python tools/mine_param_joins.py work/inputs/params work/inputs/mined research/joined
-
-      - name: The committed research is what the tools produce
-        run: |
-          if ! git diff --exit-code -- research/joined; then
-            echo
-            echo "research/joined differs from what the bundle regenerates."
-            echo "Either the tools changed and the outputs were not refreshed,"
-            echo "or the bundle is stale. Both are real; neither is cosmetic."
-            exit 1
-          fi
-          if test -n "$(git ls-files --others --exclude-standard -- research/joined)"; then
-            echo "research/joined contains untracked generated files"
-            exit 1
-          fi
 
   insight-armor-writer:
     name: Insight armor production writer
@@ -1096,10 +802,7 @@ jobs:
         with:
           dotnet-version: 9.0.x
       - run: |
-          git clone https://github.com/soulsmods/SoulsFormatsNEXT.git _soulsformats
-          git -C _soulsformats checkout f2192ec0de9ec81b975cc5e622481daad0945d67
-          python packaging/prepare_souls_upstream.py _soulsformats _soulsformats-profile
-          dotnet build tools/bb_suppression_writer -c Release -p:SoulsFormatsNextRoot="$PWD/_soulsformats-profile/SoulsFormatsNEXT"
+          dotnet build tools/bb_suppression_writer -c Release
       - run: python -m unittest tests.test_insight_armor tests.integration_insight_writer
         env:
           BB_INSIGHT_WRITER: tools/bb_suppression_writer/bin/Release/net9.0/BBSuppressionWriter.dll

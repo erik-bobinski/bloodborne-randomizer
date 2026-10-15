@@ -51,7 +51,8 @@ def file_record(root: Path, relative: str) -> dict[str, object]:
     }
 
 
-def make_overlay(root: Path, *, seed: str = "Night of Hunters / 01", enemies: bool = True) -> Path:
+def make_overlay(root: Path, *, seed: str = "Night of Hunters / 01", enemies: bool = True,
+                 runtime: str | None = None) -> Path:
     overlay = root / f"overlay-{len(list(root.glob('overlay-*')))}"
     gameparam = overlay.joinpath(*GAMEPARAM_PATH.split("/"))
     gameparam.parent.mkdir(parents=True)
@@ -91,6 +92,8 @@ def make_overlay(root: Path, *, seed: str = "Night of Hunters / 01", enemies: bo
         "item_plan_sha256": digest((overlay / "standalone-item-plan.json").read_bytes()),
         "enemy_plan_sha256": enemy_plan_sha,
     }
+    if runtime is not None:
+        identity["runtime"] = runtime
     write_json(overlay / BUILD_IDENTITY_NAME, identity)
     relative_files = [
         path.relative_to(overlay).as_posix()

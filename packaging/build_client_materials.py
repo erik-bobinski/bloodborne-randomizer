@@ -15,12 +15,9 @@ def build(repository, work, output, toolchain):
     if work.exists() or output.exists():
         raise ValueError('Client evidence and materials outputs must be new directories')
     revision = subprocess.check_output(['git', '-C', str(repository), 'rev-parse', 'HEAD'], text=True).strip()
-    historical_pin = (PACKAGING/'client-ref.txt').read_text().strip()
-    source_map = json.loads((PACKAGING/'client-public-source.json').read_text())
-    if source_map['historical_client_revision'] != historical_pin:
-        raise ValueError('Public client source mapping differs from reviewed historical pin')
-    if revision not in {historical_pin, source_map['public_source_revision']}:
-        raise ValueError('Client revision differs from reviewed historical or public source revision')
+    pin = (PACKAGING/'client-ref.txt').read_text().strip()
+    if revision != pin:
+        raise ValueError('Client revision differs from reviewed client-ref.txt')
     subprocess.run(['git', '-C', str(repository), 'diff', '--exit-code', 'HEAD', '--'], check=True)
     rust_record = json.loads((PACKAGING/'client_dependency_materials/rust-standard-library/provenance.json').read_text())
     env = os.environ.copy()

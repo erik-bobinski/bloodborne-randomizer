@@ -2,8 +2,8 @@
 
 Boss seed generation no longer downloads or launches DarkScript. The launcher
 passes original EMEVD binaries to `BBEnemizerWriter`, which reads and writes
-Bloodborne events through SoulsFormatsNEXT. The builder consumes the committed
-`tools/bb_enemizer/native_event_catalog.json`. Release packaging includes that
+Bloodborne events through BBFormats (`tools/bb_formats`). The builder consumes
+the committed `tools/bb_enemizer/native_event_catalog.json`. Release packaging includes that
 file in both the launcher and the standalone builder, and the launcher hashes
 the builder's copy into the build identity.
 

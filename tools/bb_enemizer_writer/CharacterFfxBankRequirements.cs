@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using SoulsFormats;
+using BBFormats;
 
 // Delivers explicitly witnessed character TAE roots through a pinned whole-bank merge.
 // This does not resolve recursive FXR references or establish runtime bank precedence.
@@ -48,7 +48,7 @@ internal static class CharacterFfxBankRequirements
         Need(marker >= 0, "character FFX entry is outside sfx namespace");
         return normalized[(marker + 5)..];
     }
-    static BinderFile OneRoot(BND4 binder, int effectId, string role) {
+    static Bnd4File OneRoot(Bnd4 binder, int effectId, string role) {
         string key = RootKey(effectId);
         var entries = binder.Files.Where(file => Key(file.Name).Equals(key, StringComparison.OrdinalIgnoreCase)).ToList();
         Need(entries.Count == 1, $"missing or ambiguous {role} character FFX root {effectId}");
@@ -136,14 +136,14 @@ internal static class CharacterFfxBankRequirements
             string path = Path.Combine(outputMaps, group.Key + ".msb.dcx");
             if (!File.Exists(path)) path = Path.Combine(outputMaps, group.Key + ".msb");
             Need(File.Exists(path), "missing staged character FFX destination actor map");
-            var map = MSBB.Read(path);
+            var map = Msbb.Read(path);
             foreach (var item in group) {
                 var row = item.Requirement;
-                var parts = map.Parts.GetEntries().Where(part => part.Name == row.DestinationPart).ToList();
-                Need(parts.Count == 1 && parts[0] is MSBB.Part.EnemyBase
-                    && parts[0].EntityID == row.DestinationEntityId
-                    && parts[0].ModelName == row.SourceCharacter
-                    && map.Parts.GetEntries().Count(part => part.EntityID == row.DestinationEntityId) == 1,
+                int index = MapAccess.PartIndex(map, row.DestinationPart);
+                Need(index >= 0 && MapAccess.IsEnemy(map.Parts[index])
+                    && map.Parts[index].EntityId == row.DestinationEntityId
+                    && map.ModelNameOf(map.Parts[index]) == row.SourceCharacter
+                    && map.Parts.Count(part => part.EntityId == row.DestinationEntityId) == 1,
                     "staged character FFX destination actor identity drift");
             }
         }
@@ -170,7 +170,7 @@ internal static class CharacterFfxBankRequirements
                 "character FFX source bank provenance drift");
             Need(File.Exists(outputPath) && Hash(File.ReadAllBytes(outputPath)) == report[0].OutputSha256,
                 "character FFX output bank provenance drift");
-            var source = BND4.Read(sourcePath); var output = BND4.Read(outputPath);
+            var source = Bnd4.Read(sourcePath); var output = Bnd4.Read(outputPath);
             foreach (var item in group) {
                 var row = item.Requirement;
                 foreach (var root in item.Roots) {
@@ -178,7 +178,7 @@ internal static class CharacterFfxBankRequirements
                         "character FFX root is undeclared in pinned bank merge");
                     var originalFxr = OneRoot(source, root.Witness.EffectId, "original");
                     var outputFxr = OneRoot(output, root.Witness.EffectId, "output");
-                    Need(originalFxr.Bytes.SequenceEqual(outputFxr.Bytes),
+                    Need(originalFxr.Data.SequenceEqual(outputFxr.Data),
                         "character FFX delivered root bytes differ from original source");
                     var tae = item.SourceProof.SourceTaeEntries.Single(entry =>
                         entry.SourceTaeEntryId == root.SourceTaeEntryId
@@ -189,7 +189,7 @@ internal static class CharacterFfxBankRequirements
                         item.SourceProof.SourceAnibndSha256, root.SourceTaeEntryId, tae.SourceTaeEntry,
                         tae.SourceTaeSha256, root.Witness,
                         item.SourceBank, merge[0].SourceSha256, item.DestinationBank,
-                        report[0].OutputSha256, Hash(originalFxr.Bytes),
+                        report[0].OutputSha256, Hash(originalFxr.Data),
                         "explicit-typed-tae-direct-root-bank-delivery", "not-validated", false));
                 }
             }

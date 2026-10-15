@@ -4,11 +4,12 @@
 # A green run proves nothing on its own: a gate that collects zero tests exits
 # exactly as successfully as one that ran everything.
 
-total		2089
+total	2177
 
 module	test_bb_enemizer	8
 module	test_enemizer_rng	17
 module	test_group_donors	7
+module	test_shadows_bridge_spawn	1
 module	test_chalice_gascoigne	3
 module	test_bloodborne_model	42
 module	test_bloodborne_ids	24
@@ -33,10 +34,10 @@ module	test_ce_table_inventory	3
 module	test_launcher_client_config	6
 module	test_launcher_core	62
 module	test_launcher_readiness	7
-module	test_launcher_ui	72
+module	test_launcher_ui	74
 module	test_launcher_seed_zip	23
 module	test_launcher_package	13
-module	test_launcher_plan	12
+module	test_launcher_plan	13
 module	test_launcher_doctor	44
 module	test_launcher_workflow	11
 module	test_location_names	16
@@ -73,7 +74,7 @@ module	test_gascoigne_arena	5
 module	test_ludwig_contract	5
 module	test_laurence_contract	3
 module	test_maria_amelia_contract	4
-module	test_launcher_experimental_enemies	11
+module	test_launcher_experimental_enemies	12
 no_skip_module	test_native_events	9
 no_skip_module	test_native_flags	16
 module	test_boss_actor_scaling	5
@@ -145,6 +146,10 @@ module	test_logarius_gascoigne_cross_arena	3
 module	test_celestial_arena_contract	7
 
 module	test_standalone_randomizer	8
+module	test_logic_graph	11
+module	test_tracker_logic	12
+module	test_standalone_track	8
+module	test_launcher_overlay	7
 # Native standalone item tests need original game inputs; use
 # --require test_standalone_item_writer=5 with BB_STANDALONE_WRITER_INPUTS.
 # Their collection still contributes five tests to the total floor.
@@ -152,7 +157,7 @@ module	test_standalone_randomizer	8
 module	test_standalone_build	12
 
 # Boss shuffle composition, verification and export with faked native steps.
-module	test_standalone_boss_build	8
+module	test_standalone_boss_build	9
 
 module	test_standalone_mod_export	12
 
@@ -165,12 +170,14 @@ module	test_standalone_enemy_data	5
 # python -m tools.check_standalone_boss_inputs).
 module	test_standalone_boss_inputs	12
 
-module	test_standalone_app	31
+module	test_standalone_app	32
 
 # Standalone release pipeline: version stamping, signed-package finalize,
 # release notes, smoke helpers, and static checks of build_standalone.ps1,
 # standalone-release.yaml and the tests.yaml standalone package job.
-module	test_standalone_release	33
+module	test_standalone_release	36
+no_skip_module	test_standalone_chalice_profiles	9
+no_skip_module	test_standalone_native_subprocess	3
 
 module	test_integrated_standalone	9
 
@@ -187,3 +194,12 @@ no_skip_module	test_three_donor_expansion	5
 module	test_bblauncher_pin_ancestry	29
 no_skip_module	test_dream_donor_expansion	5
 no_skip_module	test_late_donor_expansion	6
+
+# Boss placement, native scaling and complete startup dispatch regressions.
+module	test_boss_orientation	2
+module	test_living_failures_bridge_spawn	1
+module	test_laurence_native_scaling	4
+module	test_chalice_scaling	8
+module	test_boss_startup_regressions	11
+
+no_skip_module	test_fork_source_snapshot	2

@@ -113,6 +113,16 @@ class RunTestsGateTests(unittest.TestCase):
         self.assertEqual({"collected": 3, "skipped": 1}, summary["modules"][module])
         self.assertNotIn("reviewed local binary unavailable", json.dumps(summary))
 
+    def test_timing_summary_covers_every_case_and_module(self):
+        status, output, _, module = self._run(["max_skips\t1"])
+        self.assertEqual(status, 0)
+        summary = self.last_summary
+        self.assertGreaterEqual(summary["collection_seconds"], 0)
+        self.assertEqual(len(summary["test_seconds"]), 3)
+        self.assertGreaterEqual(min(summary["test_seconds"].values()), 0)
+        self.assertAlmostEqual(sum(summary["test_seconds"].values()), summary["module_seconds"][module])
+        self.assertIn("slowest tests", output)
+
     def test_preflight_failure_invalidates_a_previous_success_summary(self):
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory) / "summary.json"

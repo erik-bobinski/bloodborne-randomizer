@@ -130,7 +130,7 @@ class EnemyAiTests(unittest.TestCase):
         output_root.mkdir()
         tool = EnemizerToolchain(Path(__file__).resolve().parents[1], runner=runner, app_root=self.root)
         output = tool.write_enemy_ai(manifest={"swaps": []}, install=self.install,
-                                    output_root=output_root, soulsformats_next=self.root, progress=lambda _: None)
+                                    output_root=output_root, progress=lambda _: None)
         self.assertEqual((output / self.ai_name).read_bytes(), b"ai")
         self.assertEqual(len(commands), 1)
         self.assertEqual(commands[0][-1], "--apply")

@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
-// Adds only source-pinned MSBB Event.SFX records for reviewed encounters.
-// An MSBB EffectID is only an event reference: this class deliberately does
+// Adds only source-pinned MSBB SFX events for reviewed encounters.
+// An MSBB effect id is only an event reference: this class deliberately does
 // not claim that the destination FFXBND contains the referenced FXR files.
 internal static class BossSfxTransplant
 {
@@ -41,32 +41,35 @@ internal static class BossSfxTransplant
         }
         throw new FileNotFoundException("no MSBB for SFX addition " + map);
     }
-    static object CanonicalSfx(string map, MSBB.Event.SFX item) => new {
-        format = "bb-boss-sfx-pin-v1", map = Bare(map), name = item.Name, event_id = item.EventID,
-        entity_id = item.EntityID, part_name = item.PartName, region_name = item.RegionName,
-        unk_e0c = item.UnkE0C, unk_e0d = item.UnkE0D, unk_e0e = item.UnkE0E, unk_e0f = item.UnkE0F,
-        effect_id = item.EffectID, start_disabled = item.StartDisabled,
-    };
-    internal static string Fingerprint(string map, MSBB.Event.SFX item) =>
-        Hash(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(CanonicalSfx(map, item), Json)));
-    static MSBB.Event.SFX Sfx(MSBB map, string name, int eventId, int entityId, string role) {
-        var rows = map.Events.SFX.Where(item => item.Name == name && item.EventID == eventId && item.EntityID == entityId).ToList();
+    static List<MsbEvent> SfxEvents(Msbb map) => MapAccess.Events(map, MsbEventType.Sfx).ToList();
+    // Part of the SFX provenance pin; reproduced for every SFX event of the 24 main maps.
+    static object CanonicalSfx(string map, Msbb msb, MsbEvent item) {
+        var block = new MsbSfxBlock(item);
+        return new {
+            format = "bb-boss-sfx-pin-v1", map = Bare(map), name = item.Name, event_id = (int)item.EventId,
+            entity_id = item.EntityId, part_name = MapAccess.Label(msb.PartLabels(), item.PartIndex),
+            region_name = MapAccess.Label(msb.RegionLabels(), item.RegionIndex),
+            unk_e0c = item.Common[12], unk_e0d = item.Common[13], unk_e0e = item.Common[14], unk_e0f = item.Common[15],
+            effect_id = block.EffectId, start_disabled = block.StartDisabled,
+        };
+    }
+    internal static string Fingerprint(string map, Msbb msb, MsbEvent item) =>
+        Hash(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(CanonicalSfx(map, msb, item), Json)));
+    static MsbEvent Sfx(Msbb map, string name, int eventId, int entityId, string role) {
+        var rows = SfxEvents(map).Where(item => item.Name == name && (int)item.EventId == eventId && item.EntityId == entityId).ToList();
         Need(rows.Count == 1, $"missing or ambiguous {role} SFX event {name}/{eventId}/{entityId}"); return rows[0];
     }
-    static MSBB.Part Anchor(MSBB map, string name, string role) {
-        var rows = map.Parts.GetEntries().Where(part => part.Name == name).ToList();
-        Need(rows.Count == 1, $"missing or ambiguous {role} anchor Part {name}"); return rows[0];
+    static int Anchor(Msbb map, string name, string role) {
+        int index = MapAccess.PartIndex(map, name);
+        Need(index >= 0, $"missing or ambiguous {role} anchor Part {name}"); return index;
     }
-    static void RequireAnchor(string map, MSBB.Part anchor, AnchorProvenance provenance, string role) {
+    static void RequireAnchor(string map, Msbb msb, int anchor, AnchorProvenance provenance, string role) {
         Need(provenance is not null && provenance.Format == "bb-boss-actor-pin-v1", $"unsupported {role} anchor provenance format");
         var expected = provenance ?? throw new InvalidDataException($"missing {role} anchor provenance");
         RequireHash(expected.PartSha256, role + " anchor provenance");
-        Need(expected.PartSha256 == BossActorTransplant.Fingerprint(map, anchor),
-            $"{map}:{anchor.Name}: {role} anchor provenance pin drift");
+        Need(expected.PartSha256 == BossActorTransplant.Fingerprint(map, msb, anchor),
+            $"{map}:{msb.PartLabels()[anchor]}: {role} anchor provenance pin drift");
     }
-    static IEnumerable<int> BoundEntityIds(MSBB map) => map.Parts.GetEntries().Select(item => item.EntityID)
-        .Concat(map.Regions.Regions.Select(item => item.EntityID)).Concat(map.Events.GetEntries().Select(item => item.EntityID))
-        .Where(item => item >= 0);
     static void RequireUnique(IReadOnlyList<Addition> additions) {
         Need(additions.Select(item => (Bare(item.DestinationMap), item.DestinationEvent)).Distinct().Count() == additions.Count,
             "duplicate SFX destination event name");
@@ -86,40 +89,42 @@ internal static class BossSfxTransplant
     }
     internal static void ValidatePlan(string planPath, bool required) { _ = Read(planPath, required); }
 
-    static void RequireCurrentOriginalSfx(MSBB original, MSBB current, string map) {
-        Need(current.Events.SFX.Count == original.Events.SFX.Count, "SFX output contains undeclared pre-existing additions");
-        for (int index = 0; index < original.Events.SFX.Count; index++)
-            Need(Fingerprint(map, original.Events.SFX[index]) == Fingerprint(map, current.Events.SFX[index]),
+    static void RequireCurrentOriginalSfx(Msbb original, Msbb current, string map) {
+        var before = SfxEvents(original); var after = SfxEvents(current);
+        Need(after.Count == before.Count, "SFX output contains undeclared pre-existing additions");
+        for (int index = 0; index < before.Count; index++)
+            Need(Fingerprint(map, original, before[index]) == Fingerprint(map, current, after[index]),
                 "SFX output changed an original SFX event before reviewed additions");
     }
     static void VerifyFinalMap(string originalPath, string outputPath, string map, IReadOnlyList<Applied> expected) {
-        var original = MSBB.Read(originalPath); var check = MSBB.Read(outputPath);
-        Need(check.Events.SFX.Count == original.Events.SFX.Count + expected.Count, "SFX round-trip count differs");
-        for (int index = 0; index < original.Events.SFX.Count; index++)
-            Need(Fingerprint(map, original.Events.SFX[index]) == Fingerprint(map, check.Events.SFX[index]),
+        var original = Msbb.Read(originalPath); var check = Msbb.Read(outputPath);
+        var before = SfxEvents(original); var after = SfxEvents(check);
+        Need(after.Count == before.Count + expected.Count, "SFX round-trip count differs");
+        for (int index = 0; index < before.Count; index++)
+            Need(Fingerprint(map, original, before[index]) == Fingerprint(map, check, after[index]),
                 "SFX round-trip changed an original SFX event or order");
         for (int index = 0; index < expected.Count; index++) {
             var item = expected[index];
             var output = Sfx(check, item.DestinationEvent, item.DestinationEventId, item.DestinationEntityId, "persisted destination");
-            Need(Fingerprint(map, output) == item.OutputEventSha256, "SFX round-trip changed a reviewed addition");
-            Need(Fingerprint(map, check.Events.SFX[original.Events.SFX.Count + index]) == item.OutputEventSha256,
+            Need(Fingerprint(map, check, output) == item.OutputEventSha256, "SFX round-trip changed a reviewed addition");
+            Need(Fingerprint(map, check, after[before.Count + index]) == item.OutputEventSha256,
                 "SFX round-trip changed reviewed addition order");
         }
     }
 
     // Source and destination anchors are evidence that named map references
     // were reviewed against original maps. SFX records have no geometry to
-    // transform; PartName and RegionName are rewritten only by the manifest.
+    // transform; the part and region references are set only from the manifest.
     internal static List<Applied> Apply(string planPath, string sourceMaps, string destinationMaps,
         string outputMaps, bool required) {
         var additions = Read(planPath, required); if (additions.Count == 0) return [];
-        var sources = new Dictionary<string, MSBB>(StringComparer.Ordinal);
-        var targets = new Dictionary<string, (MSBB Original, MSBB Current, string OriginalPath, string OutputPath, List<Applied> Expected)>(StringComparer.Ordinal);
-        MSBB Source(string map) { string key = Bare(map); if (!sources.TryGetValue(key, out var value)) sources[key] = value = MSBB.Read(Resolve(sourceMaps, key)); return value; }
-        (MSBB Original, MSBB Current, string OriginalPath, string OutputPath, List<Applied> Expected) Target(string map) {
+        var sources = new Dictionary<string, Msbb>(StringComparer.Ordinal);
+        var targets = new Dictionary<string, (Msbb Original, Msbb Current, string OriginalPath, string OutputPath, List<Applied> Expected)>(StringComparer.Ordinal);
+        Msbb Source(string map) { string key = Bare(map); if (!sources.TryGetValue(key, out var value)) sources[key] = value = Msbb.Read(Resolve(sourceMaps, key)); return value; }
+        (Msbb Original, Msbb Current, string OriginalPath, string OutputPath, List<Applied> Expected) Target(string map) {
             string key = Bare(map); if (targets.TryGetValue(key, out var value)) return value;
             string originalPath = Resolve(destinationMaps, key), outputPath = Path.Combine(outputMaps, Path.GetFileName(originalPath));
-            var original = MSBB.Read(originalPath); var current = File.Exists(outputPath) ? MSBB.Read(outputPath) : MSBB.Read(originalPath);
+            var original = Msbb.Read(originalPath); var current = File.Exists(outputPath) ? Msbb.Read(outputPath) : Msbb.Read(originalPath);
             RequireCurrentOriginalSfx(original, current, key); value = (original, current, originalPath, outputPath, []); targets[key] = value; return value;
         }
         foreach (var add in additions) {
@@ -129,34 +134,35 @@ internal static class BossSfxTransplant
             Need(add.SourceProvenance is not null && add.SourceProvenance.Format == "bb-boss-sfx-pin-v1", "unsupported SFX provenance format");
             var provenance = add.SourceProvenance ?? throw new InvalidDataException("missing SFX provenance");
             RequireHash(provenance.EventSha256, "SFX provenance");
-            Need(provenance.EventSha256 == Fingerprint(add.SourceMap, source),
+            Need(provenance.EventSha256 == Fingerprint(add.SourceMap, sourceMap, source),
                 $"{add.SourceMap}:{add.SourceEvent}: SFX provenance pin drift");
-            var sourceAnchor = Anchor(sourceMap, add.SourceAnchorPart, "source SFX"); RequireAnchor(add.SourceMap, sourceAnchor, add.SourceAnchorProvenance, "source SFX");
-            var target = Target(add.DestinationMap); var destinationAnchor = Anchor(target.Original, add.DestinationAnchorPart, "destination SFX");
-            RequireAnchor(add.DestinationMap, destinationAnchor, add.DestinationAnchorProvenance, "destination SFX");
-            Need(!string.IsNullOrWhiteSpace(source.PartName) && !string.IsNullOrWhiteSpace(source.RegionName)
+            int sourceAnchor = Anchor(sourceMap, add.SourceAnchorPart, "source SFX"); RequireAnchor(add.SourceMap, sourceMap, sourceAnchor, add.SourceAnchorProvenance, "source SFX");
+            var target = Target(add.DestinationMap); int destinationAnchor = Anchor(target.Original, add.DestinationAnchorPart, "destination SFX");
+            RequireAnchor(add.DestinationMap, target.Original, destinationAnchor, add.DestinationAnchorProvenance, "destination SFX");
+            string? sourcePart = MapAccess.Label(sourceMap.PartLabels(), source.PartIndex);
+            string? sourceRegion = MapAccess.Label(sourceMap.RegionLabels(), source.RegionIndex);
+            Need(!string.IsNullOrWhiteSpace(sourcePart) && !string.IsNullOrWhiteSpace(sourceRegion)
                 && !string.IsNullOrWhiteSpace(add.DestinationPartName) && !string.IsNullOrWhiteSpace(add.DestinationRegionName),
                 "SFX requires explicit source and destination Part/Region mappings");
-            Need(sourceMap.Parts.GetEntries().Count(item => item.Name == source.PartName) == 1,
-                "SFX source Part mapping is missing or ambiguous");
-            Need(sourceMap.Regions.Regions.Count(item => item.Name == source.RegionName) == 1,
-                "SFX source Region mapping is missing or ambiguous");
-            Need(target.Current.Parts.GetEntries().Count(item => item.Name == add.DestinationPartName) == 1,
-                "SFX destination Part mapping is missing or ambiguous");
-            Need(target.Current.Regions.Regions.Count(item => item.Name == add.DestinationRegionName) == 1,
-                "SFX destination Region mapping is missing or ambiguous");
-            Need(!target.Current.Events.GetEntries().Any(item => item.Name == add.DestinationEvent), "SFX destination event name already exists");
-            Need(!target.Current.Events.GetEntries().Any(item => item.EventID == add.DestinationEventId), "SFX destination event ID already exists");
-            Need(!BoundEntityIds(target.Current).Contains(add.DestinationEntityId), "SFX destination entity ID already exists");
-            var clone = (MSBB.Event.SFX)source.DeepCopy();
-            clone.Name = add.DestinationEvent; clone.EventID = add.DestinationEventId; clone.EntityID = add.DestinationEntityId;
-            clone.PartName = add.DestinationPartName; clone.RegionName = add.DestinationRegionName;
-            target.Current.Events.SFX.Add(clone);
-            target.Expected.Add(new Applied(Bare(add.SourceMap), Bare(add.DestinationMap), clone.Name, clone.EventID,
-                clone.EntityID, clone.EffectID, Fingerprint(Bare(add.DestinationMap), clone)));
+            // Labels are unique, so "exactly one" is "present".
+            Need(MapAccess.HasPart(sourceMap, sourcePart), "SFX source Part mapping is missing or ambiguous");
+            Need(MapAccess.HasRegion(sourceMap, sourceRegion), "SFX source Region mapping is missing or ambiguous");
+            Need(MapAccess.HasPart(target.Current, add.DestinationPartName), $"{add.DestinationMap}:{add.DestinationEvent}: SFX destination Part {add.DestinationPartName} is missing or ambiguous");
+            Need(MapAccess.HasRegion(target.Current, add.DestinationRegionName), $"{add.DestinationMap}:{add.DestinationEvent}: SFX destination Region {add.DestinationRegionName} is missing or ambiguous");
+            Need(!target.Current.Events.Any(item => item.Name == add.DestinationEvent), "SFX destination event name already exists");
+            Need(!target.Current.Events.Any(item => (int)item.EventId == add.DestinationEventId), "SFX destination event ID already exists");
+            Need(!MapAccess.EntityIds(target.Current).Contains(add.DestinationEntityId), "SFX destination entity ID already exists");
+            var clone = source.Clone();
+            clone.Name = add.DestinationEvent; clone.EventId = (uint)add.DestinationEventId; clone.EntityId = add.DestinationEntityId;
+            clone.PartIndex = MapAccess.PartIndex(target.Current, add.DestinationPartName);
+            clone.RegionIndex = MapAccess.RegionIndex(target.Current, add.DestinationRegionName);
+            // Events are not referenced by index, so adding one moves nothing.
+            target.Current.AddEvent(clone);
+            target.Expected.Add(new Applied(Bare(add.SourceMap), Bare(add.DestinationMap), clone.Name, add.DestinationEventId,
+                clone.EntityId, new MsbSfxBlock(clone).EffectId, Fingerprint(Bare(add.DestinationMap), target.Current, clone)));
         }
         foreach (var (map, target) in targets) {
-            Directory.CreateDirectory(Path.GetDirectoryName(target.OutputPath)!); target.Current.Write(target.OutputPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(target.OutputPath)!); MapAccess.Save(target.Current, target.OutputPath);
             VerifyFinalMap(target.OriginalPath, target.OutputPath, map, target.Expected);
         }
         // The manifest order is the reviewed order within each map. Preserve
@@ -172,13 +178,18 @@ internal static class BossSfxTransplant
         }
     }
     internal static int Inspect(string path) {
-        var map = MSBB.Read(path); string name = Bare(Path.GetFileName(path));
+        var map = Msbb.Read(path); string name = Bare(Path.GetFileName(path));
+        var parts = map.PartLabels(); var regions = map.RegionLabels();
         Console.WriteLine(JsonSerializer.Serialize(new {
             format = "bb-boss-sfx-pins-v1", map = name, map_sha256 = Hash(File.ReadAllBytes(path)),
-            sfx = map.Events.SFX.OrderBy(item => item.Name, StringComparer.Ordinal).ThenBy(item => item.EventID).Select(item => new {
-                name = item.Name, event_id = item.EventID, entity_id = item.EntityID, fingerprint = Fingerprint(name, item),
-                part_name = item.PartName, region_name = item.RegionName, unk_e0c = item.UnkE0C, unk_e0d = item.UnkE0D,
-                unk_e0e = item.UnkE0E, unk_e0f = item.UnkE0F, effect_id = item.EffectID, start_disabled = item.StartDisabled,
+            sfx = SfxEvents(map).OrderBy(item => item.Name, StringComparer.Ordinal).ThenBy(item => (int)item.EventId).Select(item => {
+                var block = new MsbSfxBlock(item);
+                return new {
+                    name = item.Name, event_id = (int)item.EventId, entity_id = item.EntityId, fingerprint = Fingerprint(name, map, item),
+                    part_name = MapAccess.Label(parts, item.PartIndex), region_name = MapAccess.Label(regions, item.RegionIndex),
+                    unk_e0c = item.Common[12], unk_e0d = item.Common[13], unk_e0e = item.Common[14], unk_e0f = item.Common[15],
+                    effect_id = block.EffectId, start_disabled = block.StartDisabled,
+                };
             }),
         }, Json));
         return 0;

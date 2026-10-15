@@ -2,8 +2,8 @@
 
 `tools/bb_event_writer` (bundled as `tools/BBEventWriter.exe`) writes the two
 Archipelago event overlays directly into the player's licensed EMEVD files
-with SoulsFormatsNEXT. It replaced the DarkScript3 compile step on
-2026-09-03 so that players no longer install a script compiler and the .NET 6
+with BBFormats (`tools/bb_formats`). It replaced the DarkScript3 compile step
+on 2026-09-03 so that players no longer install a script compiler and the .NET 6
 runtime it needed.
 
 Boss seed builds also emit native events now. Their recipe catalogue,

@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using SoulsFormats;
+using BBFormats;
 
 internal static class CharacterFfxRequirementTests
 {
@@ -431,9 +431,8 @@ internal static class CharacterFfxRequirementTests
             string WriteMultiBinder(string character,
                 params (int EntryId, string EntryName, byte[] Tae)[] entries)
             {
-                var binder = new BND4 { Compression = new DCX.DcxDfltCompressionInfo(DCX.DfltCompressionPreset.DCX_DFLT_10000_44_9), Version = "CHARFFX1" };
-                foreach (var entry in entries) binder.Files.Add(new BinderFile(Binder.FileFlags.Flag1,
-                    entry.EntryId,
+                var binder = new Bnd4 { Version = "CHARFFX1" };
+                foreach (var entry in entries) binder.Files.Add(new Bnd4File(entry.EntryId,
                     $"N:\\SPRJ\\data\\INTERROOT_ps4\\chr\\{character}\\tae\\{entry.EntryName}",
                     entry.Tae));
                 string path = Path.Combine(characters, character + ".anibnd.dcx");
@@ -892,18 +891,18 @@ internal static class CharacterFfxRequirementTests
                 Need(Hash(File.ReadAllBytes(c0000Path)) ==
                     "2ef1b29323c635dca1828b823a957dc7770967d7642b458bad7365375bcd32cb",
                     "original c0000 archive provenance remains pinned");
-                var c0000Binder = BND4.Read(c0000Path);
+                var c0000Binder = Bnd4.Read(c0000Path);
                 var c0000Proofs = new List<object>();
                 var c0000Effects = new SortedSet<int>();
                 int c0000Witnesses = 0;
                 foreach (var entry in c0000Binder.Files
                     .Where(file => Regex.IsMatch(file.Name.Replace('\\', '/'),
                         @"/chr/c0000/tae/a\d+\.tae$", RegexOptions.IgnoreCase))
-                    .OrderBy(file => file.ID)) {
-                    var parsed = CharacterFfxRequirements.ParseTae(entry.Bytes);
+                    .OrderBy(file => file.Id)) {
+                    var parsed = CharacterFfxRequirements.ParseTae(entry.Data);
                     string entryName = entry.Name.Replace('\\', '/').Split('/').Last();
-                    c0000Proofs.Add(TaeEntry("c0000", entryName, entry.ID,
-                        parsed.AnimationCount, entry.Bytes, parsed.Witnesses));
+                    c0000Proofs.Add(TaeEntry("c0000", entryName, entry.Id,
+                        parsed.AnimationCount, entry.Data, parsed.Witnesses));
                     foreach (int effect in parsed.Witnesses.Select(witness => witness.EffectId))
                         c0000Effects.Add(effect);
                     c0000Witnesses += parsed.Witnesses.Count;
@@ -940,12 +939,12 @@ internal static class CharacterFfxRequirementTests
                 for (int modelIndex = 0; modelIndex < expandedModels.Length; modelIndex++) {
                     string model = expandedModels[modelIndex];
                     string binderPath = Path.Combine(originalCharacters, model + ".anibnd.dcx");
-                    var binder = BND4.Read(binderPath);
+                    var binder = Bnd4.Read(binderPath);
                     string suffix = model == "c0000" ? @"a\d+\.tae" : model + @"\.tae";
                     var taeFiles = binder.Files.Where(file => Regex.IsMatch(
                             file.Name.Replace('\\', '/'),
                             $@"/chr/{model}/tae/{suffix}$", RegexOptions.IgnoreCase))
-                        .OrderBy(file => file.ID).ToList();
+                        .OrderBy(file => file.Id).ToList();
                     Need(taeFiles.Count == (model == "c0000" ? 80 : 1),
                         "expanded original fixture has the pinned TAE-entry cardinality for " + model);
                     var proofs = new List<object>();
@@ -953,12 +952,12 @@ internal static class CharacterFfxRequirementTests
                     foreach (var entry in taeFiles) {
                         string entryName = entry.Name.Replace('\\', '/').Split('/').Last();
                         string entryPath = $"chr/{model}/tae/{entryName}";
-                        string taeHash = Hash(entry.Bytes);
-                        var parsed = CharacterFfxRequirements.ParseTae(entry.Bytes, expandedProfile);
-                        proofs.Add(TaeEntry(model, entryName, entry.ID, parsed.AnimationCount,
-                            entry.Bytes, parsed.Witnesses, expandedProfile));
+                        string taeHash = Hash(entry.Data);
+                        var parsed = CharacterFfxRequirements.ParseTae(entry.Data, expandedProfile);
+                        proofs.Add(TaeEntry(model, entryName, entry.Id, parsed.AnimationCount,
+                            entry.Data, parsed.Witnesses, expandedProfile));
                         expandedEntryCount++;
-                        canonical.Append(model).Append('|').Append(entry.ID).Append('|')
+                        canonical.Append(model).Append('|').Append(entry.Id).Append('|')
                             .Append(entryPath).Append('|').Append(taeHash).Append('|')
                             .Append(parsed.AnimationCount).Append('|')
                             .AppendJoin(',', expandedProfile).Append('\n');

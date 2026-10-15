@@ -28,6 +28,7 @@ if str(ROOT) not in sys.path:
 from tools.bb_standalone import StandaloneOptions, generate_plan
 from tools.bb_standalone.catalog import CATALOG_PATH
 from tools.bb_standalone.schema import GAMEPARAM_PATH, PARAMDEF_PATH
+from tools.bb_enemizer.boss_sources import chalice_requirements, resolve_chalice_maps
 
 
 BUILD_FORMAT = "bb-standalone-build-identity-v1"
@@ -47,8 +48,9 @@ NATIVE_PLANS = BOSS_DATA_ROOT / 'native_plan_templates.json'
 BOSS_BUILDER_SOURCES = (
     "tools/build_boss_encounters.py", "tools/build_boss_shuffle.py",
     "tools/standalone_boss_builder.py", "tools/bb_inputs.py",
+    "tools/native_subprocess.py",
 )
-BOSS_POOLS = ("reviewed", "good")
+BOSS_POOLS = ("reviewed", "good", "custom")
 # The frozen package's twin executables (packaging/standalone_entry.py).
 FROZEN_EXECUTABLES = ("BloodborneRandomizer.exe", "BloodborneRandomizerGUI.exe",
                       "BloodborneRandomizer", "BloodborneRandomizerGUI")
@@ -101,14 +103,38 @@ class EnemyOptions:
 class BossOptions:
     """Reviewed boss shuffle, as the AP launcher exposes it.
 
-    ``pool`` is ``reviewed`` or the experimental ``good``. Scaling follows
-    ``EnemyOptions.normalize_scaling`` and the seed follows the enemy seed if
-    ordinary enemies are also selected.
+    ``pool`` is ``reviewed`` (the main game's bosses, each once), the
+    experimental ``good`` roster, or ``custom``: the families in ``bosses``
+    (see ``tools.bb_enemizer.boss_selection``), repeated to fill every arena
+    when fewer are chosen. Scaling follows ``EnemyOptions.normalize_scaling``
+    and the seed follows the enemy seed if ordinary enemies are also selected.
     """
 
     enabled: bool = False
     pool: str = "reviewed"
     no_winter_lanterns: bool = False
+    bosses: tuple[str, ...] = ()
+
+
+def boss_option_record(boss: BossOptions) -> dict[str, Any]:
+    """Boss options as recorded in the build identity and receipt.
+
+    The selection is recorded only for the custom pool, so reviewed and good
+    builds keep their existing identities.
+    """
+    record = asdict(boss)
+    if boss.pool != "custom":
+        record.pop("bosses")
+    else:
+        record["bosses"] = list(boss.bosses)
+    return record
+
+
+def uses_chalice(pool: str, bosses: Sequence[str] = ()) -> bool:
+    """Whether a boss pool reads the Chalice Dungeon (m29) donor files."""
+    from tools.bb_enemizer.boss_selection import uses_chalice as selection_uses_chalice
+
+    return selection_uses_chalice(pool, bosses)
 
 
 @dataclass(frozen=True)
@@ -190,6 +216,7 @@ def _boss_builder_hash() -> str:
     for relative in BOSS_BUILDER_SOURCES:
         digest.update(relative.encode("utf-8"))
         digest.update(bytes.fromhex(_hash_file(ROOT / relative)))
+    digest.update(bytes.fromhex(_planner_hash('bb_enemizer')))
     return digest.hexdigest()
 
 
@@ -197,18 +224,8 @@ def _boss_data_files() -> list[Path]:
     return sorted(path for path in BOSS_DATA_ROOT.glob("*.json") if path.name != 'native_event_catalog.json')
 
 
-def chalice_requirements() -> tuple[list[str], list[str]]:
-    """Event and MapStudio paths (relative to their roots) the good pool reads."""
-    from tools.bb_enemizer.chalice_recipes import chalice_recipes, source_manifest
-
-    donors = sorted({donor for _arena, donor in chalice_recipes()})
-    events = sorted({"m29.emevd.dcx", *(source_manifest(donor)["event_file"] for donor in donors)})
-    maps = sorted({f"{name[:-2]}00/{name}.msb.dcx"
-                   for name in (source_manifest(donor)["source_map"] for donor in donors)})
-    return events, maps
-
-
-def boss_event_requirements(pool: str, no_winter_lanterns: bool = False) -> list[str]:
+def boss_event_requirements(pool: str, no_winter_lanterns: bool = False,
+                            bosses: Sequence[str] = ()) -> list[str]:
     """Original event files (relative to the event root) a boss build reads.
 
     Every reviewed arena's map events and ``common.emevd.dcx``; the Winter
@@ -221,7 +238,7 @@ def boss_event_requirements(pool: str, no_winter_lanterns: bool = False) -> list
         from tools.bb_enemizer.winter_lanterns import CALLEES
 
         names.update(f"{name}.emevd.dcx" for name in CALLEES)
-    if pool == "good":
+    if uses_chalice(pool, bosses):
         names.update(chalice_requirements()[0])
     return sorted(names)
 
@@ -370,8 +387,8 @@ def _validate(config: BuildConfig) -> None:
         raise ValueError("standalone seed must be non-empty")
     if not isinstance(config.randomize_items, bool):
         raise ValueError("randomize_items must be a boolean")
-    if config.runtime not in ("shadps4", "bbhost"):
-        raise ValueError("standalone runtime must be shadps4 or bbhost")
+    if config.runtime not in ("shadps4", "bbport", "bbhost"):
+        raise ValueError("standalone runtime must be shadps4, bbport or bbhost")
     if not (config.randomize_items or config.enemy_options.enabled or config.boss_options.enabled):
         raise ValueError("select at least one standalone randomization category")
     for path, label in (
@@ -434,7 +451,14 @@ def _validate_boss_options(config: BuildConfig) -> None:
     if not isinstance(boss.enabled, bool) or not isinstance(boss.no_winter_lanterns, bool):
         raise ValueError("boss shuffle options must be booleans")
     if boss.pool not in BOSS_POOLS:
-        raise ValueError("boss pool must be 'reviewed' or 'good'")
+        raise ValueError("boss pool must be 'reviewed', 'good' or 'custom'")
+    if boss.pool == "custom":
+        from tools.bb_enemizer.boss_selection import normalize_selection
+
+        if tuple(normalize_selection(boss.bosses)) != tuple(boss.bosses):
+            raise ValueError("custom boss selection must be sorted, known boss families")
+    elif boss.bosses:
+        raise ValueError("a boss selection requires the custom boss pool")
     if boss.no_winter_lanterns and not boss.enabled:
         raise ValueError("No Winter Lanterns requires boss shuffle for its event patches")
     if not boss.enabled:
@@ -462,14 +486,18 @@ def _validate_boss_options(config: BuildConfig) -> None:
             _regular_file(RELEASE_ROOT / f"release_{tranche}.json",
                           f"expanded enemy {tranche} release")
     _source_files(config.events, (".emevd.dcx",), "event source")
-    for relative in boss_event_requirements(boss.pool, boss.no_winter_lanterns):
+    for relative in boss_event_requirements(boss.pool, boss.no_winter_lanterns, boss.bosses):
         _regular_file(config.events / relative, f"original event {relative}")
     _source_files(config.sfx, (".ffxbnd.dcx",), "effect source")
     _source_files(config.characters, (".anibnd.dcx",), "character source")
-    if boss.pool == "good":
+    if uses_chalice(boss.pool, boss.bosses):
         assert config.maps is not None
-        for relative in chalice_requirements()[1]:
+        sources, missing = resolve_chalice_maps(
+            lambda relative: config.maps / relative if (config.maps / relative).is_file() else None)
+        for relative in missing:
             _regular_file(config.maps / relative, f"original Chalice map {relative}")
+        for relative, source in sources.items():
+            _regular_file(source, f"original Chalice map {relative}")
     for source_root in (config.events, config.sfx, config.characters):
         if _is_under(config.output, source_root):
             raise ValueError(f"output must be outside original input directory: {source_root}")
@@ -621,7 +649,9 @@ def _verify_boss_overlay(
     if _fallback_keys(source_plan.get("boss_scripted_fallbacks", []),
                       "boss fallbacks") != sorted(expected_fallbacks):
         raise ValueError("boss plan did not apply exactly the ordinary plan's fallbacks")
-    if (boss.pool == "good") != (source_plan.get("options", {}).get("boss_pool") == "good"):
+    options = source_plan.get("options", {})
+    planned_pool = options.get("boss_pool") if options.get("boss_pool") in ("good", "custom") else "reviewed"
+    if planned_pool != boss.pool or tuple(options.get("boss_selection", ())) != boss.bosses:
         raise ValueError("boss plan pool differs from the requested pool")
 
     scaling_report = _read_object(stage / SCALING_REPORT_NAME, "boss scaling receipt")
@@ -683,6 +713,7 @@ def _build_bosses(
         "--sfx", str(config.sfx),
         "--characters", str(config.characters),
         "--pool", config.boss_options.pool,
+        *(["--bosses", ",".join(config.boss_options.bosses)] if config.boss_options.pool == "custom" else []),
         "--seed", enemy_seed,
         "--output", str(stage),
         "--apply",
@@ -991,7 +1022,7 @@ def build(
         if not config.randomize_items:
             options["items"]["enabled"] = False
         if boss:
-            options["bosses"] = asdict(config.boss_options)
+            options["bosses"] = boss_option_record(config.boss_options)
             assert config.enemy_writer is not None
             tool_hashes["boss_writer"] = _hash_file(config.enemy_writer)
             tool_hashes["boss_builder"] = _boss_builder_hash()
@@ -1034,6 +1065,7 @@ def build(
                 "format": boss_report["format"],
                 "report_sha256": _hash_file(stage / BOSS_REPORT_NAME),
                 "pool": config.boss_options.pool,
+                **({"bosses": list(config.boss_options.bosses)} if config.boss_options.pool == "custom" else {}),
                 "encounter_event_files": sorted(
                     row["destination_event_file"] for row in boss_report["encounters"]),
                 "runtime_validated": False,
@@ -1090,7 +1122,8 @@ def _parse_args(argv: Sequence[str] | None) -> BuildConfig:
     parser.add_argument("--randomize-bosses", "--shuffle-bosses", dest="randomize_bosses",
                         action="store_true", help="compose the reviewed boss shuffle")
     parser.add_argument("--boss-pool", choices=BOSS_POOLS,
-                        help="reviewed (default) or the experimental good pool")
+                        help="reviewed (default), the experimental good pool, or custom")
+    parser.add_argument("--bosses", help="custom pool: comma-separated boss families or preset:<name>")
     parser.add_argument("--no-winter-lanterns", action="store_true",
                         help="replace Winter Lanterns' normal spawns (requires --shuffle-bosses)")
     parser.add_argument("--boss-events", type=Path,
@@ -1139,12 +1172,21 @@ def _parse_args(argv: Sequence[str] | None) -> BuildConfig:
             enabled=args.randomize_bosses,
             pool=args.boss_pool or "reviewed",
             no_winter_lanterns=args.no_winter_lanterns,
+            bosses=_selected_bosses(args.bosses),
         ),
         events=paths.get("boss_events"),
         sfx=paths.get("boss_sfx"),
         characters=paths.get("boss_characters"),
         randomize_items=args.randomize_items,
     )
+
+
+def _selected_bosses(value: str | None) -> tuple[str, ...]:
+    if not value:
+        return ()
+    from tools.bb_enemizer.boss_selection import normalize_selection
+
+    return normalize_selection(value.split(","))
 
 
 def main(argv: Sequence[str] | None = None) -> int:

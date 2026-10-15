@@ -1,6 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 internal static class BossRegionTests
 {
@@ -12,11 +12,6 @@ internal static class BossRegionTests
             try { action(); throw new Exception("expected region refusal: " + fragment); }
             catch (InvalidDataException error) { Need(error.Message.Contains(fragment), error.Message); }
         }
-        void SetGeneratorNames(MSBB.Event.Generator generator, string[] parts, string[] points) {
-            var type = typeof(MSBB.Event.Generator);
-            type.GetProperty(nameof(MSBB.Event.Generator.SpawnPartNames))!.GetSetMethod(true)!.Invoke(generator, [parts]);
-            type.GetProperty(nameof(MSBB.Event.Generator.SpawnPointNames))!.GetSetMethod(true)!.Invoke(generator, [points]);
-        }
         string root = Path.Combine(Path.GetTempPath(), "bb-boss-region-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try {
@@ -24,49 +19,36 @@ internal static class BossRegionTests
             Directory.CreateDirectory(source); Directory.CreateDirectory(destination);
             string sourcePath = Path.Combine(source, "m23_00_00_00.msb");
             string destinationPath = Path.Combine(destination, "m26_00_00_00.msb");
-            var donor = new MSBB();
-            donor.Parts.Enemies.Add(new MSBB.Part.Enemy {
-                Name = "source_anchor", EntityID = 100, Position = new Vector3(10, 0, 10), Rotation = new Vector3(0, 15, 0),
-            });
-            donor.Regions.Regions.Add(new MSBB.Region {
-                Name = "source_marker", EntityID = 110, Position = new Vector3(12, 1, 13), Rotation = new Vector3(10, 30, 20),
-                Shape = new MSB.Shape.Cylinder(2, 4),
-            });
-            var sourceGenerator = new MSBB.Event.Generator {
-                Name = "source_gen", EventID = 400, EntityID = 401, PartName = "source_anchor", RegionName = "source_marker", MaxNum = 4, GenType = 2,
-            };
-            SetGeneratorNames(sourceGenerator,
-                ["source_anchor", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
-                ["source_marker", "", "", "", "", "", "", ""]);
-            donor.Events.Generators.Add(sourceGenerator); donor.Write(sourcePath);
+            var donor = new Msbb();
+            Syn.Enemy(donor, "source_anchor", 100, position: new Vector3(10, 0, 10), rotation: new Vector3(0, 15, 0));
+            Syn.Region(donor, "source_marker", 110, new Vector3(12, 1, 13), new Vector3(10, 30, 20), MsbRegion.Cylinder, 2, 4);
+            Syn.Generator(donor, "source_gen", 400, 401, "source_anchor", "source_marker", maxNum: 4, genType: 2,
+                spawnParts: ["source_anchor"], spawnPoints: ["source_marker"]);
+            MapAccess.Save(donor, sourcePath);
 
-            var target = new MSBB();
-            target.Parts.Enemies.Add(new MSBB.Part.Enemy {
-                Name = "destination_anchor", EntityID = 200, Position = new Vector3(50, 0, 40), Rotation = new Vector3(0, 105, 0),
-            });
-            target.Regions.Regions.Add(new MSBB.Region {
-                Name = "existing_region", EntityID = 210, Position = new Vector3(40, 1, 40), Shape = new MSB.Shape.Box(3, 4, 5),
-            });
-            target.Write(destinationPath);
+            var target = new Msbb();
+            Syn.Enemy(target, "destination_anchor", 200, position: new Vector3(50, 0, 40), rotation: new Vector3(0, 105, 0));
+            Syn.Region(target, "existing_region", 210, new Vector3(40, 1, 40), default, MsbRegion.Box, 3, 4, 5);
+            MapAccess.Save(target, destinationPath);
 
-            var sourceRead = MSBB.Read(sourcePath); var targetRead = MSBB.Read(destinationPath);
-            var sourceAnchor = sourceRead.Parts.Enemies.Single(item => item.Name == "source_anchor");
-            var targetAnchor = targetRead.Parts.Enemies.Single(item => item.Name == "destination_anchor");
-            var sourceRegion = sourceRead.Regions.Regions.Single(item => item.Name == "source_marker");
-            var originalRegion = targetRead.Regions.Regions.Single(item => item.Name == "existing_region");
-            var sourceGen = sourceRead.Events.Generators.Single(item => item.Name == "source_gen");
+            var sourceRead = Msbb.Read(sourcePath); var targetRead = Msbb.Read(destinationPath);
+            int sourceAnchor = Syn.Index(sourceRead, "source_anchor");
+            int targetAnchor = Syn.Index(targetRead, "destination_anchor");
+            int sourceRegion = MapAccess.RegionIndex(sourceRead, "source_marker");
+            int originalRegion = MapAccess.RegionIndex(targetRead, "existing_region");
+            var sourceGen = Syn.Event(sourceRead, MsbEventType.Generator, "source_gen");
             var region = new {
                 source_map = "m23_00_00_00", source_region = "source_marker", source_entity_id = 110,
-                source_provenance = new { format = "bb-boss-region-pin-v1", region_sha256 = BossRegionTransplant.Fingerprint("m23_00_00_00", sourceRegion) },
+                source_provenance = new { format = "bb-boss-region-pin-v1", region_sha256 = BossRegionTransplant.Fingerprint("m23_00_00_00", sourceRead, sourceRegion) },
                 source_anchor_part = "source_anchor",
-                source_anchor_provenance = new { format = "bb-boss-actor-pin-v1", part_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", sourceAnchor) },
+                source_anchor_provenance = new { format = "bb-boss-actor-pin-v1", part_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", sourceRead, sourceAnchor) },
                 destination_map = "m26_00_00_00", destination_region = "spawned_marker", destination_entity_id = 300,
                 destination_anchor_part = "destination_anchor",
-                destination_anchor_provenance = new { format = "bb-boss-actor-pin-v1", part_sha256 = BossActorTransplant.Fingerprint("m26_00_00_00", targetAnchor) },
+                destination_anchor_provenance = new { format = "bb-boss-actor-pin-v1", part_sha256 = BossActorTransplant.Fingerprint("m26_00_00_00", targetRead, targetAnchor) },
             };
             var generator = new {
                 source_map = "m23_00_00_00", source_event = "source_gen", source_event_id = 400, source_entity_id = 401,
-                source_fingerprint = BossActorTransplant.GeneratorFingerprint("m23_00_00_00", sourceGen),
+                source_fingerprint = BossActorTransplant.GeneratorFingerprint("m23_00_00_00", sourceRead, sourceGen),
                 destination_map = "m26_00_00_00", destination_event = "spawned_gen", destination_event_id = 500, destination_entity_id = 501,
                 destination_part_name = "destination_anchor", destination_region_name = "spawned_marker",
                 spawn_part_map = new Dictionary<string, string> { ["source_anchor"] = "destination_anchor" }, spawn_point_map = new Dictionary<string, string> { ["source_marker"] = "spawned_marker" },
@@ -78,17 +60,19 @@ internal static class BossRegionTests
             Need(applied.Count == 1 && applied[0].DestinationRegion == "spawned_marker", "one reviewed region applied");
             BossActorTransplant.ApplyGeneratorsOnly(plan, source, destination, output);
             BossRegionTransplant.VerifyFinal(applied, destination, output);
-            var written = MSBB.Read(Path.Combine(output, "m26_00_00_00.msb"));
-            var spawned = written.Regions.Regions.Single(item => item.Name == "spawned_marker");
-            Need(spawned.EntityID == 300 && spawned.Shape is MSB.Shape.Cylinder cylinder && cylinder.Radius == 2 && cylinder.Height == 4,
+            var written = Msbb.Read(Path.Combine(output, "m26_00_00_00.msb"));
+            var spawned = Syn.RegionOf(written, "spawned_marker");
+            Need(spawned.EntityId == 300 && spawned.Shape == MsbRegion.Cylinder
+                && BlockBytes.F32(spawned.ShapeData, 0) == 2 && BlockBytes.F32(spawned.ShapeData, 4) == 4,
                 "region preserves source identity and full cylinder shape");
             Need(Vector3.Distance(spawned.Position, new Vector3(53, 1, 38)) < .001f
                 && MathF.Abs(spawned.Rotation.Y - 120) < .001f,
                 "region uses the same anchor-relative rotation and translation as actors");
-            Need(BossRegionTransplant.Fingerprint("m26_00_00_00", written.Regions.Regions[0])
-                == BossRegionTransplant.Fingerprint("m26_00_00_00", originalRegion), "original region is byte-model stable");
-            var generated = written.Events.Generators.Single(item => item.Name == "spawned_gen");
-            Need(generated.RegionName == "spawned_marker" && generated.SpawnPointNames[0] == "spawned_marker",
+            Need(BossRegionTransplant.Fingerprint("m26_00_00_00", written, 0)
+                == BossRegionTransplant.Fingerprint("m26_00_00_00", targetRead, originalRegion), "original region is byte-model stable");
+            var generated = Syn.Event(written, MsbEventType.Generator, "spawned_gen");
+            int spawnedIndex = MapAccess.RegionIndex(written, "spawned_marker");
+            Need(generated.RegionIndex == spawnedIndex && new MsbGeneratorBlock(generated).SpawnRegion(0) == spawnedIndex,
                 "generator runs after and references the reviewed added region");
 
             byte[] sourceBytes = File.ReadAllBytes(sourcePath), destinationBytes = File.ReadAllBytes(destinationPath);
@@ -100,19 +84,19 @@ internal static class BossRegionTests
             string anchoredOutput = Path.Combine(root, "anchored-output");
             var anchored = BossRegionTransplant.Apply(plan, source, destination, anchoredOutput, false);
             BossRegionTransplant.VerifyFinal(anchored, destination, anchoredOutput);
-            var anchoredRegion = MSBB.Read(Path.Combine(anchoredOutput, "m26_00_00_00.msb")).Regions.Regions.Single(item => item.Name == "spawned_marker");
-            Need(anchoredRegion.Position == targetAnchor.Position && anchoredRegion.Shape is MSB.Shape.Cylinder,
+            var anchoredRegion = Syn.RegionOf(Msbb.Read(Path.Combine(anchoredOutput, "m26_00_00_00.msb")), "spawned_marker");
+            Need(anchoredRegion.Position == targetRead.Parts[targetAnchor].Position && anchoredRegion.Shape == MsbRegion.Cylinder,
                 "destination-anchor placement removes source arena offsets and preserves shape");
             File.WriteAllText(plan, JsonSerializer.Serialize(new { boss_region_additions = new[] { Placement("unsupported") } }));
             Refused(() => BossRegionTransplant.Read(plan, false), "unsupported region placement policy");
             File.WriteAllText(plan, JsonSerializer.Serialize(new { boss_region_additions = new[] { region }, boss_generator_additions = new[] { generator } }));
-            var regionDrift = MSBB.Read(sourcePath); regionDrift.Regions.Regions.Single().Position += Vector3.UnitY; regionDrift.Write(sourcePath);
+            var regionDrift = Msbb.Read(sourcePath); regionDrift.Regions.Single().Position += Vector3.UnitY; MapAccess.Save(regionDrift, sourcePath);
             Refused(() => BossRegionTransplant.Apply(plan, source, destination, Path.Combine(root, "region-drift"), false), "region provenance pin drift");
             File.WriteAllBytes(sourcePath, sourceBytes);
-            var sourceDrift = MSBB.Read(sourcePath); sourceDrift.Parts.Enemies.Single().Position += Vector3.UnitX; sourceDrift.Write(sourcePath);
+            var sourceDrift = Msbb.Read(sourcePath); Syn.Part(sourceDrift, "source_anchor").Position += Vector3.UnitX; MapAccess.Save(sourceDrift, sourcePath);
             Refused(() => BossRegionTransplant.Apply(plan, source, destination, Path.Combine(root, "source-drift"), false), "source region anchor provenance pin drift");
             File.WriteAllBytes(sourcePath, sourceBytes);
-            var destinationDrift = MSBB.Read(destinationPath); destinationDrift.Parts.Enemies.Single().Position += Vector3.UnitZ; destinationDrift.Write(destinationPath);
+            var destinationDrift = Msbb.Read(destinationPath); Syn.Part(destinationDrift, "destination_anchor").Position += Vector3.UnitZ; MapAccess.Save(destinationDrift, destinationPath);
             Refused(() => BossRegionTransplant.Apply(plan, source, destination, Path.Combine(root, "destination-drift"), false), "destination region anchor provenance pin drift");
             File.WriteAllBytes(destinationPath, destinationBytes);
 
@@ -135,7 +119,7 @@ internal static class BossRegionTests
             var unboundOutput = Path.Combine(root, "unbound-output");
             var unboundApplied = BossRegionTransplant.Apply(plan, source, destination, unboundOutput, false);
             Need(unboundApplied.Single().DestinationEntityId == -1
-                && MSBB.Read(Path.Combine(unboundOutput, "m26_00_00_00.msb")).Regions.Regions.Any(item => item.Name == "unbound_marker"),
+                && MapAccess.HasRegion(Msbb.Read(Path.Combine(unboundOutput, "m26_00_00_00.msb")), "unbound_marker"),
                 "unbound source-style region identity remains name-addressable");
 
             string nonBossPlan = Path.Combine(root, "nonboss.json");

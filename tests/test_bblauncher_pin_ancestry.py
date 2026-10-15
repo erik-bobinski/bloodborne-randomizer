@@ -373,12 +373,11 @@ class Workflows(unittest.TestCase):
         end = re.search(r"^  [a-z][\w-]*:\n", text[start.end():], re.MULTILINE)
         return text[start.start():start.end() + end.start() if end else len(text)]
 
-    def test_manual_pin_review_retains_ancestry_and_last_release_checks(self):
+    def test_pull_requests_compare_with_their_base_and_main_with_the_last_release(self):
         workflow = self.workflow("bblauncher-check.yaml")
         triggers = workflow.split("\njobs:")[0]
-        self.assertIn("  workflow_dispatch:", triggers)
-        self.assertNotIn("  push:", triggers)
-        self.assertNotIn("  pull_request:", triggers)
+        # A change to the checker runs the checker, on pull requests and on main.
+        self.assertEqual(2, triggers.count("- tools/check_bblauncher_pin.py\n"))
         job = self.job(workflow, "ancestry")
         self.assertIn("fetch-depth: 0", job)
         self.assertNotIn("--depth", job)

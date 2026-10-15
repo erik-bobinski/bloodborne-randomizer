@@ -23,6 +23,8 @@ def main():
     for name in ('game', 'writer', 'inventory', 'deltas', 'output'):
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--bundle', type=Path, default=ROOT / 'research/bb_inputs.db')
+    parser.add_argument('--route', action='append',
+                        help='export only this arena/donor route; repeat for focused development checks')
     options = parser.parse_args()
     if options.output.exists():
         raise ValueError('choose a fresh plan export output')
@@ -39,8 +41,13 @@ def main():
     recipes = reusable_recipes()
     recipes.update(chalice_recipes())
     deltas = json.loads(options.deltas.read_text())
+    selected = set(options.route or ())
+    if selected - deltas['routes'].keys():
+        raise ValueError('unknown requested placement routes: ' + ', '.join(sorted(selected - deltas['routes'].keys())))
     plans = {}
     for index, (route, metadata) in enumerate(deltas['routes'].items(), 1):
+        if selected and route not in selected:
+            continue
         if metadata.get('kind', 'boss') != 'boss':
             continue
         arena_key, donor_key = route.split('/')

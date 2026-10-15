@@ -149,12 +149,17 @@ def generate(args) -> dict:
     for texts in variants:
         for text in texts.values():
             collect(text)
-    for arena_key, donor_key in sorted(good_boss_routes()):
+    for route_index, (arena_key, donor_key) in enumerate(sorted(good_boss_routes()), 1):
         arena, donor = ARENAS[arena_key], PACKAGES[donor_key]
         for texts in variants:
-            patched = patch_pair_events(arena, donor, texts, recipes, {}, materialized=True)
+            try:
+                patched = patch_pair_events(arena, donor, texts, recipes, {}, materialized=True)
+            except ValueError as exc:
+                raise ValueError(f'{arena_key}/{donor_key}: {exc}') from exc
             collect(patched, texts[arena.event_file])
         coverage.append([arena_key, donor_key])
+        if route_index % 25 == 0:
+            print(f'reviewed {route_index} source routes across {len(variants)} variants', flush=True)
     from tools.bb_enemizer.winter_lanterns import CALLEES, patch_winter_lanterns
     for name in CALLEES:
         for texts in variants:

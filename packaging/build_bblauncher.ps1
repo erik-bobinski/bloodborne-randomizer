@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$ForkSourceRoot,
+    [string]$ForkSourceArchive,
     [string]$QtRoot,
     [string]$QtBin,
     [string]$BuildRoot,
@@ -23,13 +24,22 @@ $build = [IO.Path]::GetFullPath($BuildRoot)
 # A package must never quietly use a different fork checkout than its reviewed pin.
 $pin = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'bblauncher-ref.txt') -Raw).Trim()
 if ($pin -notmatch '^[0-9a-f]{40}$') { throw 'packaging/bblauncher-ref.txt must contain one full commit SHA.' }
-$revision = (& git -C $fork rev-parse --verify HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or $revision -ne $pin) {
-    throw "Fork checkout is $revision; packaging/bblauncher-ref.txt requires $pin."
-}
-$dirty = @(& git -C $fork status --porcelain --untracked-files=no)
-if ($LASTEXITCODE -ne 0 -or $dirty.Count) {
-    throw 'Fork checkout has tracked changes. Build the pinned commit from a clean checkout.'
+if ($ForkSourceArchive) {
+    & $PythonExecutable (Join-Path $PSScriptRoot 'fork_source.py') check-snapshot --source $fork --snapshot $ForkSourceArchive | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Fork source snapshot verification failed.' }
+    $revision = $pin
+    if (($build + [IO.Path]::DirectorySeparatorChar).StartsWith($fork.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'A source snapshot build must use BuildRoot outside ForkSourceRoot.'
+    }
+} else {
+    $revision = (& git -C $fork rev-parse --verify HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $revision -ne $pin) {
+        throw "Fork checkout is $revision; packaging/bblauncher-ref.txt requires $pin."
+    }
+    $dirty = @(& git -C $fork status --porcelain --untracked-files=no)
+    if ($LASTEXITCODE -ne 0 -or $dirty.Count) {
+        throw 'Fork checkout has tracked changes. Build the pinned commit from a clean checkout.'
+    }
 }
 
 if (-not $QtRoot -and -not $QtBin) {
@@ -84,8 +94,10 @@ $env:BB_AP_PYTHON = $python
 $env:QT_QPA_PLATFORM = 'offscreen'
 Remove-Item Env:BB_AP_BACKEND -ErrorAction SilentlyContinue
 
-& git -C $fork submodule update --init --recursive
-if ($LASTEXITCODE -ne 0) { throw 'Fork submodule checkout failed.' }
+if (-not $ForkSourceArchive) {
+    & git -C $fork submodule update --init --recursive
+    if ($LASTEXITCODE -ne 0) { throw 'Fork submodule checkout failed.' }
+}
 
 $configure = @(
     '-S', $fork, '-B', $build, '-G', 'Ninja',
@@ -97,6 +109,14 @@ $configure = @(
 )
 & $cmake @configure
 if ($LASTEXITCODE -ne 0) { throw 'BBLauncher CMake configuration failed.' }
+if ($ForkSourceArchive) {
+    # The archive has no Git metadata. Stamp only generated build metadata with
+    # the independently locked revision; the immutable source stays untouched.
+    $buildInfo = Join-Path $build 'settings/updater/BuildInfo.cpp'
+    $info = [IO.File]::ReadAllText($buildInfo)
+    $info = [regex]::Replace($info, '(?m)^#define GIT_REV\s+"[^"]*"', "#define GIT_REV      `"$revision`"")
+    [IO.File]::WriteAllText($buildInfo, $info, [Text.UTF8Encoding]::new($false))
+}
 # Keep this list aligned with the recovered pinned fork's tests_cpp/CMakeLists.txt.
 & $cmake --build $build --target BB_Launcher modservice_test apbackend_test apui_test regular_settings_import_test --parallel $Parallel
 if ($LASTEXITCODE -ne 0) { throw 'BBLauncher or fork test build failed.' }
@@ -119,6 +139,10 @@ if ($LASTEXITCODE -ne 0) {
 $exe = Join-Path $build 'BB_Launcher.exe'
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
     throw "The launcher build passed without producing $exe"
+}
+if ($ForkSourceArchive) {
+    & $PythonExecutable (Join-Path $PSScriptRoot 'fork_source.py') record-snapshot-build --source $fork --snapshot $ForkSourceArchive --binary $exe
+    if ($LASTEXITCODE -ne 0) { throw 'Fork snapshot build receipt failed.' }
 }
 Write-Host "BBLauncher $revision built and tested: $exe"
 Write-Output $exe

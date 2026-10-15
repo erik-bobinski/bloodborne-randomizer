@@ -54,7 +54,7 @@ class LudwigShadowsTests(unittest.TestCase):
             self.assertEqual("    EndEvent();", after[event].splitlines()[1])
         health = after[12704802]
         self.assertIn("SetCharacterAIState(981200, Disabled);", health)
-        self.assertIn("ChangeCharacterEnableState(981200, Enabled);", health)
+        self.assertIn("ChangeCharacterDispmask(981200, 1, OFF);", health)
         for entity in (2705001, 2705002, 2705003):
             self.assertIn(f"DeactivateGenerator({entity}, Disabled);", health)
         for entity in (2700803, 2700804, 2700805, 2700810, 2700811, 2700813, 2700814):
@@ -85,26 +85,30 @@ class LudwigShadowsTests(unittest.TestCase):
         warp = "WarpCharacterAndCopyFloor(981200, TargetEntityType.Character, 2700800, -1, 2700800)"
         position = phase.index(warp)
         self.assertLess(position, phase.index("ChangeCharacterEnableState(2700800, Disabled)", position))
-        self.assertIn("ChangeCharacterEnableState(981200, Enabled)", phase[position:])
+        self.assertIn("ChangeCharacterDispmask(981200, 1, ON)", phase[position:])
         for literal in ("3402806", "3402807", "3402900", "34000030", "PlayCutscene", "9180"):
             self.assertNotIn(literal, phase)
         threshold = after[ids[13404824]]
         self.assertNotIn("9180", threshold)
         self.assertLess(threshold.index("WaitFor(EventFlag(12704802));"),
                         threshold.index("HPRatio(2700800) < 0.5"))
-        self.assertIn("HPRatio(981200) < 0.5 && HPRatio(981200) > 0", threshold)
+        self.assertNotIn("HPRatio(981200)", threshold)
         low = after[ids[13404835]]
         for value in ("0.35", "0.067", "0.033"):
             self.assertIn(f"HPRatio(981200) < {value}", low)
         health = after[12704802]
         self.assertNotIn("ChangeCharacterEnableState(981200, Disabled)", health)
-        self.assertIn(f"if (!EventFlag({ids[13404825]}))", health)
+        self.assertNotIn("451005", health)
+        self.assertNotIn("ThisEvent()", phase)
+        self.assertNotIn("HPRatio(981200)", phase)
+        self.assertLess(phase.index("WaitFixedTimeFrames(1)", position), phase.index("ChangeCharacterEnableState(2700800, Disabled)", position))
 
     def test_native_plan_has_two_phase_additions_and_four_retained_primaries(self):
         p = native_plan_ludwig_at_shadows(
             self.slots, self.npcs, self.effects, "ludwig-shadows"
         )
         self.assertEqual(2, len(p["boss_actor_additions"]))
+        self.assertEqual({"destination-anchor"}, {x["placement_policy"] for x in p["boss_actor_additions"]})
         self.assertEqual(4, len(p["boss_contract"]["retained_destination_helpers"]))
         self.assertEqual(
             {"m27_00_00_00", "m27_00_00_01"},

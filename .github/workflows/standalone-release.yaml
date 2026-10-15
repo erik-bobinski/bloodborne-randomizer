@@ -1,4 +1,3 @@
-# Manual review candidate: automatic push, PR, schedule, and tag triggers are disabled.
 name: standalone release
 
 # Tag-triggered release of the standalone randomizer (BloodborneStandaloneRandomizer),
@@ -29,6 +28,8 @@ name: standalone release
 # known payloads; it does not establish the provenance of opaque executables.
 
 on:
+  push:
+    tags: ["standalone-v*"]
   workflow_dispatch:
     inputs:
       version:
@@ -69,6 +70,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install workflow inspection dependency
+        run: python -m pip install PyYAML pytest
+
       # Fail before anything is built when the tag or input is not a standalone version
       # or the changelog has no section for it.
       - name: The release version is a standalone version with a changelog section
@@ -94,23 +98,30 @@ jobs:
           print(f"{version.tag}: changelog section {heading!r}")
           PY
 
+      - name: Release gate rejection tests
+        run: python -m unittest tests.test_candidate_validation tests.test_packaged_native_regression tests.test_private_ci
+
       # Public standalone tests must execute from a checkout with no private
       # corpus. Original-data cases remain mandatory in the separate private ledger.
       - name: Standalone tests
         run: python tools/run_tests.py --tier public --pattern "test_standalone*.py" --expect-file tests/expected_counts_standalone_public.tsv -v
 
-      - name: Distribution regression checks
-        run: python -m unittest discover -s tests -p "test_distribution_audit.py" -v
+      - name: Synthetic compatibility pytest checks
+        run: python tools/run_pytest_checks.py --tier public --environment shared --module test_standalone_compatibility
 
       - name: Offline bbhost companion contract tests
         run: python -m unittest discover -s tests -p "test_bbhost_compat.py" -v
 
-      - name: The slim standalone data still regenerates from the inputs bundle
-        run: python tools/build_standalone_enemy_data.py --check
 
   package:
     name: standalone release package
     needs: [tests, source-compliance]
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      archive: ${{ steps.version.outputs.archive }}
+      draft: ${{ steps.version.outputs.draft }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     runs-on: windows-latest
     environment: release-signing
     permissions:
@@ -126,6 +137,7 @@ jobs:
           python-version: "3.12"
 
       - name: Resolve the release version
+        id: version
         shell: pwsh
         env:
           REF_TYPE: ${{ github.ref_type }}
@@ -148,6 +160,11 @@ jobs:
           "RELEASE_DRAFT=$draft" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "RELEASE_ARCHIVE=$($version.archive_name)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "$($version.release_tag): prerelease=$($version.prerelease) draft=$draft archive=$($version.archive_name)"
+          "tag=$($version.release_tag)" >> $env:GITHUB_OUTPUT
+          "version=$($version.product_version)" >> $env:GITHUB_OUTPUT
+          "archive=$($version.archive_name)" >> $env:GITHUB_OUTPUT
+          "draft=$draft" >> $env:GITHUB_OUTPUT
+          "prerelease=$("$($version.prerelease)".ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
       # Assets built from one commit are never attached to a tag that names another.
       - name: The release tag, if it exists, names this commit
@@ -171,45 +188,38 @@ jobs:
             9.0.x
             10.0.401
 
-      # Cloned outside the workspace so the package manifest's dirty_worktree stays
-      # false (the checkout's .gitignore does not cover a SoulsFormatsNEXT clone).
-      - name: Fetch the pinned SoulsFormatsNEXT packaging dependency
-        shell: pwsh
-        run: |
-          git clone https://github.com/soulsmods/SoulsFormatsNEXT.git "$env:RUNNER_TEMP\soulsformats"
-          git -C "$env:RUNNER_TEMP\soulsformats" checkout f2192ec0de9ec81b975cc5e622481daad0945d67
-          if ($LASTEXITCODE -ne 0) { throw "SoulsFormatsNEXT pin checkout failed" }
-
       - name: Install the pinned Windows packager
         run: python -m pip install --disable-pip-version-check -r packaging/requirements-build.txt
 
-      # The two parameter archives the real items-only smoke build reads. work/ is
-      # ignored by git; nothing here is packaged (build_standalone.ps1's gates).
-      - name: Restore reviewed private research inputs
-        env:
-          BB_PRIVATE_INPUTS_ZIP_URL: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_URL }}
-          BB_PRIVATE_INPUTS_ZIP_SHA256: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_SHA256 }}
-        run: python tools/fetch_private_ci_inputs.py
-      - name: Extract the game parameter archives from the inputs bundle
+      # bb-tracker.exe, for `BloodborneRandomizer.exe track` (docs/SPEC-in-game-tracker.md
+      # section 6), comes from the same reviewed clients commit the AP release ships:
+      # packaging/client-ref.txt. Cloned outside the workspace so
+      # the manifest's dirty_worktree stays false. It is not bb-ap-client: it has no
+      # network code, and build_standalone.ps1 still refuses the AP client.
+      - name: Build the pinned standalone tracker
+        id: tracker
         shell: pwsh
         run: |
-          python tools/bb_inputs.py --verify
-          if ($LASTEXITCODE -ne 0) { throw "inputs bundle verification failed" }
-          python tools/bb_inputs.py --extract work/inputs
-          if ($LASTEXITCODE -ne 0) { throw "inputs bundle extraction failed" }
-          foreach ($name in "gameparam.parambnd.dcx", "paramdef.paramdefbnd.dcx") {
-            if (-not (Test-Path -LiteralPath "work/inputs/parambnd/$name" -PathType Leaf)) {
-              throw "the inputs bundle did not yield parambnd/$name"
-            }
-          }
+          $pin = (Get-Content -LiteralPath packaging/client-ref.txt -Raw).Trim()
+          if ($pin -notmatch '^[0-9a-f]{40}$') { throw "packaging/client-ref.txt must hold one full commit SHA, found '$pin'" }
+          $client = Join-Path $env:RUNNER_TEMP "clients"
+          git clone https://github.com/4laric/from-software-archipelago-clients.git $client
+          git -C $client checkout $pin
+          if ($LASTEXITCODE -ne 0) { throw "clients pin checkout failed" }
+          $env:BB_BUILD_SHA = $pin
+          cargo build --release -p bb-archipelago --bin bb-tracker --manifest-path (Join-Path $client "Cargo.toml")
+          if ($LASTEXITCODE -ne 0) { throw "bb-tracker build failed" }
+          "path=$(Join-Path $client 'target\release\bb-tracker.exe')" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "ref=$pin" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Build the standalone package
         shell: pwsh
         run: >-
           ./packaging/build_standalone.ps1
-          -SoulsFormatsNextRoot "$env:RUNNER_TEMP\soulsformats"
           -PythonExecutable "$env:pythonLocation\python.exe"
           -ReleaseVersion $env:RELEASE_TAG
+          -TrackerPath "${{ steps.tracker.outputs.path }}"
+          -TrackerRef "${{ steps.tracker.outputs.ref }}"
           -NoArchive
 
       - name: Reject extracted game inputs before signing
@@ -233,25 +243,16 @@ jobs:
           -PackageRoot $PWD\build\BloodborneStandaloneRandomizer
           -ReleaseVersion $env:RELEASE_TAG
 
-      # packaging/smoke_standalone_package.py, run from outside the checkout with PATH
-      # reduced to the Windows system directories: both executables start, the version
-      # shown is the release version, every shipped data file opens, the frozen enemy
-      # planner plans the reviewed and expanded pools, the frozen boss builder imports
-      # with its slim container, and a REAL items-only build + export + verify runs
-      # with the packaged item writer on the parameter archives extracted above, laid
-      # out as a fake dvdroot_ps4. That is the only native writer run CI can do: CI has
-      # no map, script, event, effect or animation binaries, so the enemy writer and
-      # boss shuffle's native steps first run on the owner's playtest machine.
-      #
-      # Before signing, so a broken build never reaches the signing service. The same
-      # smoke runs again on the signed, extracted archive below.
+      # Public smoke exercises the real frozen GUI/native process boundary.
+      - name: Forge synthetic native event fixture
+        run: dotnet run --project tests/native_events -c Release -- --emit-smoke-fixture work/native-fixture
       - name: Packaging smoke - the unsigned package runs outside the checkout
         shell: pwsh
         run: |
           python packaging/smoke_standalone_package.py build\BloodborneStandaloneRandomizer `
             --expected-version $env:RELEASE_VERSION `
             --require-version-command --require-boss-planning `
-            --inputs work\inputs `
+            --skip-items-build --require-gui-native-regression --native-fixture work\native-fixture `
             --work "$env:RUNNER_TEMP\standalone-smoke-unsigned" `
             --report work\standalone-smoke-unsigned.json
           if ($LASTEXITCODE -ne 0) { throw "standalone package smoke failed" }
@@ -346,7 +347,7 @@ jobs:
           python packaging/smoke_standalone_package.py $package `
             --expected-version $env:RELEASE_VERSION `
             --require-version-command --require-boss-planning `
-            --inputs work\inputs `
+            --skip-items-build --require-gui-native-regression --native-fixture work\native-fixture `
             --work "$env:RUNNER_TEMP\standalone-smoke-signed" `
             --report work\standalone-smoke-signed.json
           if ($LASTEXITCODE -ne 0) { throw "signed standalone package smoke failed" }
@@ -368,10 +369,14 @@ jobs:
             --repository "$env:GITHUB_REPOSITORY" `
             --commit "$env:GITHUB_SHA" `
             --run-url "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" `
-            --souls-pin f2192ec0de9ec81b975cc5e622481daad0945d67 `
             --output build\standalone-release-notes.md @attested
           if ($LASTEXITCODE -ne 0) { throw "writing the release notes failed" }
 
+      - name: Guard every candidate attachment
+        shell: pwsh
+        run: |
+          python packaging/release_guard.py "build/$env:RELEASE_ARCHIVE" "build/$env:RELEASE_ARCHIVE.sha256" build/standalone-release-notes.md work/standalone-smoke-unsigned.json work/standalone-smoke-signed.json
+          if ($LASTEXITCODE -ne 0) { throw "candidate publication guard failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: standalone-release-${{ env.RELEASE_VERSION }}
@@ -383,6 +388,89 @@ jobs:
             work/standalone-smoke-signed.json
           if-no-files-found: error
 
+  validate-gui-generation:
+    name: final ZIP CUSA00900 GUI generation
+    needs: package
+    runs-on: [self-hosted, Windows, X64, bloodborne-validation]
+    timeout-minutes: 30
+    environment: bloodborne-private-windows
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.401
+      - uses: actions/download-artifact@v4
+        with:
+          name: standalone-release-${{ needs.package.outputs.version }}
+          path: candidate
+      - name: Forge synthetic native event fixture
+        run: dotnet run --project tests/native_events -c Release -- --emit-smoke-fixture work/native-fixture
+      - name: Require full packaged GUI generation on the signed ZIP
+        shell: pwsh
+        env:
+          GAME_ROOT: ${{ vars.BB_CUSA00900_ROOT }}
+          CANDIDATE_ARCHIVE: ${{ needs.package.outputs.archive }}
+          CANDIDATE_VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          if (-not $env:GAME_ROOT -or -not (Test-Path -LiteralPath $env:GAME_ROOT -PathType Container)) {
+            throw "BB_CUSA00900_ROOT must name the trusted runner's local installation"
+          }
+          $work = Join-Path $env:RUNNER_TEMP ("bb-release-generation-" + [guid]::NewGuid().ToString('N'))
+          python packaging/validate_standalone_candidate.py --archive "candidate/build/$env:CANDIDATE_ARCHIVE" --revision $env:GITHUB_SHA --version $env:CANDIDATE_VERSION --game-root "$env:GAME_ROOT" --native-fixture work/native-fixture --work "$work" --report work/candidate-validation.json
+          if ($LASTEXITCODE -ne 0) { throw "final candidate GUI generation failed; local diagnostics: $work" }
+          python packaging/release_guard.py work/candidate-validation.json
+          if ($LASTEXITCODE -ne 0) { throw "validation receipt failed publication guard" }
+      # Only this sanitized receipt leaves the runner. No outputs, logs or inputs.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standalone-generation-validation
+          path: work/candidate-validation.json
+          if-no-files-found: error
+
+  publish:
+    name: publish validated standalone release
+    needs: [package, validate-gui-generation]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.package.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.package.outputs.version }}
+      RELEASE_ARCHIVE: ${{ needs.package.outputs.archive }}
+      RELEASE_DRAFT: ${{ needs.package.outputs.draft }}
+      RELEASE_PRERELEASE: ${{ needs.package.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: standalone-release-${{ needs.package.outputs.version }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: standalone-generation-validation
+          path: validation
+      - name: Verify exact candidate proof and guard every release attachment
+        shell: pwsh
+        run: |
+          python packaging/validate_standalone_candidate.py --verify-only --archive "build/$env:RELEASE_ARCHIVE" --report validation/candidate-validation.json --revision $env:GITHUB_SHA --version $env:RELEASE_VERSION
+          if ($LASTEXITCODE -ne 0) { throw "missing, failed or mismatched candidate GUI generation proof" }
+          python packaging/release_guard.py "build/$env:RELEASE_ARCHIVE" "build/$env:RELEASE_ARCHIVE.sha256" build/standalone-release-notes.md
+          if ($LASTEXITCODE -ne 0) { throw "final release publication guard failed" }
+      - name: Recheck the remote tag before publication
+        shell: pwsh
+        run: |
+          python packaging/check_release_tag.py --tag "$env:RELEASE_TAG" --revision $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw "release tag lookup failed or names another commit" }
       - name: Publish the release with the package zip
         shell: pwsh
         run: |

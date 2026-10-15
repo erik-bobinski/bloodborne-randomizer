@@ -154,14 +154,14 @@ def _check_install(settings: LauncherSettings, chain: _Chain) -> DoctorFinding:
             FAIL,
             "game installation",
             str(exc),
-            "point the shadPS4 game folder at the directory holding CUSA03173, "
-            "either with its CUSA03173-patch (01.09) update directory or as a "
-            "merged 01.09 dump on its own",
+            "point the shadPS4 game folder at the directory holding CUSA03173 "
+            "or CUSA00900, either with its <serial>-patch (01.09) update "
+            "directory or as a merged 01.09 dump on its own",
         )
     return DoctorFinding(
         PASS,
         "game installation",
-        f"CUSA03173 01.09 at {chain.install.root}",
+        f"{chain.install.serial} 01.09 at {chain.install.root}",
     )
 
 
@@ -243,14 +243,14 @@ def _check_bblauncher_layout(chain: _Chain) -> DoctorFinding:
         WARN,
         "BB_Launcher mods",
         f"detected third-party managed MODS layout at {rendered}",
-        _BBLAUNCHER_LAYOUT_REMEDY,
+        _BBLAUNCHER_LAYOUT_REMEDY.replace(USER_MODS_DIR_NAME, chain.install.user_mods.name),
     )
 
 
 def _check_plan_game_argument(chain: _Chain) -> DoctorFinding:
     """The plan must name the game by path, not by bare game ID.
 
-    bb-archipelago#177: shadPS4 resolves a bare ``CUSA03173`` only against its
+    bb-archipelago#177: shadPS4 resolves a bare game ID (``CUSA03173``) only against its
     own ``install_dirs`` config, which is empty on a fresh emulator copy, so a
     player whose launcher game-folder field was perfectly correct still hit
     "Game ID or file path not found".  A plan pinned before that fix carries the
@@ -577,7 +577,7 @@ def _check_installed_gameparam(
 def _check_user_mods(chain: _Chain, *, randomize_enemies: bool) -> DoctorFinding:
     """Report what the player's own mods directory will contribute, and what won't.
 
-    The launcher owns CUSA03173-mods outright, so this is the only place a user
+    The launcher owns <serial>-mods outright, so this is the only place a user
     file can come from -- and the only place a silent drop could hide.
     """
 
@@ -597,7 +597,7 @@ def _check_user_mods(chain: _Chain, *, randomize_enemies: bool) -> DoctorFinding
         return DoctorFinding(
             PASS,
             "user mods",
-            f"no files in {USER_MODS_DIR_NAME}; the overlay is Archipelago content only",
+            f"no files in {directory.name}; the overlay is Archipelago content only",
         )
     # The suppression binder is owned on every seed; MapStudio maps only when
     # the enemizer is emitting them, so name that case rather than guess it.
@@ -611,7 +611,7 @@ def _check_user_mods(chain: _Chain, *, randomize_enemies: bool) -> DoctorFinding
         if relative.casefold().startswith(MAP_PREFIX.casefold())
         and relative.casefold().endswith(".msb.dcx")
     )
-    detail = f"{len(merge.merged)} file(s) from {USER_MODS_DIR_NAME} will merge into the overlay"
+    detail = f"{len(merge.merged)} file(s) from {directory.name} will merge into the overlay"
     # Dead paths first: they are the only exclusion that means a mod the player
     # believes is installed does nothing at all (bb-archipelago#173).
     wrappers = dead_path_wrappers(merge.excluded)

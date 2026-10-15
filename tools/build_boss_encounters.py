@@ -12,14 +12,16 @@ import hashlib
 import json
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+NATIVE_PLAN_TEMPLATES = ROOT / 'tools' / 'bb_enemizer' / 'native_plan_templates.json'
 sys.path.insert(0, str(ROOT))
+
+from tools.native_subprocess import run_native
 
 from tools.bb_enemizer.scripted_fallbacks import patch_initializers, scripted_fallback_keys
 from tools.bb_enemizer.boss_contracts import (
@@ -56,9 +58,12 @@ from tools.bb_enemizer.boss_pool import (
 from tools.bb_enemizer.encounter_recipes import reusable_recipes
 from tools.bb_enemizer.chalice_recipes import chalice_recipes, validate_original_source
 from tools.bb_enemizer.good_boss_pool import assign_good_bosses
+from tools.bb_enemizer.boss_selection import (
+    RELEASE_ARENAS, assign_selected_bosses, plan_repeat_conflicts, repeat_conflicts,
+)
 from tools.bb_enemizer.release_boss_policy import release_graph
 from tools.bb_enemizer.boss_entrances import strip_destination_entrance_animations
-from tools.bb_enemizer.boss_activation import guard_shuffled_activation
+from tools.bb_enemizer.boss_activation import ACTIVATION_POLICIES, guard_shuffled_activation
 from tools.bb_enemizer.native_flags import relocate_plan, relocate_route
 from tools.bb_enemizer.inventory import load_slots
 from tools.bb_enemizer.gascoigne_contract import (
@@ -82,7 +87,7 @@ from tools.bb_enemizer.bsb_orphan_contract import (
 from tools.bb_enemizer.ludwig_orphan_contract import (
     patch_ludwig_at_orphan, native_plan_ludwig_at_orphan,
 )
-from tools.bb_enemizer.ludwig_ffx_collision import apply_ludwig_ffx_collision_policy
+from tools.bb_enemizer.ludwig_effects import apply_ludwig_effect_delivery
 from tools.bb_enemizer.logarius_contract import (
     patch_logarius_at_bsb, native_plan_logarius_at_bsb,
     helper_scaling_parents as logarius_helper_scaling_parents,
@@ -535,7 +540,7 @@ def inspect_actor_map(args, name: str) -> dict:
                          if (args.maps / directory / (name + suffix)).is_file()), None)
         if path is None:
             raise ValueError('missing actor source map state ' + name)
-        run = subprocess.run(command_for(args) + ['--boss-actor-pins', str(path)],
+        run = run_native(command_for(args) + ['--boss-actor-pins', str(path)],
                              check=True, capture_output=True, text=True)
         report = json.loads(run.stdout)
         if report.get('format') != 'bb-boss-actor-pins-v1' or report.get('map') != name:
@@ -587,7 +592,7 @@ def _pin_anchored_requirements(args, requirements: list[dict], kind: str) -> lis
         if name not in cache:
             path = next(args.maps / (name + suffix) for suffix in ('.msb.dcx', '.msb')
                         if (args.maps / (name + suffix)).is_file())
-            run = subprocess.run(command_for(args) + ['--boss-' + kind + '-pins', str(path)],
+            run = run_native(command_for(args) + ['--boss-' + kind + '-pins', str(path)],
                                  check=True, capture_output=True, text=True)
             report = json.loads(run.stdout)
             if (report.get('format') != 'bb-boss-' + kind + '-pins-v1' or report.get('map') != name
@@ -627,7 +632,7 @@ def verify_sfx_requirements(args, requirements: list[dict]) -> None:
         if name not in cache:
             path = next(args.maps / (name + suffix) for suffix in ('.msb.dcx', '.msb')
                         if (args.maps / (name + suffix)).is_file())
-            run = subprocess.run(command_for(args) + ['--boss-sfx-pins', str(path)],
+            run = run_native(command_for(args) + ['--boss-sfx-pins', str(path)],
                                  check=True, capture_output=True, text=True)
             report = json.loads(run.stdout)
             if report.get('format') != 'bb-boss-sfx-pins-v1' or report.get('map') != name:
@@ -893,7 +898,30 @@ def ffx_policy_conflicts(routes, plans):
     return conflicts, combinations
 
 
+class RepeatCompatibilityError(ValueError):
+    """Two placements of one donor would share project identifiers."""
+
+    def __init__(self, combinations):
+        self.combinations = combinations
+        self.conflicts = [{'repeated_routes': sorted('/'.join(route) for route in combination)}
+                          for combination in sorted(combinations, key=sorted)]
+        super().__init__('repeated boss placements share identifiers: ' + '; '.join(
+            ' + '.join(row['repeated_routes']) for row in self.conflicts))
+
+
+def preflight_repeated_donors(pairs, plans):
+    """Refuse one donor in two arenas when the two routes share identifiers."""
+    routes = [(arena.key, donor.key) for arena, donor in pairs]
+    if len({donor for _, donor in routes}) == len(routes):
+        return
+    conflicts = plan_repeat_conflicts(
+        (arena, donor, plan) for (arena, donor), plan in zip(routes, plans, strict=True))
+    if conflicts:
+        raise RepeatCompatibilityError(conflicts)
+
+
 def preflight_boss_effects(args, scratch, pairs, plans):
+    preflight_repeated_donors(pairs, plans)
     merges = [row for plan in plans for row in plan.get('boss_ffx_merges', [])]
     if not merges:
         return
@@ -908,7 +936,7 @@ def preflight_boss_effects(args, scratch, pairs, plans):
     path.write_text(json.dumps(composed), encoding='utf-8')
     if not getattr(args, 'sfx', None):
         raise ValueError('boss effect preflight requires original --sfx inputs')
-    subprocess.run(command_for(args) + ['--boss-ffx-preflight', str(path), str(args.sfx),
+    run_native(command_for(args) + ['--boss-ffx-preflight', str(path), str(args.sfx),
                                        str(report_path)], check=True)
     report = json.loads(report_path.read_text(encoding='utf-8-sig'))
     if report.get('format') != 'bb-boss-ffx-preflight-v1' or not isinstance(report.get('conflicts'), list):
@@ -1191,7 +1219,12 @@ def build_pair_plan(args, arena, package, recipes, slots, npcs, effects,
     verify_sfx_requirements(args, plan.get('boss_sfx_additions', []))
     verify_retained_helpers(args, plan)
     if package.key == 'ludwig':
-        apply_ludwig_ffx_collision_policy(plan)
+        apply_ludwig_effect_delivery(plan)
+    from tools.bb_enemizer.boss_orientation import apply_amelia_entry_rotation
+    apply_amelia_entry_rotation(plan)
+    if package.key == 'living-failures':
+        from tools.bb_enemizer.living_failures_completion import describe_completion
+        describe_completion(plan)
     return relocate_plan(plan, relocation)
 
 
@@ -1205,7 +1238,7 @@ def build(args) -> dict:
         args._ffx_selection = {'attempt': attempt, 'conflicts_avoided': evidence}
         try:
             return _build_once(args)
-        except FfxCompatibilityError as exc:
+        except (FfxCompatibilityError, RepeatCompatibilityError) as exc:
             if not getattr(args, 'pool', None):
                 raise
             new = exc.combinations - forbidden
@@ -1213,7 +1246,9 @@ def build(args) -> dict:
                 raise ValueError('boss effect selection repeated an excluded layout') from exc
             forbidden.update(new)
             evidence.extend(exc.conflicts)
-            print(f'Boss effect compatibility: choosing another placement after {len(exc.conflicts)} bank conflicts.', flush=True)
+            what = ('repeated-boss identifier' if isinstance(exc, RepeatCompatibilityError)
+                    else 'bank')
+            print(f'Boss compatibility: choosing another placement after {len(exc.conflicts)} {what} conflicts.', flush=True)
     raise ValueError('could not find an effect-compatible boss layout after 32 attempts')
 
 
@@ -1227,6 +1262,11 @@ def patch_pair_events(arena, package, texts: dict, recipes: dict, terminals: dic
     """
     prior_terminals = tuple(terminals.get(arena.event_file, ()))
     patched = _adapter_events(arena, package, texts, recipes, terminals, materialized)
+    if package.key == 'living-failures':
+        from tools.bb_enemizer.living_failures_completion import guard_completion
+        from tools.bb_enemizer.stable_arena_adapter import receiving_arena
+        patched, aggregate_terminals = guard_completion(receiving_arena(arena.key), texts[arena.event_file], patched)
+        terminals[arena.event_file] = tuple(terminals.get(arena.event_file, ())) + aggregate_terminals
     patched, relocation = relocate_route(arena.key, patched, texts.get('common.emevd.dcx.js', ''))
     if relocation is not None:
         rows = tuple(terminals.get(arena.event_file, ()))
@@ -1237,8 +1277,20 @@ def patch_pair_events(arena, package, texts: dict, recipes: dict, terminals: dic
             for row in rows[len(prior_terminals):])
     if relocations is not None:
         relocations[arena.key] = relocation
-    patched = strip_destination_entrance_animations(arena.key, texts[arena.event_file], patched)
+    original = texts[arena.event_file]
+    from tools.bb_enemizer.hemwick_donors import finish_variety_entry
+    from tools.bb_enemizer.boss_engagement import correct_paarl_receiver_entry
+    patched = correct_paarl_receiver_entry(arena, package, original, patched)
+    donor_motions = ()
+    if package.key == 'darkbeast-paarl':
+        actor = ACTIVATION_POLICIES[arena.key].actor
+        donor_motions = (f'ForceAnimationPlayback({actor}, 7001, false, false, false);',)
+    patched = strip_destination_entrance_animations(arena.key, original, patched,
+                                                    donor_motions=donor_motions)
+    patched = finish_variety_entry(arena.key, package.key, original, patched)
     patched = guard_shuffled_activation(arena, texts[arena.event_file], patched)
+    from tools.bb_enemizer.micolash_helpers import retire_chase_puppets
+    patched = retire_chase_puppets(arena.key, texts[arena.event_file], patched)
     return patched
 
 
@@ -1431,7 +1483,7 @@ def prepare_legacy_events(args, scratch, pairs, recipes, has_chalice):
                 override_inputs.append({'file': path.name, 'sha256': digest(path)})
         if override_inputs:
             shutil.copyfile(originals / 'common.emevd.dcx', override_binary / 'common.emevd.dcx')
-            subprocess.run(command_for(args) + ['--native-event-dump',
+            run_native(command_for(args) + ['--native-event-dump',
                 str(override_binary), str(scratch / 'native-overrides.json')], check=True)
             native_overrides = json.loads((scratch / 'native-overrides.json').read_text())
     catalog = build_catalog(args.bundle)
@@ -1453,7 +1505,7 @@ def prepare_legacy_events(args, scratch, pairs, recipes, has_chalice):
         terminal_ids = {row['event_id'] for row in terminals.get(filename, ())}
         protected = [eid for eid in protected_by_file[filename] if eid not in terminal_ids]
         recipe = native_catalog.recipe(native_originals[event_name], texts[filename],
-            (source / filename).read_text(encoding='utf-8'), protected)
+            (source / filename).read_text(encoding='utf-8'), protected, terminals.get(filename, ()))
         if event_name in native_overrides:
             recipe = compose_override(native_originals[event_name], recipe, native_overrides[event_name])
         native_recipes[filename] = recipe
@@ -1462,7 +1514,7 @@ def prepare_legacy_events(args, scratch, pairs, recipes, has_chalice):
     records = []
     for filename in sorted(variants):
         event_name = filename.removesuffix('.js')
-        pins_run = subprocess.run(command_for(args) + ['--boss-encounter-pins', str(compiled / event_name)],
+        pins_run = run_native(command_for(args) + ['--boss-encounter-pins', str(compiled / event_name)],
                                   check=True, capture_output=True, text=True)
         record = event_record(originals / event_name, texts[filename],
                               (source / filename).read_text(encoding='utf-8'),
@@ -1484,10 +1536,11 @@ def _build_once(args) -> dict:
     experimental = chalice_recipes()
     recipes.update(experimental)
     good_assignment = None
+    selection_assignment = None
     direct_chalice = (getattr(args, 'arena', None), getattr(args, 'donor', None)) in experimental
     if getattr(args, 'donor', None) in CHALICE_PACKAGES and not direct_chalice:
         raise ValueError('no supported experimental chalice route for this arena')
-    if direct_chalice:
+    if direct_chalice and not getattr(args, 'native_routes', None):
         validate_original_source(args.events, args.donor)
     ludwig = getattr(args, 'donor', None) == 'ludwig'
     laurence = getattr(args, 'donor', None) == 'laurence'
@@ -1509,7 +1562,7 @@ def _build_once(args) -> dict:
     if (direct_orphan[1] == 'micolash' and direct_orphan not in recipes
             and direct_orphan[0] not in ('moon-presence', 'gehrman')):
         raise ValueError('Micolash donor requires a reviewed Moon Presence or Gehrman arena adapter')
-    if direct_orphan[1] == 'witch-of-hemwick' and direct_orphan[0] not in ('amygdala', 'the-one-reborn'):
+    if direct_orphan[1] == 'witch-of-hemwick' and direct_orphan not in recipes and direct_orphan[0] not in ('amygdala', 'the-one-reborn'):
         raise ValueError('Witch donor requires a reviewed Amygdala or One Reborn arena adapter')
     if (direct_orphan[0] == 'micolash' and direct_orphan not in recipes
             and direct_orphan[1] not in ('gehrman', 'moon-presence')):
@@ -1526,7 +1579,7 @@ def _build_once(args) -> dict:
         raise ValueError('Living Failures donor requires an implemented arena adapter')
     if direct_orphan[0] == 'rom' and direct_orphan not in recipes and direct_orphan[1] not in ('ebrietas', 'celestial-emissary'):
         raise ValueError('Rom arena requires a reviewed Ebrietas or Celestial donor adapter')
-    if direct_orphan[1] == 'rom' and direct_orphan[0] not in ('ebrietas', 'the-one-reborn'):
+    if direct_orphan[1] == 'rom' and direct_orphan not in recipes and direct_orphan[0] not in ('ebrietas', 'the-one-reborn'):
         raise ValueError('Rom donor requires a reviewed Ebrietas or One Reborn arena adapter')
     if direct_orphan[0] == 'living-failures' and direct_orphan not in recipes and direct_orphan[1] not in ('blood-starved-beast', 'lady-maria', 'laurence'):
         raise ValueError('Living Failures arena requires a reviewed BSB, Maria or Laurence donor adapter')
@@ -1595,7 +1648,25 @@ def _build_once(args) -> dict:
         release_policy = getattr(args, 'release_boss_policy', False)
         if release_policy:
             graph = release_graph(graph)
-        if args.pool == 'good':
+        if args.pool == 'custom':
+            # Native builds give repeated placements their own identifiers
+            # (repeat_placements.py); research-bundle builds avoid the pairs
+            # that would share them.
+            repeats = ()
+            if not getattr(args, 'native_routes', None):
+                templates_path = getattr(args, 'native_plans', None) or NATIVE_PLAN_TEMPLATES
+                repeats = repeat_conflicts(
+                    json.loads(Path(templates_path).read_text(encoding='utf-8'))['plans'])
+            # The custom pool always applies the release arena set and route
+            # policy, so the AP launcher and the standalone app offer the
+            # same choices.
+            selection_assignment = assign_selected_bosses(
+                args.seed, good_boss_routes(), args.bosses.split(','),
+                arenas=RELEASE_ARENAS, release=True,
+                forbidden_combinations=(*getattr(args, '_ffx_forbidden_combinations', ()),
+                                        *repeats))
+            mapping = selection_assignment.arena_to_donor
+        elif args.pool == 'good':
             good_assignment = assign_good_bosses(args.seed, good_boss_routes(), allow_self=False, release=release_policy,
                 forbidden_combinations=getattr(args, '_ffx_forbidden_combinations', ()))
             mapping = good_assignment.arena_to_donor
@@ -1607,7 +1678,7 @@ def _build_once(args) -> dict:
         pairs = [(ARENAS[args.arena], PACKAGES[args.donor])]
     has_chalice = any(package.key in CHALICE_PACKAGES for _, package in pairs)
     for _, package in pairs:
-        if package.key in CHALICE_PACKAGES:
+        if package.key in CHALICE_PACKAGES and not getattr(args, 'native_routes', None):
             validate_original_source(args.events, package.key)
     check_output(args.output, (args.maps, args.scripts, args.events, args.gameparam,
                               args.paramdef, args.bundle, args.writer))
@@ -1639,6 +1710,10 @@ def _build_once(args) -> dict:
         if good_assignment is not None:
             plan['boss_contract']['good_boss_assignment'] = good_assignment.as_dict()
             plan.setdefault('options', {})['boss_pool'] = 'good'
+        if selection_assignment is not None:
+            plan['boss_contract']['boss_selection_assignment'] = selection_assignment.as_dict()
+            plan.setdefault('options', {}).update(
+                boss_pool='custom', boss_selection=list(selection_assignment.selected_families))
         plan['boss_contract']['asset_compatibility'] = getattr(args, '_ffx_selection', {'attempt': 1})
         # Combat helpers declare a parent swap explicitly or are matched to a
         # reviewed phase-body source. Both feed one post-combination allocator.
@@ -1679,7 +1754,7 @@ def _build_once(args) -> dict:
         asset_args = ['--sfx', str(args.sfx)] if getattr(args, 'sfx', None) else []
         if getattr(args, 'characters', None):
             asset_args.extend(['--characters', str(args.characters)])
-        subprocess.run(command_for(args) + [
+        run_native(command_for(args) + [
             '--boss-encounters', str(plan_path), str(args.gameparam), str(args.paramdef),
             str(args.maps), str(args.scripts), str(originals), str(compiled), str(output),
         ] + asset_args + ['--apply'], check=True)
@@ -1707,7 +1782,8 @@ def main(argv=None) -> int:
     parser.add_argument('--native-plans', type=Path, help=argparse.SUPPRESS)
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument('--arena', choices=sorted(ARENAS))
-    selection.add_argument('--pool', choices=('bsb-paarl', 'maria-cleric', 'gascoigne-cleric', 'logarius-bsb', 'ludwig-cleric', 'laurence-cleric', 'finals', 'reviewed', 'good'))
+    selection.add_argument('--pool', choices=('bsb-paarl', 'maria-cleric', 'gascoigne-cleric', 'logarius-bsb', 'ludwig-cleric', 'laurence-cleric', 'finals', 'reviewed', 'good', 'custom'))
+    parser.add_argument('--bosses', help="comma-separated boss families or 'preset:<name>' for --pool custom")
     parser.add_argument('--release-boss-policy', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--donor', choices=sorted(PACKAGES))
     parser.add_argument('--seed', required=True)
@@ -1717,6 +1793,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if bool(args.arena) != bool(args.donor):
         parser.error('--arena and --donor must be supplied together')
+    if (args.pool == 'custom') != bool(args.bosses):
+        parser.error('--bosses is required with, and only with, --pool custom')
     if not args.apply:
         parser.error('refusing to build without --apply')
     for name, value in vars(args).items():

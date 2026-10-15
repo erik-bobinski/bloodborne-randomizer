@@ -98,15 +98,17 @@ class ChaliceGiantBloodlettingTests(unittest.TestCase):
             recipe.patch(destination.replace("$InitializeEvent", "$InitializeEventX", 1),
                          self.source)
 
-    def test_native_plan_pins_primary_and_reports_unknown_chalice_tier(self):
+    def test_native_plan_pins_primary_and_normalizes_native_chalice_stats(self):
         recipe = next(r for r in chalice_recipes()
                       if r.key == ("cleric-beast", "bloodletting-beast"))
         plan = recipe.native_plan(self.slots, self.npcs, self.effects, "chalice-seed")
         self.assertEqual("bloodletting-beast", plan["boss_contract"]["family"])
         self.assertEqual(1, plan["swap_count"])
-        self.assertEqual(0, plan["scaling"]["change_count"])
-        self.assertEqual("unknown source or destination tier",
-                         plan["scaling"]["skips"][0]["reason"])
+        self.assertEqual(1, plan["scaling"]["change_count"])
+        self.assertFalse(plan["scaling"]["skips"])
+        change = plan["scaling"]["changes"][0]
+        self.assertEqual(500241, change["chalice_reference_npc_param_id"])
+        self.assertEqual(10509006, change["source_npc_param_id"])
         self.assertEqual(recipe.arena.destination_count,
                          len(plan["primary_init_source_bindings"]))
         for binding in plan["primary_init_source_bindings"]:

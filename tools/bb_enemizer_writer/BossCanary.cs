@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 internal static class BossCanary
 {
@@ -13,31 +13,36 @@ internal static class BossCanary
     static readonly JsonSerializerOptions Json = new() {PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, PropertyNameCaseInsensitive = true, WriteIndented = true};
     static void Need(bool condition, string why) { if (!condition) throw new InvalidDataException(why); }
     static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-    internal static string Fingerprint(EMEVD.Event e) {
+    // Text fingerprint pinned by boss-event-pins.json and WakeupFallback. The
+    // rest behaviour is printed by name, and the empty field after the argument
+    // hex is where a layer would go: Bloodborne instructions have none.
+    internal static string Fingerprint(EmevdEvent e) {
         var text = new StringBuilder();
-        text.Append(e.ID.ToString(CultureInfo.InvariantCulture)).Append('|').Append(e.RestBehavior).Append('|');
+        text.Append(e.Id.ToString(CultureInfo.InvariantCulture)).Append('|').Append(e.Rest).Append('|');
         foreach (var instruction in e.Instructions)
-            text.Append(FormattableString.Invariant($"{instruction.Bank}:{instruction.ID}:{Convert.ToHexString(instruction.ArgData)}:{instruction.Layer};"));
+            text.Append(FormattableString.Invariant($"{instruction.Bank}:{instruction.Id}:{Convert.ToHexString(instruction.Args)}:;"));
         foreach (var p in e.Parameters)
-            text.Append(FormattableString.Invariant($"{p.InstructionIndex},{p.TargetStartByte},{p.SourceStartByte},{p.ByteCount},{p.UnkID};"));
+            text.Append(FormattableString.Invariant($"{p.InstructionIndex},{p.TargetStartByte},{p.SourceStartByte},{p.ByteCount},{p.Reserved};"));
         return Hash(Encoding.UTF8.GetBytes(text.ToString()));
     }
-    static EMEVD.Event Event(EMEVD file, long id) {
-        var rows = file.Events.Where(e => e.ID == id).ToList();
+    static EmevdEvent Event(Emevd file, long id) {
+        var rows = file.Events.Where(e => e.Id == id).ToList();
         Need(rows.Count == 1, $"missing or ambiguous boss event {id}");
         return rows[0];
     }
     public static int Inspect(string path) {
-        var file = EMEVD.Read(path);
+        var file = Emevd.Read(path);
         Console.WriteLine(JsonSerializer.Serialize(ChangedEvents.ToDictionary(id => id, id => Fingerprint(Event(file, id))), Json));
         return 0;
     }
     public static int ExportRecipe(string path) {
-        var file = EMEVD.Read(path);
-        Console.WriteLine(JsonSerializer.Serialize(ChangedEvents.Select(id => Event(file, id)).ToArray(), Json));
+        var file = Emevd.Read(path);
+        Console.WriteLine(JsonSerializer.Serialize(ChangedEvents.Select(id => NativeEvents.ToDto(Event(file, id))).ToArray(), Json));
         return 0;
     }
-    internal static EMEVD NativeRecipe(EMEVD original) {
+    // The packaged patch carries reference deltas, never game-derived event
+    // bodies; it applies only to the player's exact original events.
+    internal static Emevd NativeRecipe(Emevd original) {
         using var stream = typeof(BossCanary).Assembly.GetManifestResourceStream("boss-event-deltas.json")!;
         using var document = JsonDocument.Parse(stream);
         return NativeEvents.ApplyReferenceDeltas("m24_01_00_00.emevd.dcx", original, document.RootElement);
@@ -45,11 +50,11 @@ internal static class BossCanary
 
     // Compiled events are used only as a development oracle. Copy the nine
     // hash-pinned events into the original file, not a whole compiler rewrite.
-    internal static byte[] Merge(EMEVD original, EMEVD compiled, IReadOnlyDictionary<long, string> pins) {
-        Need(original.Format == EMEVD.Game.Bloodborne && compiled.Format == EMEVD.Game.Bloodborne, "boss adapter requires Bloodborne events");
+    // Both files are Bloodborne by construction: the reader accepts only that layout.
+    internal static byte[] Merge(Emevd original, Emevd compiled, IReadOnlyDictionary<long, string> pins) {
         Need(pins.Keys.ToHashSet().SetEquals(ChangedEvents), "boss event pin set differs from adapter");
-        Need(original.Events.Select(e => e.ID).Distinct().Count() == original.Events.Count, "duplicate original event IDs");
-        var before = original.Events.ToDictionary(e => e.ID, Fingerprint);
+        Need(original.Events.Select(e => e.Id).Distinct().Count() == original.Events.Count, "duplicate original event IDs");
+        var before = original.Events.ToDictionary(e => e.Id, Fingerprint);
         Need(before.ContainsKey(CompletionEvent), "missing AP completion event");
         var expected = new Dictionary<long, string>(before);
         foreach (long id in ChangedEvents) {
@@ -59,13 +64,13 @@ internal static class BossCanary
             expected[id] = pins[id];
         }
         // Deep copy so failed validation never mutates the caller's source object.
-        var merged = EMEVD.Read(original.Write());
-        foreach (long id in ChangedEvents) merged.Events[merged.Events.FindIndex(e => e.ID == id)] = Event(compiled, id);
-        byte[] bytes = merged.Write();
-        var check = EMEVD.Read(bytes);
-        Need(check.Events.Select(e => e.ID).SequenceEqual(original.Events.Select(e => e.ID)), "boss event set or order changed");
-        Need(check.LinkedFileOffsets.SequenceEqual(original.LinkedFileOffsets) && check.StringData.SequenceEqual(original.StringData), "event link/string data changed");
-        foreach (var e in check.Events) Need(Fingerprint(e) == expected[e.ID], $"persisted boss event verification failed: {e.ID}");
+        var merged = EventAccess.Copy(original);
+        foreach (long id in ChangedEvents) merged.Events[merged.Events.FindIndex(e => e.Id == id)] = Event(compiled, id);
+        byte[] bytes = EventAccess.Bytes(merged);
+        var check = Emevd.ReadFile(bytes);
+        Need(check.Events.Select(e => e.Id).SequenceEqual(original.Events.Select(e => e.Id)), "boss event set or order changed");
+        Need(check.LinkedFileOffsets.SequenceEqual(original.LinkedFileOffsets) && check.Strings.SequenceEqual(original.Strings), "event link/string data changed");
+        foreach (var e in check.Events) Need(Fingerprint(e) == expected[e.Id], $"persisted boss event verification failed: {e.Id}");
         Need(Fingerprint(Event(check, CompletionEvent)) == before[CompletionEvent], "AP completion event changed");
         return bytes;
     }
@@ -93,8 +98,8 @@ internal static class BossCanary
         Need(Hash(File.ReadAllBytes(originalEvent)) == OriginalHash, "unsupported original Central Yharnam EMEVD");
         using var pinStream = typeof(BossCanary).Assembly.GetManifestResourceStream("boss-event-pins.json")!;
         var pins = JsonSerializer.Deserialize<Dictionary<long, string>>(pinStream)!;
-        var original = EMEVD.Read(originalEvent);
-        byte[] events = Merge(original, compiledEvent == null ? NativeRecipe(original) : EMEVD.Read(compiledEvent), pins);
+        var original = Emevd.Read(originalEvent);
+        byte[] events = Merge(original, compiledEvent == null ? NativeRecipe(original) : Emevd.Read(compiledEvent), pins);
         string output = Path.GetFullPath(outputPath), parent = Path.GetDirectoryName(output)!;
         Need(!Directory.Exists(output) && !File.Exists(output), "boss output must not exist");
         foreach (string input in new[] {planPath, gamePath, defsPath, originalEvent, compiledEvent, mapsPath, scriptsPath}.OfType<string>()) {

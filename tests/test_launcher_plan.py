@@ -119,6 +119,26 @@ class PlanGenerationTests(unittest.TestCase):
         # launcher's capture.
         self.assertNotIn("--log-file", by_name["shadPS4"]["arguments"])
 
+    def test_dock_tracker_adds_one_client_flag_and_nothing_else(self) -> None:
+        # docs/SPEC-in-game-tracker.md section 8: the launcher passes the
+        # Play checkbox to the client as a flag and holds no tracker logic.
+        plain = generate_process_plan(
+            shad_executable=self.shad, client_executable=self.client,
+            slot="Alice", runtime_build="r1",
+        )
+        docked = generate_process_plan(
+            shad_executable=self.shad, client_executable=self.client,
+            slot="Alice", runtime_build="r1", dock_tracker=True,
+        )
+        by_name = {record["name"]: record for record in docked["processes"]}
+        plain_by_name = {record["name"]: record for record in plain["processes"]}
+        self.assertNotIn("--dock-tracker", plain_by_name["AP client"]["arguments"])
+        self.assertEqual(
+            [*plain_by_name["AP client"]["arguments"], "--dock-tracker"],
+            by_name["AP client"]["arguments"],
+        )
+        self.assertEqual(plain_by_name["shadPS4"], by_name["shadPS4"])
+
     def test_the_client_log_placeholder_resolves_to_this_sessions_file(self) -> None:
         paths = session_paths(self.root / "state", seed="seed-1", slot="Alice")
         resolved = substitute_plan_arguments(

@@ -1,11 +1,14 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$SoulsFormatsNextRoot,
     [string]$ClientPath,
     [string]$ClientMaterials,
     [string]$PythonExecutable = "python",
     [string]$ClientRef,
+    # A folder holding bb_tracker_layer.dll and VK_LAYER_BB_tracker_overlay.json
+    # from the same clients commit: the in-game tracker overlay
+    # (docs/SPEC-in-game-tracker.md section 4). Omitted, the package has no
+    # overlay and the Play option reports it is not installed.
+    [string]$OverlayLayerPath,
     [string]$OutputRoot,
     [string]$SuppressionBuild,
     [string]$ReleaseVersion,
@@ -27,11 +30,6 @@ if (-not ($resolvedOutput + [IO.Path]::DirectorySeparatorChar).StartsWith($allow
     throw "OutputRoot must be inside $allowedRoot"
 }
 
-$soulsRoot = [IO.Path]::GetFullPath($SoulsFormatsNextRoot)
-$soulsProject = Join-Path $soulsRoot "SoulsFormats\SoulsFormats.csproj"
-if (-not (Test-Path -LiteralPath $soulsProject -PathType Leaf)) {
-    throw "SoulsFormatsNEXT project not found: $soulsProject"
-}
 if (-not $SkipClient) {
     if (-not $ClientPath -or -not (Test-Path -LiteralPath $ClientPath -PathType Leaf)) {
         throw "Provide -ClientPath for a release package, or use -SkipClient for a tools-only CI artifact."
@@ -143,11 +141,6 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller boss encounter builder failed." }
 
 $native = Join-Path $work "native"
 New-Item -ItemType Directory -Path $native -Force | Out-Null
-$nativeSource = Join-Path $work 'source-native'
-& $PythonExecutable (Join-Path $PSScriptRoot 'native_source.py') snapshot --souls-root $soulsRoot --output $nativeSource
-if ($LASTEXITCODE -ne 0) { throw 'Native source snapshot failed.' }
-& (Join-Path $PSScriptRoot 'build_native_dependencies.ps1') -SourceDirectory $nativeSource -WorkDirectory (Join-Path $work 'compression-dependencies') -PythonExecutable $PythonExecutable
-$buildSoulsRoot = Join-Path $nativeSource 'SoulsFormatsNEXT'
 $projects = @(
     @{ Project = "tools\bb_enemizer_writer\BBEnemizerWriter.csproj"; Name = "BBEnemizerWriter.exe"; Description = "Bloodborne Enemy Map Writer" },
     @{ Project = "tools\bb_suppression_writer\BBSuppressionWriter.csproj"; Name = "BBSuppressionWriter.exe"; Description = "Bloodborne Vanilla Award Suppression Writer" },
@@ -156,7 +149,7 @@ $projects = @(
     @{ Project = "tools\msbb_miner\MSBBMiner.csproj"; Name = "MSBBMiner.exe"; Description = "Bloodborne Map Inventory Miner" }
 )
 foreach ($item in $projects) {
-    $project = Join-Path $nativeSource $item.Project
+    $project = Join-Path $repo $item.Project
     $publish = Join-Path $native ([IO.Path]::GetFileNameWithoutExtension($item.Name))
     $publishArguments = @(
         'publish', $project, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
@@ -169,11 +162,10 @@ foreach ($item in $projects) {
         "-p:Product=$($versionMetadata.product_name)", "-p:Company=$($versionMetadata.publisher)",
         "-p:Copyright=$($versionMetadata.copyright)",
         "-p:AssemblyTitle=$($item.Description)", "-p:Description=$($item.Description)",
-        "-p:SoulsFormatsNextRoot=$buildSoulsRoot", '-o', $publish, '-v:minimal'
+        '-o', $publish, '-v:minimal'
     )
     & dotnet @publishArguments
     if ($LASTEXITCODE -ne 0) { throw "Native publish failed: $project" }
-    $item.PublishCommand = ConvertTo-Json -InputObject (@('dotnet') + $publishArguments) -Compress
     if (-not (Test-Path -LiteralPath (Join-Path $publish $item.Name) -PathType Leaf)) {
         throw "Native publish did not produce $($item.Name)"
     }
@@ -188,9 +180,24 @@ Copy-Item -LiteralPath (Join-Path $work "boss-dist\BBBossEncounterBuilder") -Des
 foreach ($item in $projects) {
     $publish = Join-Path $native ([IO.Path]::GetFileNameWithoutExtension($item.Name))
     Copy-Item -LiteralPath (Join-Path $publish $item.Name) -Destination $tools
-    $command = $item.PublishCommand
-    & $PythonExecutable (Join-Path $PSScriptRoot 'native_source.py') record --source $nativeSource --binary (Join-Path $tools $item.Name) --command $command
-    if ($LASTEXITCODE -ne 0) { throw 'Native source receipt failed.' }
+}
+$overlayRecord = $null
+if ($OverlayLayerPath) {
+    $overlaySource = [IO.Path]::GetFullPath($OverlayLayerPath)
+    $overlayDestination = Join-Path $tools "bb_tracker_layer"
+    New-Item -ItemType Directory -Path $overlayDestination -Force | Out-Null
+    foreach ($name in "bb_tracker_layer.dll", "VK_LAYER_BB_tracker_overlay.json") {
+        $source = Join-Path $overlaySource $name
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            throw "-OverlayLayerPath has no $name"
+        }
+        Copy-Item -LiteralPath $source -Destination (Join-Path $overlayDestination $name)
+    }
+    $overlayRecord = [ordered]@{
+        path = "tools/bb_tracker_layer"
+        sha256 = (Get-FileHash -LiteralPath (Join-Path $overlayDestination "bb_tracker_layer.dll") -Algorithm SHA256).Hash.ToLowerInvariant()
+        ref = if ($ClientRef) { $ClientRef } else { $null }
+    }
 }
 $clientRecord = $null
 if (-not $SkipClient) {
@@ -245,8 +252,6 @@ if (-not $SkipApworld) {
 # SuppressionBuild is retained for old build callers; no game binder is copied.
 # The launcher reconstructs its reviewed plan from the installed parameters.
 
-& $PythonExecutable (Join-Path $PSScriptRoot 'native_source.py') export --source $nativeSource --output (Join-Path $tools 'source-native')
-if ($LASTEXITCODE -ne 0) { throw 'Native source export failed.' }
 Copy-Item -LiteralPath (Join-Path $repo 'licenses') -Destination (Join-Path $package 'licenses') -Recurse
 & $PythonExecutable (Join-Path $PSScriptRoot 'python_runtime_notices.py') --package $package
 if ($LASTEXITCODE -ne 0) { throw 'Python runtime notice collection failed.' }
@@ -279,6 +284,7 @@ $manifest = [ordered]@{
     runtime_version = $runtimeVersion
     version = $versionMetadata
     client = $clientRecord
+    overlay_layer = $overlayRecord
     files = @($records)
 }
 $manifestJson = $manifest | ConvertTo-Json -Depth 5
@@ -287,6 +293,9 @@ $manifestJson = $manifest | ConvertTo-Json -Depth 5
     $manifestJson,
     [Text.UTF8Encoding]::new($false)
 )
+
+& python (Join-Path $PSScriptRoot 'release_guard.py') $package
+if ($LASTEXITCODE -ne 0) { throw 'Public release blocked: prohibited or uninspectable package content.' }
 
 if (-not $NoArchive) {
     $archive = Join-Path $resolvedOutput "BloodborneAPLauncher-win-x64.zip"

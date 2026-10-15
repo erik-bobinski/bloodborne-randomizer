@@ -28,7 +28,9 @@ class BossActivationTests(unittest.TestCase):
                 # which share a map with a second boss and its completion events.
                 result = guard_shuffled_activation(SimpleNamespace(key=key), original, original)
                 after = event_blocks(result)
-                self.assertIn("WaitFor(" + p.predicate + ");", after[p.health_event])
+                gate = (f"EventFlag({p.entry_event}) && PlayerInMap(23, 0)"
+                        if key == 'darkbeast-paarl' else p.predicate)
+                self.assertIn("WaitFor(" + gate + ");", after[p.health_event])
                 for eid in blocks:
                     if eid not in (0, p.health_event):
                         self.assertEqual(blocks[eid], after[eid])
@@ -66,7 +68,13 @@ class BossActivationTests(unittest.TestCase):
             original = read_blob(BUNDLE, "event/" + p.event_file).decode("utf-8-sig")
             result = event_blocks(guard_shuffled_activation(SimpleNamespace(key=key), original, original))
             self.assertIn(f"SetEventFlag({p.entry_event}, OFF);", result[0])
-            self.assertIn(f"WaitFor(EventFlag({p.start_flag}) && ({p.predicate}));", result[p.entry_event])
+            if key == 'darkbeast-paarl':
+                latch = result[p.entry_event]
+                self.assertLess(latch.index('InArea(10000, 2302811)'),
+                                latch.index(f'WaitFor(EventFlag({p.start_flag}))'))
+                self.assertNotIn('2302812', latch)
+            else:
+                self.assertIn(f"WaitFor(EventFlag({p.start_flag}) && ({p.predicate}));", result[p.entry_event])
 
     @private_inputs
     def test_ebrietas_logarius_phase_rejects_unloaded_zero_but_keeps_death_checks(self):

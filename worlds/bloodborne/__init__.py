@@ -5,7 +5,6 @@ from pathlib import Path
 from random import Random
 from typing import Any, Iterable
 from .data import (
-    ALTERNATE_GAOL_ENTRANCE_NAMES,
     ALTERNATE_GAOL_LOCATION_KEYS,
     ALTERNATE_GAOL_REGIONS,
     ATTIRE_ITEM_KEYS,
@@ -17,8 +16,6 @@ from .data import (
     DLC_LOCATION_KEYS,
     DLC_REGIONS,
     DLC_WEAPON_KEYS,
-    HEMWICK_GATE_ENTRANCE_NAME,
-    HEMWICK_GATE_ENTRANCE_RULE,
     HEMWICK_GATE_ITEM_KEYS,
     SLICE_ENTRANCES,
     SLICE_ITEM_KEYS,
@@ -31,6 +28,7 @@ from .data import (
     ONE_TIME_ENEMY_LOCATION_KEYS,
     QUESTLINE_LOCATION_KEYS,
 )
+from .logic_graph import ALL_NETWORK_LOCATIONS, GraphProfile, active_graph, tracker_logic
 from .model import ItemKind, Rule
 from .resource_data import read_resource_text
 from .runtime_bindings import (
@@ -52,10 +50,6 @@ RUNTIME_BUILD = "bb-0.1.0-r10"
 SUPPRESSION_MANIFEST_FORMAT = "bb-vanilla-suppression-build-v1"
 SUPPRESSION_PLAN_SHA256 = "6d829c91e8c1937ba285b30f7520912750f6337fffcbe756b3d8f1efa877c9ba"
 ID_BASE = 0xBB0000
-ALL_NETWORK_LOCATIONS = tuple(
-    location for location in MODEL.locations
-    if location.key in SLICE_LOCATION_KEYS
-)
 # Historical/default manifest. Opt-in combat checks are published in the
 # datapackage but excluded from the seed unless their option is enabled.
 NETWORK_LOCATIONS = tuple(
@@ -527,6 +521,9 @@ def build_runtime_slot_data(
         str(LOCATION_ID_BY_KEY[key]): {
             "event_flag": binding.event_flag,
             "vanilla_award_suppressed": locations_by_key[key].vanilla_award_suppressed,
+            # Grouping metadata for the client's unchecked-locations list.
+            # Optional on the wire: clients that predate it ignore the key.
+            "region": locations_by_key[key].region,
         }
         for key, binding in active_location_bindings.items()
     }
@@ -906,7 +903,10 @@ else:
     def _rule(rule: Rule, player: int):
         clauses = tuple(tuple(key for key in clause) for clause in rule.any_of)
         names = {item.key: item.name for item in MODEL.items}
-        return lambda state: any(all(state.has(names[key], player) for key in clause) for clause in clauses)
+        check = lambda state: any(all(state.has(names[key], player) for key in clause) for clause in clauses)
+        # Lets tests compare what create_regions installed with the logic graph.
+        check.bb_rule = rule
+        return check
 
     class BloodborneWeb(WebWorld):
         """The WebHost's view of this world.
@@ -988,19 +988,14 @@ else:
             return BloodborneItem(name, classification, ITEM_NAME_TO_ID[name], self.player)
 
         def create_regions(self) -> None:
-            active_regions = set(SLICE_REGIONS)
-            if self._alternate_gaol_enabled():
-                active_regions |= ALTERNATE_GAOL_REGIONS
-            if not self.options.include_dlc:
-                active_regions -= DLC_REGIONS
+            graph = self._active_graph()
             regions = {
                 name: Region(name, self.player, self.multiworld)
-                for name in (*SLICE_REGIONS, *sorted(ALTERNATE_GAOL_REGIONS))
-                if name in active_regions
+                for name in graph.regions
             }
             self.multiworld.regions.extend(regions.values())
             questlines_hold_progression = self._questlines_hold_progression_enabled()
-            for data in self._active_locations():
+            for data in graph.locations:
                 location = BloodborneLocation(self.player, data.name, LOCATION_ID_BY_KEY[data.key], regions[data.region])
                 location.access_rule = _rule(data.rule, self.player)
                 if not questlines_hold_progression and data.key in QUESTLINE_LOCATION_KEYS:
@@ -1020,28 +1015,12 @@ else:
                     event_location.place_locked_item(
                         BloodborneItem(event.name, ItemClassification.progression, None, self.player))
                     regions[data.region].locations.append(event_location)
-            hemwick_gate = self._hemwick_access_gate_enabled()
-            for data in SLICE_ENTRANCES:
-                if data.name in DLC_ENTRANCE_NAMES and not self.options.include_dlc:
-                    continue
+            # The graph has already dropped DLC entrances, added the alternate
+            # gaol routes and substituted the Hemwick-gated rule.
+            for data in graph.entrances:
                 entrance = regions[data.source].create_exit(data.name)
-                if data.name == HEMWICK_GATE_ENTRANCE_NAME and hemwick_gate:
-                    # `data.py` authors the vanilla entrance and states the
-                    # gated shape separately; the option decides which one
-                    # applies, the way the alternate gaol routes decide which
-                    # authored entrances exist at all.
-                    entrance.access_rule = _rule(
-                        HEMWICK_GATE_ENTRANCE_RULE, self.player)
-                else:
-                    entrance.access_rule = _rule(data.rule, self.player)
+                entrance.access_rule = _rule(data.rule, self.player)
                 entrance.connect(regions[data.target])
-            if self._alternate_gaol_enabled():
-                for data in MODEL.entrances:
-                    if data.name not in ALTERNATE_GAOL_ENTRANCE_NAMES:
-                        continue
-                    entrance = regions[data.source].create_exit(data.name)
-                    entrance.access_rule = _rule(data.rule, self.player)
-                    entrance.connect(regions[data.target])
 
         def create_items(self) -> None:
             for key in sorted(STARTING_TOOL_KEYS):
@@ -1055,15 +1034,16 @@ else:
                 )
             )
 
+        def _active_graph(self):
+            return active_graph(GraphProfile(
+                include_dlc=bool(self.options.include_dlc),
+                alternate_gaol=self._alternate_gaol_enabled(),
+                hemwick_gate=self._hemwick_access_gate_enabled(),
+                one_time_enemy_checks=self._one_time_enemy_checks_enabled(),
+            ))
+
         def _active_locations(self):
-            return tuple(
-                location for location in ALL_NETWORK_LOCATIONS
-                if self.options.include_dlc or location.key not in DLC_LOCATION_KEYS
-                if (self._alternate_gaol_enabled()
-                    or location.key not in ALTERNATE_GAOL_LOCATION_KEYS)
-                if (self._one_time_enemy_checks_enabled()
-                    or location.key not in ONE_TIME_ENEMY_LOCATION_KEYS)
-            )
+            return self._active_graph().locations
 
         def _alternate_gaol_enabled(self) -> bool:
             # getattr keeps small unit-test world doubles and old generated
@@ -1216,6 +1196,9 @@ else:
                 "enemizer_seed": seed,
                 "enemizer_rng_version": "slot-v2",
                 "toast_placeholders": self._toast_placeholder_plan(),
+                # docs/SPEC-in-game-tracker.md 5.2. Optional on the wire: a
+                # client without it keeps today's counts-only tracker.
+                "tracker_logic": tracker_logic(self._active_graph()),
                 "category8_awards": {
                     str(ITEM_ID_BY_KEY[row.item_key]): {
                         "item_key": row.item_key,

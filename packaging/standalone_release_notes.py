@@ -4,8 +4,7 @@
 The notes are the ``docs/STANDALONE-CHANGELOG.md`` section for the version
 (``## X.Y.Z ...``; a release candidate ``X.Y.Z-rc.N`` uses the ``X.Y.Z``
 section), followed by the archive's SHA-256, how to verify its attestation,
-and the source the release was built from (the native writers link
-SoulsFormatsNEXT, which is GPL-3.0, so the corresponding source is named).
+and the source the release was built from.
 
 A final release refuses a section still headed "unreleased": the changelog is
 dated in the commit that is tagged. A release candidate is labelled as one.
@@ -25,7 +24,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from standalone_version import parse  # noqa: E402
 
 CHANGELOG = ROOT / "docs" / "STANDALONE-CHANGELOG.md"
-SOULSFORMATS = "https://github.com/soulsmods/SoulsFormatsNEXT"
 _HEADING = re.compile(r"^## (?P<version>\d+\.\d+\.\d+)\b(?P<rest>.*)$", re.MULTILINE)
 
 
@@ -44,7 +42,7 @@ def changelog_section(text: str, version: str) -> tuple[str, str]:
 
 
 def render(*, raw_version: str, changelog: str, archive: str, sha256: str, repository: str,
-           commit: str, run_url: str, souls_pin: str, attested: bool) -> str:
+           commit: str, run_url: str, attested: bool) -> str:
     version = parse(raw_version)
     base = ".".join(str(part) for part in version.file_version_tuple[:3])
     heading, body = changelog_section(changelog, base)
@@ -70,8 +68,8 @@ def render(*, raw_version: str, changelog: str, archive: str, sha256: str, repos
         "## Source",
         "",
         f"- Built by {run_url} from [{commit[:12]}](https://github.com/{repository}/tree/{commit}).",
-        f"- The native writers link [SoulsFormatsNEXT]({SOULSFORMATS}/tree/{souls_pin}) "
-        f"(GPL-3.0) at `{souls_pin}`; see `LICENSING.md` in the package.",
+        "- The native writers read and write the game's formats with BBFormats, the "
+        "MIT-licensed library in `tools/bb_formats`; see `LICENSING.md` in the package.",
         "",
         "This is the standalone randomizer, not the Archipelago launcher. Archipelago "
         "releases are tagged `v*` and are listed separately.",
@@ -86,7 +84,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--repository", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--run-url", required=True)
-    parser.add_argument("--souls-pin", required=True)
     parser.add_argument("--attested", action="store_true")
     parser.add_argument("--changelog", type=Path, default=CHANGELOG)
     parser.add_argument("--output", type=Path, required=True)
@@ -102,7 +99,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                        changelog=args.changelog.read_text(encoding="utf-8"),
                        archive=args.archive.name, sha256=recorded[0],
                        repository=args.repository, commit=args.commit, run_url=args.run_url,
-                       souls_pin=args.souls_pin, attested=args.attested)
+                       attested=args.attested)
     except (OSError, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1

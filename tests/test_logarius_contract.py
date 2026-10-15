@@ -79,7 +79,7 @@ class LogariusContractTests(unittest.TestCase):
     ):
         after = event_blocks(patch_logarius_at_bsb(self.bsb, self.logarius))
         self.assertIn("InArea(10000, 2302805)", after[12301802])
-        self.assertIn("ForceAnimationPlayback(2300800, 7000", after[12301802])
+        self.assertIn("ForceAnimationPlayback(2300800, 0", after[12301802])
         self.assertIn("SetMapSoundState(2303802, Disabled)", after[12304803])
         self.assertIn("CharacterHasSpEffect(2300800, 5633)", after[12304803])
         self.assertIn("SetLockcamSlotNumber(23, 0, 1)", after[12304804])

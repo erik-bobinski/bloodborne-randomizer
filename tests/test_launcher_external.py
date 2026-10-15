@@ -518,6 +518,31 @@ class ExternalArtifactTests(unittest.TestCase):
         self.assertEqual(verified.active_package, active)
         self.assertEqual(len(verified.activation_fingerprint), 64)
 
+    def test_cusa00900_receipt_records_and_verifies_its_own_serial(self):
+        game = self.root / "eu-game"
+        base, patch_dir, mods = (game / "CUSA00900", game / "CUSA00900-patch",
+                                 game / "CUSA00900-mods")
+        for directory in (base, patch_dir, mods):
+            directory.mkdir(parents=True)
+        self.install = GameInstall(game, base, patch_dir, mods, serial="CUSA00900")
+        exported = self.export()
+        self.assertEqual(exported.receipt.game_serial, "CUSA00900")
+        self.activate_copy(exported)
+        verified = verify_external_activation(
+            exported.receipt_path, install=self.install, mods_root=self.mods_root,
+            observed_at=datetime(2026, 9, 22, 12, 1, tzinfo=timezone.utc),
+            allow_live_acceptance_candidate=True,
+        )
+        self.assertEqual(verified.installed_gameparam.read_bytes(), b"generated-binder")
+        # The receipt pins the serial it was exported for.
+        renamed = GameInstall(game, base, patch_dir, mods, serial=SERIAL)
+        with self.assertRaisesRegex(ValidationError, "different game installation"):
+            verify_external_activation(
+                exported.receipt_path, install=renamed, mods_root=self.mods_root,
+                observed_at=datetime(2026, 9, 22, 12, 1, tzinfo=timezone.utc),
+                allow_live_acceptance_candidate=True,
+            )
+
     def test_fingerprint_captures_activation_generation_metadata(self):
         exported = self.export()
         active = self.activate_copy(exported)

@@ -83,7 +83,8 @@ class StandaloneRandomizerTests(unittest.TestCase):
     def test_every_default_and_dlc_location_has_an_explicit_catalog_disposition(self):
         witnessed = 0
         for options in (StandaloneOptions(), StandaloneOptions(include_dlc=True)):
-            _world_module, locations, *_rest = _world(options)
+            _world_module, graph, *_rest = _world(options)
+            locations = graph.locations
             catalog = build_catalog(locations)
             self.assertEqual(len(locations), len(catalog))
             self.assertFalse([row for row in catalog if row.status == "unsupported"])

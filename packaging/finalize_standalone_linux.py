@@ -17,7 +17,8 @@ def digest(path):
 
 
 def finalize(package, output):
-    manifest=check_manifest(package,'1.0.1-rc.1')
+    version=json.loads((package/'package-manifest.json').read_text())['product_version']
+    manifest=check_manifest(package,version)
     if manifest.get('platform')!='linux-x64':raise ValueError('Not a Linux candidate')
     require_clean(package)
     receipt=json.loads((package/'tools/LINUX-BUILD-RECEIPT.json').read_text())

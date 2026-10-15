@@ -75,7 +75,7 @@ def main():
                                              record['protected'], record['terminals'])
             terminal_ids = {row['event_id'] for row in record['terminals']}
             protected = [eid for eid in record['protected'] if eid not in terminal_ids]
-            expected = catalog.recipe(original[filename], source, combined, protected)
+            expected = catalog.recipe(original[filename], source, combined, protected, record['terminals'])
             if expected['fingerprints'] != record['recipe']['fingerprints']:
                 differing = [eid for eid in expected['fingerprints'].keys() | record['recipe']['fingerprints'].keys()
                              if expected['fingerprints'].get(eid) != record['recipe']['fingerprints'].get(eid)]

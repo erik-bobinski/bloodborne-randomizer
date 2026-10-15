@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 PROOF_FILE = Path(__file__).with_suffix('.json')
-PROOF_SHA256 = 'a3790dfba3151081c45d76e48e27c252f5f536e69d3adcf31607f310bd841ede'
+PROOF_SHA256 = 'cd59b139207af851c951f8d86b8a473d01cfd6bb109801d80311933d8e8677ee'
 
 
 def _proof() -> dict:
@@ -27,11 +27,6 @@ def supports_character(arena_key: str, character: str) -> bool:
 
 
 def _destination(proof: dict, arena_key: str) -> dict | None:
-    # Gascoigne and Cleric are in the same m24_01 maps and load the exact
-    # same destination bank. The pinned bank conflict proof therefore applies
-    # to both encounters; actor/geometry support is checked by their adapters.
-    if arena_key == 'father-gascoigne':
-        return proof['destinations']['cleric-beast']
     return proof['destinations'].get(arena_key)
 
 
@@ -47,10 +42,11 @@ def character_ffx_plan(actor: dict, arena_key: str) -> dict:
     requirement = copy.deepcopy(template['requirement_template'])
     requirement.update({key: actor[key] for key in
                         ('source_map', 'source_part', 'source_entity_id')})
-    destination = proof['banks'][target['bank']]
     deliveries, merges = [], []
     for bank, roots in template['bank_roots'].items():
         source = proof['banks'][bank]
+        destination_bank = target.get('character_bank_overrides', {}).get(character, {}).get(bank, target['bank'])
+        destination = proof['banks'][destination_bank]
         deliveries.append({
             'format': 'bb-boss-character-ffx-bank-requirement-v1',
             **{key: actor[key] for key in (
@@ -68,7 +64,7 @@ def character_ffx_plan(actor: dict, arena_key: str) -> dict:
             'required_effect_ids': sorted(root['witness']['effect_id'] for root in roots),
             'policy': 'preserve_destination_union_source_v1',
         })
-        isolation = proof.get('literal_isolation_proofs', {}).get(bank+'->'+target['bank'])
+        isolation = proof.get('literal_isolation_proofs', {}).get(bank+'->'+destination_bank)
         if isolation:
             ids = isolation['excluded_effect_ids']
             if set(ids) & set(merges[-1]['required_effect_ids']):
@@ -87,5 +83,8 @@ def character_ffx_plan(actor: dict, arena_key: str) -> dict:
             'unresolved_direct_roots': template['unresolved_direct_roots'],
             'recursive_fxr_dependencies': 'not-validated',
             'runtime_bank_precedence': 'not-validated',
+            'area_bank_delivery': bool(target.get('character_bank_overrides', {}).get(character)),
+            'subarea_shadowing': ('required-roots-have-different-subarea-variants-runtime-unobserved'
+                                 if target.get('character_bank_overrides', {}).get(character) else 'not-assessed'),
         },
     }

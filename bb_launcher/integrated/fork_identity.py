@@ -33,7 +33,10 @@ UPSTREAM_UPDATE_ENDPOINTS = (
 # check to "any 4laric build".
 SUPPORTED_FORK_BUILDS: frozenset[tuple[str, str]] = frozenset()
 
-SUPPORTED_GAMES = (("CUSA03173", "01.09"),)
+# CUSA00900 1.09 ships the byte-identical eboot.bin the native contract
+# targets, so it is accepted alongside CUSA03173.  Keep in step with
+# ``core.SUPPORTED_SERIALS``.
+SUPPORTED_GAMES = (("CUSA03173", "01.09"), ("CUSA00900", "01.09"))
 SUPPORTED_PLATFORM = "win32-x64"
 SUPPORTED_ACTIVATION_ROUTE = "copy"
 

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- MIT-licensed readers/writers for the Bloodborne file formats our tools use.
+       Written from docs/SPEC-cleanroom-*.md only; see PROVENANCE.md. No SoulsFormats reference. -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RollForward>Major</RollForward>
+    <RootNamespace>BBFormats</RootNamespace>
+    <AssemblyName>BBFormats</AssemblyName>
+  </PropertyGroup>
+</Project>

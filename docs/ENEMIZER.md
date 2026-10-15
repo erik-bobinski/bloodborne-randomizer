@@ -130,7 +130,7 @@ Part's archetype tuple:
 It must preserve the destination's name, entity ID, transform, collision,
 patrol regions, talk ID, event references, draw/display groups, and map-state
 identity. It must register missing character models in the MSBB model table,
-round-trips every modified file through SoulsFormatsNEXT, validates that no
+round-trips every modified file through BBFormats, validates that no
 protected Part field changed in memory, and reopens every output to verify the
 new tuple. It refuses an in-place output root, source-data drift, missing Parts,
 the wrong manifest format, or a command without an explicit `--apply` token.
@@ -139,8 +139,7 @@ alternate-state copy, even though those copies share one randomized target.
 The writer preflights all maps and source tuples before creating any output.
 
 ```powershell
-dotnet run --project tools/bb_enemizer_writer -c Release `
-  -p:SoulsFormatsNextRoot=C:\path\to\SoulsFormatsNEXT -- `
+dotnet run --project tools/bb_enemizer_writer -c Release -- `
   work/enemizer/12345.json C:\path\to\map\MapStudio work/enemizer/12345-map --apply
 ```
 
@@ -239,8 +238,8 @@ original model entry survived the persisted round trip.
 It regenerates the catalogs, runs the 25-seed release gate, creates one
 manifest, runs the guarded map and AI writers, and emits a package-shaped
 `dvdroot_ps4/map/MapStudio` and `dvdroot_ps4/script` tree plus its reports.
-Supply `-ScriptRoot`, `-Gameparam`, and `-Paramdef` as well as the map and
-SoulsFormats paths. Its input catalogs still require the extraction layout
+Supply `-ScriptRoot`, `-Gameparam`, and `-Paramdef` as well as the map
+path. Its input catalogs still require the extraction layout
 documented above. Any failed stage prevents a successful package result.
 The standalone audit enables the same AI gate with `--ai-writer`,
 `--ai-gameparam`, `--ai-paramdef`, and `--ai-scripts`; without those inputs its

@@ -10,6 +10,7 @@ from tools.bb_enemizer.boss_activation import guard_shuffled_activation, arena_e
 from tools.bb_enemizer.boss_canary import event_blocks
 from tools.bb_enemizer.boss_contracts import ARENAS
 from tools.bb_enemizer.inventory import load_slots
+from tools.bb_enemizer.encounter_recipes import reusable_recipes
 from tools.bb_enemizer.scaling import load_params
 from tools.build_boss_encounters import reviewed_compatibility, good_boss_routes, validate_allocations
 from tools.bb_enemizer.good_boss_pool import GOOD_FAMILIES, assign_good_bosses
@@ -123,13 +124,25 @@ class GroupDonorTests(unittest.TestCase):
             for event in ids.event_map().values():
                 self.assertIn(f"WaitFor(EventFlag({arena.health_bar_event}) || EventFlag({arena.completion_event}));", blocks[event])
             bounded = guard_shuffled_activation(arena, self.destinations[arena.key], self.patched(arena, "shadows-of-yharnam"))
-            self.assertIn(arena_entry_predicate(arena.key), bounded)
+            if arena.key == 'darkbeast-paarl':
+                latch = event_blocks(bounded)[12304981]
+                self.assertIn('InArea(10000, 2302811)', latch)
+                self.assertNotIn('2302812', latch)
+                self.assertIn('WaitFor(EventFlag(12304981) && PlayerInMap(23, 0));', bounded)
+            else:
+                self.assertIn(arena_entry_predicate(arena.key), bounded)
 
     def test_new_routes_reach_both_pools_without_excluded_good_donors(self):
         graph, routes = reviewed_compatibility(), good_boss_routes()
+        recipes = reusable_recipes()
         for arena in ARENAS:
-            self.assertEqual(arena in group.portable_group_arenas("living-failures"),
-                             "living-failures" in graph[arena.key])
+            # Expanded routes use canonical transport even where the legacy
+            # group adapter cannot preserve the destination effect bank.
+            self.assertIn("living-failures", graph[arena.key])
+            self.assertIn((arena.key, "living-failures"), recipes)
+            if arena not in group.portable_group_arenas("living-failures"):
+                self.assertEqual("all-boss-owner-admitted-v1",
+                                 recipes[(arena.key, "living-failures")].adapter)
             self.assertIn((arena.key, "shadows-of-yharnam"), routes)
         for arena in ARENAS:
             forbidden = [{(destination, donor)} for destination, donor in routes

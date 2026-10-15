@@ -32,6 +32,10 @@ upstream build files and documentation. The Windows Qt WebView plugin requires
 Microsoft's WebView2 SDK; the installed WebView2 runtime supplies browser
 services. It is not included in this download.
 
-The native AP tools' separate source/build recipes are in
-ap_backend\tools\source-native. The Rust client's source/dependency material
-is in ap_backend\tools\source-client. Those components retain their own terms.
+The current native AP writers use the project's MIT-licensed BBFormats code.
+Their source and Windows/Linux build recipes are in the companion
+Bloodborne build-source archive, alongside the matching Python backend and
+world source. The integrated launcher's companion build-source archive also
+includes those sources and identifies the exact backend build revision.
+The Rust client's source/dependency material is in
+ap_backend\tools\source-client. Those components retain their own terms.

@@ -1,0 +1,1870 @@
+{
+  "format": "bb-chalice-full-bank-validation-v1",
+  "writer_sha256": "85f9b7177c60555480c772f3ad1643f5aa9c6cd4c796e18270eade315e839dd6",
+  "proof_sha256": "cd59b139207af851c951f8d86b8a473d01cfd6bb109801d80311933d8e8677ee",
+  "case_count": 154,
+  "conflict_count": 0,
+  "scope": "Full original bank bytes and isolation closure validated by native writer preflight. Context actors are synthetic; actor transplantation, recursive FXR dependencies and runtime area/subarea precedence are not validated by this report.",
+  "cases": [
+    {
+      "arena": "amygdala",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m33_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "amygdala",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m33_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "amygdala",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m33_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "amygdala",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m33_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "amygdala",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m33_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "amygdala",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m33_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "amygdala",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m33_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "blood-starved-beast",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "blood-starved-beast",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "blood-starved-beast",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "blood-starved-beast",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "blood-starved-beast",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "blood-starved-beast",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "blood-starved-beast",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "celestial-emissary",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "celestial-emissary",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1"
+      ]
+    },
+    {
+      "arena": "celestial-emissary",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1",
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "celestial-emissary",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1",
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "celestial-emissary",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1",
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "celestial-emissary",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1",
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "celestial-emissary",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "cleric-beast",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "cleric-beast",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "cleric-beast",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "cleric-beast",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "cleric-beast",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "cleric-beast",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "cleric-beast",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "darkbeast-paarl",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "darkbeast-paarl",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "darkbeast-paarl",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "darkbeast-paarl",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "darkbeast-paarl",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "darkbeast-paarl",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "darkbeast-paarl",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m23_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ebrietas",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ebrietas",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1"
+      ]
+    },
+    {
+      "arena": "ebrietas",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1",
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ebrietas",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1",
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ebrietas",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1",
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ebrietas",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1",
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ebrietas",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m24_02.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "father-gascoigne",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "father-gascoigne",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "father-gascoigne",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "father-gascoigne",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "father-gascoigne",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "father-gascoigne",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "father-gascoigne",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m24_01.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "gehrman",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "gehrman",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "gehrman",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "gehrman",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "gehrman",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "gehrman",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "gehrman",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "lady-maria",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "lady-maria",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "lady-maria",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "lady-maria",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "lady-maria",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "lady-maria",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "lady-maria",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "laurence",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "laurence",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "laurence",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "laurence",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "laurence",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "laurence",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "laurence",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "living-failures",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "living-failures",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "living-failures",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "living-failures",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "living-failures",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "living-failures",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "living-failures",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m35_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ludwig",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ludwig",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ludwig",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ludwig",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ludwig",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ludwig",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "ludwig",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m34_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "martyr-logarius",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m25_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "martyr-logarius",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m25_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "martyr-logarius",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m25_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "martyr-logarius",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m25_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "martyr-logarius",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m25_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "martyr-logarius",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m25_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "martyr-logarius",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m25_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "micolash",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "micolash",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "micolash",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "micolash",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "micolash",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "micolash",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "micolash",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m26_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "moon-presence",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "moon-presence",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "moon-presence",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "moon-presence",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "moon-presence",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "moon-presence",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "moon-presence",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m21_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "orphan-of-kos",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m36_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "orphan-of-kos",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m36_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "orphan-of-kos",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m36_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "orphan-of-kos",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m36_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "orphan-of-kos",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m36_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "orphan-of-kos",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m36_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "orphan-of-kos",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m36_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "rom",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m32_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "rom",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m32_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "rom",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m32_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "rom",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m32_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "rom",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m32_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "rom",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m32_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "rom",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m32_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m27_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m27_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m27_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m27_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m27_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m27_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m27_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "the-one-reborn",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m28_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "the-one-reborn",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m28_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "the-one-reborn",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m28_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "the-one-reborn",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m28_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "the-one-reborn",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m28_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "the-one-reborn",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m28_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "the-one-reborn",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m28_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "vicar-amelia",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m24_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "vicar-amelia",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m24_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "vicar-amelia",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m24_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1",
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "vicar-amelia",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m24_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1",
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "vicar-amelia",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m24.ffxbnd.dcx",
+        "frpg_sfxbnd_m24_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "vicar-amelia",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m24_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "chalice_destination_literal_isolation_v1",
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "vicar-amelia",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m24_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "character": "c2160",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m22_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "character": "c3050",
+      "conflicts": 0,
+      "required_root_count": 35,
+      "destination_files": [
+        "frpg_sfxbnd_m22_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "character": "c3130",
+      "conflicts": 0,
+      "required_root_count": 12,
+      "destination_files": [
+        "frpg_sfxbnd_m22_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "character": "c5010",
+      "conflicts": 0,
+      "required_root_count": 47,
+      "destination_files": [
+        "frpg_sfxbnd_m22_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "character": "c5040",
+      "conflicts": 0,
+      "required_root_count": 30,
+      "destination_files": [
+        "frpg_sfxbnd_m22_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "character": "c5090",
+      "conflicts": 0,
+      "required_root_count": 16,
+      "destination_files": [
+        "frpg_sfxbnd_m22_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "character": "c7500",
+      "conflicts": 0,
+      "required_root_count": 10,
+      "destination_files": [
+        "frpg_sfxbnd_m22_00.ffxbnd.dcx"
+      ],
+      "policies": [
+        "preserve_destination_union_source_v1"
+      ]
+    }
+  ]
+}

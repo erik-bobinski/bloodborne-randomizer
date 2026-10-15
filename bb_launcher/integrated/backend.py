@@ -209,7 +209,7 @@ class Backend:
     # -- capabilities ----------------------------------------------------------
 
     def _capabilities(self, params: Mapping[str, Any], op_id: str) -> dict[str, Any]:
-        from ..core import APP_VERSION, SERIAL
+        from ..core import APP_VERSION, SERIAL, SUPPORTED_SERIALS
 
         return {
             "protocol": PROTOCOL_VERSION,
@@ -229,7 +229,10 @@ class Backend:
             "build_warning": fork_build_warning(
                 str(params.get("fork_build", {}).get("commit", "")),
                 str(params.get("fork_build", {}).get("executable_sha256", ""))),
+            # Legacy single-serial field kept for older fork builds; "serials"
+            # and "games" list every accepted title ID.
             "serial": SERIAL,
+            "serials": list(SUPPORTED_SERIALS),
             "app_version": APP_VERSION,
         }
 

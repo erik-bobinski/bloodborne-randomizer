@@ -33,6 +33,7 @@ from .gascoigne_contract import (
 )
 from .model import Archetype, Slot, Swap
 from .scaling import plan_scaling
+from .phase_health import loaded_phase_health
 
 BUNDLE = Path(__file__).resolve().parents[2] / "research" / "bb_inputs.db"
 GASCOIGNE_EVENT_SOURCE = "event/m24_01_00_00.emevd.dcx.js"
@@ -229,10 +230,7 @@ def _retired(arena: ArenaContract) -> set[int]:
 
 
 def _linked_damage_health(body: str, arena: ArenaContract, ids: GascoigneDonorIds) -> str:
-    link = f"    CreateReferredDamagePair({arena.actor}, {ids.beast_entity});"
-    return _replace_once(body, link,
-        f"    SetCharacterInvincibility({ids.beast_entity}, Disabled);\n" + link,
-        "hidden beast must receive linked human damage")
+    return loaded_phase_health(body, arena.actor, ids.beast_entity)
 
 
 def _guard_phase(block: str, arena: ArenaContract, ids: GascoigneDonorIds) -> str:

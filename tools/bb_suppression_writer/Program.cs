@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using SoulsFormats;
+using BBFormats;
 
 if (args.Length == 3 && args[0] == "--suppression-lot-names")
 {
@@ -8,11 +8,17 @@ if (args.Length == 3 && args[0] == "--suppression-lot-names")
     string destination = Path.GetFullPath(args[2]);
     if (StringComparer.OrdinalIgnoreCase.Equals(source, destination) || File.Exists(destination))
         throw new IOException("refusing to overwrite a suppression input or existing output");
-    BND4 binder = BND4.Read(source);
-    PARAM lots = PARAM.Read(RequireSingleFile(binder, "ItemLotParam.param").Bytes);
-    var names = lots.Rows.GroupBy(row => row.ID)
+    Bnd4 binder = Bnd4.Read(source);
+    Param lots = Param.Read(RequireSingleFile(binder, "ItemLotParam.param").Data);
+    var names = lots.Rows.GroupBy(row => row.Id)
         .ToDictionary(group => group.Key.ToString(), group => group.Select(row => row.Name).Distinct().ToArray());
     File.WriteAllText(destination, JsonSerializer.Serialize(names));
+    return 0;
+}
+
+if (args.Length == 5 && args[0] == "--inspect-standalone")
+{
+    StandaloneInspection.Inspect(args[1], args[2], args[3], args[4]);
     return 0;
 }
 
@@ -93,19 +99,19 @@ if (plan.Placeholder.Quantity < 1)
 if (plan.Edits.Count == 0)
     throw new InvalidDataException("plan contains no edits");
 
-BND4 game = BND4.Read(inputPath);
-BND4 defs = BND4.Read(paramdefPath);
-BinderFile itemLotFile = RequireSingleFile(game, "ItemLotParam.param");
-PARAM itemLots = PARAM.Read(itemLotFile.Bytes);
-PARAMDEF definition = ReadMatchingDefinition(defs, itemLots);
-itemLots.ApplyParamdef(definition);
-BinderFile goodsFile = RequireSingleFile(game, "EquipParamGoods.param");
-PARAM goods = PARAM.Read(goodsFile.Bytes);
-PARAMDEF goodsDefinition = ReadMatchingDefinition(defs, goods);
-goods.ApplyParamdef(goodsDefinition);
+Bnd4 game = Bnd4.Read(inputPath);
+Bnd4 defs = Bnd4.Read(paramdefPath);
+Bnd4File itemLotFile = RequireSingleFile(game, "ItemLotParam.param");
+Param itemLots = Param.Read(itemLotFile.Data);
+Paramdef definition = ReadMatchingDefinition(defs, itemLots);
+itemLots.Bind(definition);
+Bnd4File goodsFile = RequireSingleFile(game, "EquipParamGoods.param");
+Param goods = Param.Read(goodsFile.Data);
+Paramdef goodsDefinition = ReadMatchingDefinition(defs, goods);
+goods.Bind(goodsDefinition);
 
 var originalFiles = game.Files.Select(file =>
-    new FileState(file.ID, file.Name, (byte[])file.Bytes.Clone())).ToList();
+    new FileState(file.Id, file.Name, (byte[])file.Data.Clone())).ToList();
 var originalRows = itemLots.Rows.Select(RowState.Capture).ToList();
 var originalGoodsRows = goods.Rows.Select(RowState.Capture).ToList();
 var changes = new List<Applied>();
@@ -119,18 +125,18 @@ foreach (Edit edit in plan.Edits)
         || !Int32.TryParse(edit.GoodsId, out int goodsId)
         || !Int32.TryParse(edit.AcquisitionFlag, out int expectedFlag))
         throw new InvalidDataException($"{edit.ItemKey}: plan contains a non-integer field");
-    List<PARAM.Row> lotRows = itemLots.Rows.Where(row => row.ID == lotId).ToList();
+    List<ParamRow> lotRows = itemLots.Rows.Where(row => row.Id == lotId).ToList();
     if (lotRows.Count != 1)
         throw new InvalidDataException(
             $"{edit.ItemKey}: expected one ItemLotParam row {lotId}, found {lotRows.Count}");
-    PARAM.Row row = lotRows[0];
-    int actualFlag = Convert.ToInt32(RequireCell(row, "getItemFlagId").Value);
+    ParamRow row = lotRows[0];
+    int actualFlag = Convert.ToInt32(RequireCell(row, "getItemFlagId"));
     if (actualFlag != expectedFlag)
         throw new InvalidDataException(
             $"{edit.ItemKey}: row {lotId} flag is {actualFlag}, plan says {expectedFlag}");
     var matchingSlots = Enumerable.Range(1, 8).Where(slot =>
-        Convert.ToInt32(RequireCell(row, $"lotItemCategory{slot:00}").Value) == itemCategory
-        && Convert.ToInt32(RequireCell(row, $"lotItemId{slot:00}").Value) == goodsId).ToList();
+        Convert.ToInt32(RequireCell(row, $"lotItemCategory{slot:00}")) == itemCategory
+        && Convert.ToInt32(RequireCell(row, $"lotItemId{slot:00}")) == goodsId).ToList();
     if (matchingSlots.Count != 1)
         throw new InvalidDataException(
             $"{edit.ItemKey}: row {lotId} has {matchingSlots.Count} matching "
@@ -143,32 +149,32 @@ if (changes.Select(change => change.LotId).Distinct().Count() != changes.Count)
 
 foreach (Applied change in changes)
 {
-    PARAM.Row row = itemLots.Rows.Single(row => row.ID == change.LotId);
-    RequireCell(row, $"lotItemCategory{change.Slot:00}").Value = 4;
-    RequireCell(row, $"lotItemId{change.Slot:00}").Value = placeholderGoods;
-    RequireCell(row, $"lotItemNum{change.Slot:00}").Value = plan.Placeholder.Quantity;
+    ParamRow row = itemLots.Rows.Single(row => row.Id == change.LotId);
+    SetValue(row, $"lotItemCategory{change.Slot:00}", 4);
+    SetValue(row, $"lotItemId{change.Slot:00}", placeholderGoods);
+    SetValue(row, $"lotItemNum{change.Slot:00}", plan.Placeholder.Quantity);
 }
 
 List<HunterToolRequirement> hunterTools = HunterToolRequirements();
 string[] requirementFields = ["properStrength", "properAgility", "properMagic", "properFaith"];
 foreach (HunterToolRequirement tool in hunterTools)
 {
-    List<PARAM.Row> matches = goods.Rows.Where(row => row.ID == tool.GoodsId).ToList();
+    List<ParamRow> matches = goods.Rows.Where(row => row.Id == tool.GoodsId).ToList();
     if (matches.Count != 1)
         throw new InvalidDataException(
             $"{tool.Name}: expected one EquipParamGoods row {tool.GoodsId}, found {matches.Count}");
-    PARAM.Row row = matches[0];
-    int[] actual = requirementFields.Select(field => Convert.ToInt32(RequireCell(row, field).Value)).ToArray();
+    ParamRow row = matches[0];
+    int[] actual = requirementFields.Select(field => Convert.ToInt32(RequireCell(row, field))).ToArray();
     if (!actual.SequenceEqual(tool.OriginalRequirements))
         throw new InvalidDataException(
             $"{tool.Name}: requirement provenance changed for EquipParamGoods {tool.GoodsId}: "
             + $"expected [{String.Join(',', tool.OriginalRequirements)}], found [{String.Join(',', actual)}]");
     foreach (string field in requirementFields)
-        RequireCell(row, field).Value = (byte)0;
+        SetValue(row, field, (byte)0);
 }
-goodsFile.Bytes = goods.Write();
+goodsFile.Data = goods.Write();
 
-itemLotFile.Bytes = itemLots.Write();
+itemLotFile.Data = itemLots.Write();
 Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
 game.Write(outputPath);
 
@@ -188,46 +194,46 @@ return 0;
 
 static void InspectStartingAttire(string inputPath, string paramdefPath)
 {
-    BND4 game = BND4.Read(Path.GetFullPath(inputPath));
-    BND4 defs = BND4.Read(Path.GetFullPath(paramdefPath));
-    BinderFile initFile = RequireSingleFile(game, "CharaInitParam.param");
-    PARAM init = PARAM.Read(initFile.Bytes);
-    init.ApplyParamdef(ReadMatchingDefinition(defs, init));
+    Bnd4 game = Bnd4.Read(Path.GetFullPath(inputPath));
+    Bnd4 defs = Bnd4.Read(Path.GetFullPath(paramdefPath));
+    Bnd4File initFile = RequireSingleFile(game, "CharaInitParam.param");
+    Param init = Param.Read(initFile.Data);
+    init.Bind(ReadMatchingDefinition(defs, init));
     string[] attireFields = ["equip_Helm", "equip_Armer", "equip_Gaunt", "equip_Leg"];
     var referenced = new HashSet<int>();
-    foreach (PARAM.Row row in init.Rows.Where(row =>
-                 (row.ID >= 2000 && row.ID <= 2009) || (row.ID >= 3000 && row.ID <= 3009)))
+    foreach (ParamRow row in init.Rows.Where(row =>
+                 (row.Id >= 2000 && row.Id <= 2009) || (row.Id >= 3000 && row.Id <= 3009)))
     {
-        int[] values = attireFields.Select(field => Convert.ToInt32(RequireCell(row, field).Value)).ToArray();
+        int[] values = attireFields.Select(field => Convert.ToInt32(RequireCell(row, field))).ToArray();
         foreach (int value in values.Where(value => value > 0))
             referenced.Add(value);
-        Console.WriteLine($"CHARA_INIT\t{row.ID}\t{row.Name}\t{String.Join(';', attireFields.Zip(values).Select(pair => $"{pair.First}={pair.Second}"))}");
+        Console.WriteLine($"CHARA_INIT\t{row.Id}\t{row.Name}\t{String.Join(';', attireFields.Zip(values).Select(pair => $"{pair.First}={pair.Second}"))}");
     }
 
-    BinderFile protectorFile = RequireSingleFile(game, "EquipParamProtector.param");
-    PARAM protectors = PARAM.Read(protectorFile.Bytes);
-    protectors.ApplyParamdef(ReadMatchingDefinition(defs, protectors));
+    Bnd4File protectorFile = RequireSingleFile(game, "EquipParamProtector.param");
+    Param protectors = Param.Read(protectorFile.Data);
+    protectors.Bind(ReadMatchingDefinition(defs, protectors));
     string[] slotFields = ["headEquip", "bodyEquip", "armEquip", "legEquip"];
-    foreach (PARAM.Row row in protectors.Rows.Where(row => referenced.Contains(row.ID)))
+    foreach (ParamRow row in protectors.Rows.Where(row => referenced.Contains(row.Id)))
     {
-        Console.WriteLine($"PROTECTOR\t{row.ID}\t{row.Name}\t{String.Join(';', slotFields.Select(field => $"{field}={RequireCell(row, field).Value}"))}");
+        Console.WriteLine($"PROTECTOR\t{row.Id}\t{row.Name}\t{String.Join(';', slotFields.Select(field => $"{field}={RequireCell(row, field)}"))}");
     }
 }
 
 static void InspectStartingAttireCatalog(string inputPath, string paramdefPath)
 {
-    BND4 game = BND4.Read(Path.GetFullPath(inputPath));
-    BND4 defs = BND4.Read(Path.GetFullPath(paramdefPath));
-    PARAM protectors = PARAM.Read(RequireSingleFile(game, "EquipParamProtector.param").Bytes);
-    protectors.ApplyParamdef(ReadMatchingDefinition(defs, protectors));
+    Bnd4 game = Bnd4.Read(Path.GetFullPath(inputPath));
+    Bnd4 defs = Bnd4.Read(Path.GetFullPath(paramdefPath));
+    Param protectors = Param.Read(RequireSingleFile(game, "EquipParamProtector.param").Data);
+    protectors.Bind(ReadMatchingDefinition(defs, protectors));
     string[] slotFields = ["headEquip", "bodyEquip", "armEquip", "legEquip"];
-    foreach (PARAM.Row row in protectors.Rows)
+    foreach (ParamRow row in protectors.Rows)
     {
-        int[] flags = slotFields.Select(field => Convert.ToInt32(RequireCell(row, field).Value)).ToArray();
+        int[] flags = slotFields.Select(field => Convert.ToInt32(RequireCell(row, field))).ToArray();
         if (flags.Count(value => value == 1) != 1 || flags.Any(value => value is not (0 or 1)))
             continue;
         int slot = Array.IndexOf(flags, 1);
-        Console.WriteLine($"PROTECTOR\t{row.ID}\t{slotFields[slot]}\t{row.Name}");
+        Console.WriteLine($"PROTECTOR\t{row.Id}\t{slotFields[slot]}\t{row.Name}");
     }
 }
 
@@ -241,10 +247,10 @@ static void AuditStartingAttireCatalog(string catalogPath, string inputPath, str
     if (rows.Any(row => row.Length != 5))
         throw new InvalidDataException("starting-attire catalog row does not contain five fields");
 
-    BND4 game = BND4.Read(Path.GetFullPath(inputPath));
-    BND4 defs = BND4.Read(Path.GetFullPath(paramdefPath));
-    PARAM protectors = PARAM.Read(RequireSingleFile(game, "EquipParamProtector.param").Bytes);
-    protectors.ApplyParamdef(ReadMatchingDefinition(defs, protectors));
+    Bnd4 game = Bnd4.Read(Path.GetFullPath(inputPath));
+    Bnd4 defs = Bnd4.Read(Path.GetFullPath(paramdefPath));
+    Param protectors = Param.Read(RequireSingleFile(game, "EquipParamProtector.param").Data);
+    protectors.Bind(ReadMatchingDefinition(defs, protectors));
     string[] slots = ["head", "body", "arms", "legs"];
     string[] slotFields = ["headEquip", "bodyEquip", "armEquip", "legEquip"];
     foreach (IGrouping<string, string[]> set in rows.GroupBy(row => row[0]))
@@ -256,13 +262,13 @@ static void AuditStartingAttireCatalog(string catalogPath, string inputPath, str
         {
             if (!Int32.TryParse(piece[1], out int id) || piece[4] != $"1:{id}:1")
                 throw new InvalidDataException($"{set.Key}: invalid protector/grant descriptor {piece[1]}/{piece[4]}");
-            List<PARAM.Row> matches = protectors.Rows.Where(row => row.ID == id).ToList();
+            List<ParamRow> matches = protectors.Rows.Where(row => row.Id == id).ToList();
             if (matches.Count != 1)
                 throw new InvalidDataException($"{set.Key}: expected one EquipParamProtector row {id}");
             int expectedSlot = Array.IndexOf(slots, piece[2]);
             for (int slot = 0; slot < slots.Length; slot++)
             {
-                int actual = Convert.ToInt32(RequireCell(matches[0], slotFields[slot]).Value);
+                int actual = Convert.ToInt32(RequireCell(matches[0], slotFields[slot]));
                 if (actual != (slot == expectedSlot ? 1 : 0))
                     throw new InvalidDataException(
                         $"{set.Key}: protector {id} is not exclusively a {piece[2]} row");
@@ -290,26 +296,26 @@ static void WriteStartingAttireCanary(string inputPath, string paramdefPath,
     string[] attireFields = ["equip_Helm", "equip_Armer", "equip_Gaunt", "equip_Leg"];
     string[] slotFields = ["headEquip", "bodyEquip", "armEquip", "legEquip"];
     int[] protectorIds = rawProtectorIds.Select(Int32.Parse).ToArray();
-    BND4 game = BND4.Read(inputPath);
-    BND4 defs = BND4.Read(Path.GetFullPath(paramdefPath));
-    BinderFile initFile = RequireSingleFile(game, "CharaInitParam.param");
-    PARAM init = PARAM.Read(initFile.Bytes);
-    PARAMDEF initDefinition = ReadMatchingDefinition(defs, init);
-    init.ApplyParamdef(initDefinition);
-    BinderFile protectorFile = RequireSingleFile(game, "EquipParamProtector.param");
-    PARAM protectors = PARAM.Read(protectorFile.Bytes);
-    protectors.ApplyParamdef(ReadMatchingDefinition(defs, protectors));
+    Bnd4 game = Bnd4.Read(inputPath);
+    Bnd4 defs = Bnd4.Read(Path.GetFullPath(paramdefPath));
+    Bnd4File initFile = RequireSingleFile(game, "CharaInitParam.param");
+    Param init = Param.Read(initFile.Data);
+    Paramdef initDefinition = ReadMatchingDefinition(defs, init);
+    init.Bind(initDefinition);
+    Bnd4File protectorFile = RequireSingleFile(game, "EquipParamProtector.param");
+    Param protectors = Param.Read(protectorFile.Data);
+    protectors.Bind(ReadMatchingDefinition(defs, protectors));
 
     for (int index = 0; index < protectorIds.Length; index++)
     {
-        List<PARAM.Row> matches = protectors.Rows.Where(row => row.ID == protectorIds[index]).ToList();
+        List<ParamRow> matches = protectors.Rows.Where(row => row.Id == protectorIds[index]).ToList();
         if (matches.Count != 1)
             throw new InvalidDataException(
                 $"expected one EquipParamProtector row {protectorIds[index]}, found {matches.Count}");
-        PARAM.Row row = matches[0];
+        ParamRow row = matches[0];
         for (int slot = 0; slot < slotFields.Length; slot++)
         {
-            int actual = Convert.ToInt32(RequireCell(row, slotFields[slot]).Value);
+            int actual = Convert.ToInt32(RequireCell(row, slotFields[slot]));
             int expected = slot == index ? 1 : 0;
             if (actual != expected)
                 throw new InvalidDataException(
@@ -317,63 +323,63 @@ static void WriteStartingAttireCanary(string inputPath, string paramdefPath,
         }
     }
 
-    List<PARAM.Row> initialRows = init.Rows.Where(row => row.ID is >= 2000 and <= 2009).ToList();
+    List<ParamRow> initialRows = init.Rows.Where(row => row.Id is >= 2000 and <= 2009).ToList();
     if (initialRows.Count != 10)
         throw new InvalidDataException($"expected ten initial-character rows, found {initialRows.Count}");
     var originalFiles = game.Files.Select(file =>
-        new FileState(file.ID, file.Name, (byte[])file.Bytes.Clone())).ToList();
+        new FileState(file.Id, file.Name, (byte[])file.Data.Clone())).ToList();
     var originalRows = init.Rows.Select(RowState.Capture).ToList();
-    foreach (PARAM.Row row in initialRows)
+    foreach (ParamRow row in initialRows)
         for (int index = 0; index < attireFields.Length; index++)
-            RequireCell(row, attireFields[index]).Value = protectorIds[index];
+            SetValue(row, attireFields[index], protectorIds[index]);
 
-    initFile.Bytes = init.Write();
+    initFile.Data = init.Write();
     Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
     game.Write(outputPath);
 
-    BND4 check = BND4.Read(outputPath);
-    BinderFile checkedInitFile = RequireSingleFile(check, "CharaInitParam.param");
+    Bnd4 check = Bnd4.Read(outputPath);
+    Bnd4File checkedInitFile = RequireSingleFile(check, "CharaInitParam.param");
     for (int index = 0; index < check.Files.Count; index++)
     {
-        BinderFile file = check.Files[index];
+        Bnd4File file = check.Files[index];
         FileState before = originalFiles[index];
-        if (file.ID != before.Id || file.Name != before.Name)
+        if (file.Id != before.Id || file.Name != before.Name)
             throw new InvalidDataException($"round-trip changed binder identity at index {index}");
-        if (file != checkedInitFile && !file.Bytes.SequenceEqual(before.Bytes))
+        if (file != checkedInitFile && !file.Data.SequenceEqual(before.Data))
             throw new InvalidDataException($"round-trip changed unrelated binder file {file.Name}");
     }
-    PARAM checkedInit = PARAM.Read(checkedInitFile.Bytes);
-    checkedInit.ApplyParamdef(initDefinition);
-    var changedRows = initialRows.Select(row => row.ID).ToHashSet();
+    Param checkedInit = Param.Read(checkedInitFile.Data);
+    checkedInit.Bind(initDefinition);
+    var changedRows = initialRows.Select(row => row.Id).ToHashSet();
     if (checkedInit.Rows.Count != originalRows.Count)
         throw new InvalidDataException("round-trip changed CharaInitParam row count");
     for (int index = 0; index < checkedInit.Rows.Count; index++)
     {
-        PARAM.Row row = checkedInit.Rows[index];
+        ParamRow row = checkedInit.Rows[index];
         originalRows[index].RequireEqualExcept(
-            RowState.Capture(row), changedRows.Contains(row.ID)
+            RowState.Capture(row), changedRows.Contains(row.Id)
                 ? attireFields.ToHashSet() : new HashSet<string>(),
-            $"CharaInitParam row {row.ID}");
+            $"CharaInitParam row {row.Id}");
     }
-    foreach (PARAM.Row row in checkedInit.Rows.Where(row => changedRows.Contains(row.ID)))
+    foreach (ParamRow row in checkedInit.Rows.Where(row => changedRows.Contains(row.Id)))
         for (int index = 0; index < attireFields.Length; index++)
-            if (Convert.ToInt32(RequireCell(row, attireFields[index]).Value) != protectorIds[index])
+            if (Convert.ToInt32(RequireCell(row, attireFields[index])) != protectorIds[index])
                 throw new InvalidDataException(
-                    $"initial-character row {row.ID} did not retain {attireFields[index]}={protectorIds[index]}");
+                    $"initial-character row {row.Id} did not retain {attireFields[index]}={protectorIds[index]}");
     Console.WriteLine(
         $"starting_attire_canary={String.Join(',', protectorIds)} rows={changedRows.Count} output={outputPath}");
 }
 
 static void InspectShops(string inputPath, string paramdefPath)
 {
-    BND4 game = BND4.Read(Path.GetFullPath(inputPath));
-    BND4 defs = BND4.Read(Path.GetFullPath(paramdefPath));
-    BinderFile shopFile = RequireSingleFile(game, "ShopLineupParam.param");
-    PARAM shops = PARAM.Read(shopFile.Bytes);
-    shops.ApplyParamdef(ReadMatchingDefinition(defs, shops));
-    foreach (PARAM.Row row in shops.Rows)
+    Bnd4 game = Bnd4.Read(Path.GetFullPath(inputPath));
+    Bnd4 defs = Bnd4.Read(Path.GetFullPath(paramdefPath));
+    Bnd4File shopFile = RequireSingleFile(game, "ShopLineupParam.param");
+    Param shops = Param.Read(shopFile.Data);
+    shops.Bind(ReadMatchingDefinition(defs, shops));
+    foreach (ParamRow row in shops.Rows)
     {
-        Console.WriteLine($"SHOP\t{row.ID}\t{row.Name}\t{String.Join(';', row.Cells.Select(cell => $"{cell.Def.InternalName}={cell.Value}"))}");
+        Console.WriteLine($"SHOP\t{row.Id}\t{row.Name}\t{String.Join(';', row.Values().Select(cell => $"{cell.Name}={cell.Value}"))}");
     }
 }
 
@@ -390,32 +396,32 @@ static void AuditShopGates(string witnessPath, string inputPath, string paramdef
         || gates.Distinct().Count() != 10)
         throw new InvalidDataException("shop witnesses must name every ordinary Bath gate once");
 
-    BND4 game = BND4.Read(Path.GetFullPath(inputPath));
-    BND4 defs = BND4.Read(Path.GetFullPath(paramdefPath));
-    BinderFile shopFile = RequireSingleFile(game, "ShopLineupParam.param");
-    PARAM shops = PARAM.Read(shopFile.Bytes);
-    shops.ApplyParamdef(ReadMatchingDefinition(defs, shops));
+    Bnd4 game = Bnd4.Read(Path.GetFullPath(inputPath));
+    Bnd4 defs = Bnd4.Read(Path.GetFullPath(paramdefPath));
+    Bnd4File shopFile = RequireSingleFile(game, "ShopLineupParam.param");
+    Param shops = Param.Read(shopFile.Data);
+    shops.Bind(ReadMatchingDefinition(defs, shops));
     foreach (string[] fields in witnesses)
     {
         int gate = Int32.Parse(fields[0]);
         int rowId = Int32.Parse(fields[3]);
         int equipType = Int32.Parse(fields[4]);
         int equipId = Int32.Parse(fields[5]);
-        List<PARAM.Row> matches = shops.Rows.Where(row => row.ID == rowId).ToList();
+        List<ParamRow> matches = shops.Rows.Where(row => row.Id == rowId).ToList();
         if (matches.Count != 1)
             throw new InvalidDataException($"gate {gate}: representative row {rowId} is not unique");
-        PARAM.Row row = matches[0];
-        if (Convert.ToInt32(RequireCell(row, "qwcId").Value) != gate
-            || Convert.ToInt32(RequireCell(row, "shopType").Value) != 0
-            || Convert.ToInt32(RequireCell(row, "equipType").Value) != equipType
-            || Convert.ToInt32(RequireCell(row, "equipId").Value) != equipId)
+        ParamRow row = matches[0];
+        if (Convert.ToInt32(RequireCell(row, "qwcId")) != gate
+            || Convert.ToInt32(RequireCell(row, "shopType")) != 0
+            || Convert.ToInt32(RequireCell(row, "equipType")) != equipType
+            || Convert.ToInt32(RequireCell(row, "equipId")) != equipId)
             throw new InvalidDataException(
                 $"gate {gate}: representative row {rowId} no longer matches its stock witness");
     }
     var counts = shops.Rows
-        .Where(row => Convert.ToInt32(RequireCell(row, "shopType").Value) == 0
-            && gates.Contains(Convert.ToInt32(RequireCell(row, "qwcId").Value)))
-        .GroupBy(row => Convert.ToInt32(RequireCell(row, "qwcId").Value))
+        .Where(row => Convert.ToInt32(RequireCell(row, "shopType")) == 0
+            && gates.Contains(Convert.ToInt32(RequireCell(row, "qwcId"))))
+        .GroupBy(row => Convert.ToInt32(RequireCell(row, "qwcId")))
         .ToDictionary(group => group.Key, group => group.Count());
     if (!counts.Keys.ToHashSet().SetEquals(gates))
         throw new InvalidDataException("ordinary Bath gate groups are incomplete in ShopLineupParam");
@@ -561,47 +567,47 @@ static void WriteSeedWeapons(string requestPath, string inputPath, string paramd
         || dropRewrites.Select(edit => edit.Lot.Id).Distinct().Count() != dropRewrites.Count))
         throw new InvalidDataException("enemy drop rewrites contain an invalid or repeated NPC field");
 
-    BND4 game = BND4.Read(inputPath);
-    BND4 defs = BND4.Read(paramdefPath);
-    BinderFile shopFile = RequireSingleFile(game, "ShopLineupParam.param");
-    PARAM shops = PARAM.Read(shopFile.Bytes);
-    PARAMDEF shopDefinition = ReadMatchingDefinition(defs, shops);
-    shops.ApplyParamdef(shopDefinition);
-    BinderFile weaponFile = RequireSingleFile(game, "EquipParamWeapon.param");
-    PARAM weapons = PARAM.Read(weaponFile.Bytes);
-    PARAMDEF weaponDefinition = ReadMatchingDefinition(defs, weapons);
-    weapons.ApplyParamdef(weaponDefinition);
-    BinderFile npcFile = RequireSingleFile(game, "NpcParam.param");
-    PARAM npcs = PARAM.Read(npcFile.Bytes);
-    PARAMDEF npcDefinition = ReadMatchingDefinition(defs, npcs);
-    npcs.ApplyParamdef(npcDefinition);
-    BinderFile itemLotFile = RequireSingleFile(game, "ItemLotParam.param");
-    PARAM itemLots = PARAM.Read(itemLotFile.Bytes);
-    PARAMDEF itemLotDefinition = ReadMatchingDefinition(defs, itemLots);
-    itemLots.ApplyParamdef(itemLotDefinition);
-    BinderFile goodsFile = RequireSingleFile(game, "EquipParamGoods.param");
-    PARAM goods = PARAM.Read(goodsFile.Bytes);
-    PARAMDEF goodsDefinition = ReadMatchingDefinition(defs, goods);
-    goods.ApplyParamdef(goodsDefinition);
-    var itemLotIds = itemLots.Rows.Select(row => row.ID).ToHashSet();
-    var weaponIds = weapons.Rows.Select(row => row.ID).ToHashSet();
+    Bnd4 game = Bnd4.Read(inputPath);
+    Bnd4 defs = Bnd4.Read(paramdefPath);
+    Bnd4File shopFile = RequireSingleFile(game, "ShopLineupParam.param");
+    Param shops = Param.Read(shopFile.Data);
+    Paramdef shopDefinition = ReadMatchingDefinition(defs, shops);
+    shops.Bind(shopDefinition);
+    Bnd4File weaponFile = RequireSingleFile(game, "EquipParamWeapon.param");
+    Param weapons = Param.Read(weaponFile.Data);
+    Paramdef weaponDefinition = ReadMatchingDefinition(defs, weapons);
+    weapons.Bind(weaponDefinition);
+    Bnd4File npcFile = RequireSingleFile(game, "NpcParam.param");
+    Param npcs = Param.Read(npcFile.Data);
+    Paramdef npcDefinition = ReadMatchingDefinition(defs, npcs);
+    npcs.Bind(npcDefinition);
+    Bnd4File itemLotFile = RequireSingleFile(game, "ItemLotParam.param");
+    Param itemLots = Param.Read(itemLotFile.Data);
+    Paramdef itemLotDefinition = ReadMatchingDefinition(defs, itemLots);
+    itemLots.Bind(itemLotDefinition);
+    Bnd4File goodsFile = RequireSingleFile(game, "EquipParamGoods.param");
+    Param goods = Param.Read(goodsFile.Data);
+    Paramdef goodsDefinition = ReadMatchingDefinition(defs, goods);
+    goods.Bind(goodsDefinition);
+    var itemLotIds = itemLots.Rows.Select(row => row.Id).ToHashSet();
+    var weaponIds = weapons.Rows.Select(row => row.Id).ToHashSet();
     if (right.Concat(left).Any(id => !weaponIds.Contains(id)))
         throw new InvalidDataException("starting weapon choices contain an unknown EquipParamWeapon id");
     var originalFiles = game.Files.Select(file =>
-        new FileState(file.ID, file.Name, (byte[])file.Bytes.Clone())).ToList();
+        new FileState(file.Id, file.Name, (byte[])file.Data.Clone())).ToList();
     var originalShopRows = shops.Rows.Select(RowState.Capture).ToDictionary(row => row.Id);
     // Remove only reviewed shop rows; preserve unlock and purchase flags globally.
     foreach (var (id, expected) in insightRows)
     {
-        var row = shops.Rows.SingleOrDefault(row => row.ID == id)
+        var row = shops.Rows.SingleOrDefault(row => row.Id == id)
             ?? throw new InvalidDataException($"missing Insight armor row {id}");
-        if (Convert.ToInt32(RequireCell(row, "equipId").Value) != expected.Equip
-            || Convert.ToInt32(RequireCell(row, "qwcId").Value) != expected.Gate
-            || Convert.ToInt32(RequireCell(row, "shopType").Value) != 5
-            || Convert.ToInt32(RequireCell(row, "equipType").Value) != 1)
+        if (Convert.ToInt32(RequireCell(row, "equipId")) != expected.Equip
+            || Convert.ToInt32(RequireCell(row, "qwcId")) != expected.Gate
+            || Convert.ToInt32(RequireCell(row, "shopType")) != 5
+            || Convert.ToInt32(RequireCell(row, "equipType")) != 1)
             throw new InvalidDataException($"Insight armor source drift at {id}");
     }
-    shops.Rows.RemoveAll(row => insightRows.ContainsKey(row.ID));
+    shops.Rows.RemoveAll(row => insightRows.ContainsKey(row.Id));
     var originalWeaponRows = weapons.Rows.Select(RowState.Capture).ToDictionary(row => row.Id);
     var originalNpcRows = npcs.Rows.Select(RowState.Capture).ToDictionary(row => row.Id);
     // ItemLotParam contains duplicate row IDs (2902000 occurs twice), so this
@@ -612,19 +618,19 @@ static void WriteSeedWeapons(string requestPath, string inputPath, string paramd
         .Concat(new[] { 2010, 2011 }.Zip(left)).ToList();
     foreach ((int rowId, int equipId) in startingAssignments)
     {
-        PARAM.Row row = shops.Rows.Single(candidate => candidate.ID == rowId);
-        RequireCell(row, "equipId").Value = equipId;
+        ParamRow row = shops.Rows.Single(candidate => candidate.Id == rowId);
+        SetValue(row, "equipId", equipId);
     }
     var shopRows = new HashSet<int>();
     if (randomizeShops)
     {
-        foreach (PARAM.Row row in shops.Rows.Where(row =>
-            Convert.ToInt32(RequireCell(row, "shopType").Value) == 0
-            && shopPermutation.ContainsKey(Convert.ToInt32(RequireCell(row, "qwcId").Value))))
+        foreach (ParamRow row in shops.Rows.Where(row =>
+            Convert.ToInt32(RequireCell(row, "shopType")) == 0
+            && shopPermutation.ContainsKey(Convert.ToInt32(RequireCell(row, "qwcId")))))
         {
-            int stockGate = Convert.ToInt32(RequireCell(row, "qwcId").Value);
-            shopRows.Add(row.ID);
-            RequireCell(row, "qwcId").Value = shopPermutation[stockGate];
+            int stockGate = Convert.ToInt32(RequireCell(row, "qwcId"));
+            shopRows.Add(row.Id);
+            SetValue(row, "qwcId", shopPermutation[stockGate]);
         }
         if (shopRows.Count == 0)
             throw new InvalidDataException("ordinary Bath gate permutation matched no ShopLineupParam rows");
@@ -633,58 +639,58 @@ static void WriteSeedWeapons(string requestPath, string inputPath, string paramd
     var requirementRows = new HashSet<int>();
     foreach (int family in families)
     {
-        List<PARAM.Row> rows = weapons.Rows.Where(row => row.ID >= family && row.ID <= family + 1000
-            && (row.ID - family) % 100 == 0).ToList();
+        List<ParamRow> rows = weapons.Rows.Where(row => row.Id >= family && row.Id <= family + 1000
+            && (row.Id - family) % 100 == 0).ToList();
         if (rows.Count is not (1 or 11))
             throw new InvalidDataException(
                 $"weapon family {family} has {rows.Count} reinforcement rows, expected 1 or 11");
-        foreach (PARAM.Row row in rows)
+        foreach (ParamRow row in rows)
         {
-            requirementRows.Add(row.ID);
+            requirementRows.Add(row.Id);
             foreach (string field in requirementFields)
-                RequireCell(row, field).Value = (byte)0;
+                SetValue(row, field, (byte)0);
         }
     }
     var dropRows = new Dictionary<int, HashSet<string>>();
     foreach (EnemyDropAssignment edit in dropAssignments)
     {
-        List<PARAM.Row> matches = npcs.Rows.Where(row => row.ID == edit.NpcParamId).ToList();
+        List<ParamRow> matches = npcs.Rows.Where(row => row.Id == edit.NpcParamId).ToList();
         if (matches.Count != 1)
             throw new InvalidDataException(
                 $"enemy drop assignment expected one NpcParam row {edit.NpcParamId}, found {matches.Count}");
-        PARAM.Row row = matches[0];
-        int actual = Convert.ToInt32(RequireCell(row, edit.DropField).Value);
+        ParamRow row = matches[0];
+        int actual = Convert.ToInt32(RequireCell(row, edit.DropField));
         if (actual != edit.SourceLotId)
             throw new InvalidDataException(
                 $"NpcParam {edit.NpcParamId} {edit.DropField} is {actual}, request says {edit.SourceLotId}");
         if (!itemLotIds.Contains(edit.TargetLotId))
             throw new InvalidDataException($"enemy drop target lot {edit.TargetLotId} does not exist");
-        if (!dropRows.TryGetValue(row.ID, out HashSet<string>? fields))
-            dropRows[row.ID] = fields = [];
+        if (!dropRows.TryGetValue(row.Id, out HashSet<string>? fields))
+            dropRows[row.Id] = fields = [];
         fields.Add(edit.DropField);
-        RequireCell(row, edit.DropField).Value = edit.TargetLotId;
+        SetValue(row, edit.DropField, edit.TargetLotId);
     }
     // GemGenParam is not one of the params this tool opens, so a category-8
     // recipe is proved to exist the way the world's catalog proves it: some
     // vanilla ItemLotParam row already awards it. That is the same evidence
     // the seed generator used to build its pool, and it needs no new input.
     var gemWitnesses = new HashSet<int>();
-    foreach (PARAM.Row row in itemLots.Rows)
+    foreach (ParamRow row in itemLots.Rows)
         for (int slot = 1; slot <= 8; slot++)
-            if (Convert.ToInt32(RequireCell(row, $"lotItemCategory{slot:00}").Value) == 8)
-                gemWitnesses.Add(Convert.ToInt32(RequireCell(row, $"lotItemId{slot:00}").Value));
+            if (Convert.ToInt32(RequireCell(row, $"lotItemCategory{slot:00}")) == 8)
+                gemWitnesses.Add(Convert.ToInt32(RequireCell(row, $"lotItemId{slot:00}")));
     var goodsMaxNum = new Dictionary<int, int>();
-    foreach (PARAM.Row row in goods.Rows)
-        goodsMaxNum.TryAdd(row.ID, Convert.ToInt32(RequireCell(row, "maxNum").Value));
+    foreach (ParamRow row in goods.Rows)
+        goodsMaxNum.TryAdd(row.Id, Convert.ToInt32(RequireCell(row, "maxNum")));
     var newDropLots = new HashSet<int>();
     foreach (EnemyDropRewrite edit in dropRewrites)
     {
-        List<PARAM.Row> matches = npcs.Rows.Where(row => row.ID == edit.NpcParamId).ToList();
+        List<ParamRow> matches = npcs.Rows.Where(row => row.Id == edit.NpcParamId).ToList();
         if (matches.Count != 1)
             throw new InvalidDataException(
                 $"enemy drop rewrite expected one NpcParam row {edit.NpcParamId}, found {matches.Count}");
-        PARAM.Row npcRow = matches[0];
-        int actual = Convert.ToInt32(RequireCell(npcRow, edit.DropField).Value);
+        ParamRow npcRow = matches[0];
+        int actual = Convert.ToInt32(RequireCell(npcRow, edit.DropField));
         if (actual != edit.SourceLotId)
             throw new InvalidDataException(
                 $"NpcParam {edit.NpcParamId} {edit.DropField} is {actual}, request says {edit.SourceLotId}");
@@ -710,7 +716,7 @@ static void WriteSeedWeapons(string requestPath, string inputPath, string paramd
         // rest of the pipeline where it can: tools/build_enemy_drop_catalog.py
         // keys a dict by row id, and the fields it keeps from a source lot are
         // exactly the ones proven identical across every duplicate pair.
-        PARAM.Row template = itemLots.Rows.FirstOrDefault(row => row.ID == edit.SourceLotId)
+        ParamRow template = itemLots.Rows.FirstOrDefault(row => row.Id == edit.SourceLotId)
             ?? throw new InvalidDataException(
                 $"expected an ItemLotParam row {edit.SourceLotId}, found none");
         var usedSlots = new HashSet<int>();
@@ -746,11 +752,7 @@ static void WriteSeedWeapons(string requestPath, string inputPath, string paramd
                         $"enemy drop lot {edit.Lot.Id} uses forbidden category {slot.Category}");
             }
         }
-        var lot = new PARAM.Row(template)
-        {
-            ID = edit.Lot.Id,
-            Name = $"AP enemy drop {edit.NpcParamId} {edit.DropField}",
-        };
+        var lot = template.Clone(edit.Lot.Id, $"AP enemy drop {edit.NpcParamId} {edit.DropField}");
         SetCell(lot, "getItemFlagId", -1);
         SetCell(lot, "cumulateNumFlagId", -1);
         SetCell(lot, "cumulateNumMax", 0);
@@ -776,8 +778,8 @@ static void WriteSeedWeapons(string requestPath, string inputPath, string paramd
         }
         itemLots.Rows.Add(lot);
         newDropLots.Add(edit.Lot.Id);
-        if (!dropRows.TryGetValue(npcRow.ID, out HashSet<string>? rewriteFields))
-            dropRows[npcRow.ID] = rewriteFields = [];
+        if (!dropRows.TryGetValue(npcRow.Id, out HashSet<string>? rewriteFields))
+            dropRows[npcRow.Id] = rewriteFields = [];
         rewriteFields.Add(edit.DropField);
         SetCell(npcRow, edit.DropField, edit.Lot.Id);
     }
@@ -789,10 +791,10 @@ static void WriteSeedWeapons(string requestPath, string inputPath, string paramd
         throw new InvalidDataException("category-8 award table contains invalid or repeated ids");
     foreach (Category8Award award in category8Awards)
     {
-        if (goods.Rows.Any(row => row.ID == award.TokenGoodsId)
-            || itemLots.Rows.Any(row => row.ID == award.ItemLotId))
+        if (goods.Rows.Any(row => row.Id == award.TokenGoodsId)
+            || itemLots.Rows.Any(row => row.Id == award.ItemLotId))
             throw new InvalidDataException($"category-8 award ids collide for {award.ItemKey}");
-        PARAM.Row sourceLot = itemLots.Rows.Single(row => row.ID == award.SourceLotId);
+        ParamRow sourceLot = itemLots.Rows.Single(row => row.Id == award.SourceLotId);
         // The input binder is the suppressed one, so the source lot witnesses
         // the recipe either as the vanilla category-8 row (unsuppressed build)
         // or as the category-4 placeholder the suppression plan wrote over it.
@@ -812,8 +814,8 @@ static void WriteSeedWeapons(string requestPath, string inputPath, string paramd
         bool suppressedRecipe = false;
         for (int slot = 1; slot <= 8; slot++)
         {
-            int sourceCategory = Convert.ToInt32(RequireCell(sourceLot, $"lotItemCategory{slot:00}").Value);
-            int sourceItem = Convert.ToInt32(RequireCell(sourceLot, $"lotItemId{slot:00}").Value);
+            int sourceCategory = Convert.ToInt32(RequireCell(sourceLot, $"lotItemCategory{slot:00}"));
+            int sourceItem = Convert.ToInt32(RequireCell(sourceLot, $"lotItemId{slot:00}"));
             if (sourceCategory == 8 && sourceItem == award.GemgenId)
                 vanillaRecipe = true;
             else if (sourceCategory == 4)
@@ -821,128 +823,128 @@ static void WriteSeedWeapons(string requestPath, string inputPath, string paramd
         }
         if (!vanillaRecipe && !suppressedRecipe)
             throw new InvalidDataException($"{award.ItemKey}: source lot does not witness GemGenParam {award.GemgenId}");
-        var lot = new PARAM.Row(sourceLot) { ID = award.ItemLotId, Name = $"AP {award.ItemKey}" };
-        RequireCell(lot, "getItemFlagId").Value = -1;
-        RequireCell(lot, "lotItemCategory01").Value = (byte)8;
-        RequireCell(lot, "lotItemId01").Value = award.GemgenId;
-        RequireCell(lot, "lotItemNum01").Value = (byte)1;
-        RequireCell(lot, "lotItemBasePoint01").Value = (short)100;
-        RequireCell(lot, "cumulateNumFlagId").Value = -1;
-        RequireCell(lot, "cumulateNumMax").Value = (byte)0;
-        RequireCell(lot, "lotItem_Rarity").Value = (byte)0;
+        var lot = sourceLot.Clone(award.ItemLotId, $"AP {award.ItemKey}");
+        SetValue(lot, "getItemFlagId", -1);
+        SetValue(lot, "lotItemCategory01", (byte)8);
+        SetValue(lot, "lotItemId01", award.GemgenId);
+        SetValue(lot, "lotItemNum01", (byte)1);
+        SetValue(lot, "lotItemBasePoint01", (short)100);
+        SetValue(lot, "cumulateNumFlagId", -1);
+        SetValue(lot, "cumulateNumMax", (byte)0);
+        SetValue(lot, "lotItem_Rarity", (byte)0);
         // A source lot is only a schema/default witness. Some category-8
         // vanilla lots contain additional rewards; carrying those slots into
         // the AP row duplicates unrelated gems/runes (live acceptance caught
         // Communion's source also awarding GemGenParam 123000).
         for (int slot = 1; slot <= 8; slot++)
         {
-            RequireCell(lot, $"cumulateLotPoint{slot:00}").Value = (short)0;
-            RequireCell(lot, $"getItemFlagId{slot:00}").Value = 0;
-            RequireCell(lot, $"enableLuck{slot:00}").Value = (byte)0;
-            RequireCell(lot, $"cumulateReset{slot:00}").Value = (byte)0;
+            SetValue(lot, $"cumulateLotPoint{slot:00}", (short)0);
+            SetValue(lot, $"getItemFlagId{slot:00}", 0);
+            SetValue(lot, $"enableLuck{slot:00}", (byte)0);
+            SetValue(lot, $"cumulateReset{slot:00}", (byte)0);
             if (slot > 1)
             {
-                RequireCell(lot, $"lotItemCategory{slot:00}").Value = (byte)0;
-                RequireCell(lot, $"lotItemId{slot:00}").Value = 0;
-                RequireCell(lot, $"lotItemNum{slot:00}").Value = (byte)0;
-                RequireCell(lot, $"lotItemBasePoint{slot:00}").Value = (short)0;
+                SetValue(lot, $"lotItemCategory{slot:00}", (byte)0);
+                SetValue(lot, $"lotItemId{slot:00}", 0);
+                SetValue(lot, $"lotItemNum{slot:00}", (byte)0);
+                SetValue(lot, $"lotItemBasePoint{slot:00}", (short)0);
             }
         }
         itemLots.Rows.Add(lot);
-        PARAM.Row pebble = goods.Rows.Single(row => row.ID == 1120);
-        var token = new PARAM.Row(pebble) { ID = award.TokenGoodsId, Name = $"AP incoming {award.ItemKey}" };
-        RequireCell(token, "maxNum").Value = (byte)99;
-        RequireCell(token, "maxRepositoryNum").Value = (short)0;
-        RequireCell(token, "isDeposit").Value = (byte)0;
+        ParamRow pebble = goods.Rows.Single(row => row.Id == 1120);
+        var token = pebble.Clone(award.TokenGoodsId, $"AP incoming {award.ItemKey}");
+        SetValue(token, "maxNum", (byte)99);
+        SetValue(token, "maxRepositoryNum", (short)0);
+        SetValue(token, "isDeposit", (byte)0);
         goods.Rows.Add(token);
     }
-    shopFile.Bytes = shops.Write();
-    weaponFile.Bytes = weapons.Write();
-    npcFile.Bytes = npcs.Write();
-    itemLotFile.Bytes = itemLots.Write();
-    goodsFile.Bytes = goods.Write();
+    shopFile.Data = shops.Write();
+    weaponFile.Data = weapons.Write();
+    npcFile.Data = npcs.Write();
+    itemLotFile.Data = itemLots.Write();
+    goodsFile.Data = goods.Write();
     Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
     game.Write(outputPath);
 
-    BND4 check = BND4.Read(outputPath);
-    BinderFile checkedShopFile = RequireSingleFile(check, "ShopLineupParam.param");
-    BinderFile checkedWeaponFile = RequireSingleFile(check, "EquipParamWeapon.param");
-    BinderFile checkedNpcFile = RequireSingleFile(check, "NpcParam.param");
-    BinderFile checkedItemLotFile = RequireSingleFile(check, "ItemLotParam.param");
-    BinderFile checkedGoodsFile = RequireSingleFile(check, "EquipParamGoods.param");
+    Bnd4 check = Bnd4.Read(outputPath);
+    Bnd4File checkedShopFile = RequireSingleFile(check, "ShopLineupParam.param");
+    Bnd4File checkedWeaponFile = RequireSingleFile(check, "EquipParamWeapon.param");
+    Bnd4File checkedNpcFile = RequireSingleFile(check, "NpcParam.param");
+    Bnd4File checkedItemLotFile = RequireSingleFile(check, "ItemLotParam.param");
+    Bnd4File checkedGoodsFile = RequireSingleFile(check, "EquipParamGoods.param");
     for (int index = 0; index < check.Files.Count; index++)
     {
-        BinderFile file = check.Files[index];
+        Bnd4File file = check.Files[index];
         FileState before = originalFiles[index];
-        if (file.ID != before.Id || file.Name != before.Name)
+        if (file.Id != before.Id || file.Name != before.Name)
             throw new InvalidDataException($"round-trip changed binder identity at index {index}");
         if (file != checkedShopFile && file != checkedWeaponFile && file != checkedNpcFile
             && file != checkedItemLotFile && file != checkedGoodsFile
-            && !file.Bytes.SequenceEqual(before.Bytes))
+            && !file.Data.SequenceEqual(before.Data))
             throw new InvalidDataException($"round-trip changed unrelated binder file {file.Name}");
     }
-    PARAM checkedShops = PARAM.Read(checkedShopFile.Bytes);
-    checkedShops.ApplyParamdef(shopDefinition);
-    if (!checkedShops.Rows.Select(row => row.ID).ToHashSet().SetEquals(
+    Param checkedShops = Param.Read(checkedShopFile.Data);
+    checkedShops.Bind(shopDefinition);
+    if (!checkedShops.Rows.Select(row => row.Id).ToHashSet().SetEquals(
             originalShopRows.Keys.Where(id => !insightRows.ContainsKey(id))))
         throw new InvalidDataException("Insight suppression changed unexpected shop row IDs");
     var startingRows = startingAssignments.Select(pair => pair.First).ToHashSet();
-    foreach (PARAM.Row row in checkedShops.Rows)
+    foreach (ParamRow row in checkedShops.Rows)
     {
         var allowed = new HashSet<string>();
-        if (startingRows.Contains(row.ID))
+        if (startingRows.Contains(row.Id))
             allowed.Add("equipId");
-        if (shopRows.Contains(row.ID))
+        if (shopRows.Contains(row.Id))
             allowed.Add("qwcId");
-        originalShopRows[row.ID].RequireEqualExcept(
+        originalShopRows[row.Id].RequireEqualExcept(
             RowState.Capture(row), allowed,
-            $"ShopLineupParam row {row.ID}");
+            $"ShopLineupParam row {row.Id}");
     }
     foreach ((int rowId, int equipId) in startingAssignments)
     {
-        PARAM.Row row = checkedShops.Rows.Single(candidate => candidate.ID == rowId);
-        if (Convert.ToInt32(RequireCell(row, "equipId").Value) != equipId)
+        ParamRow row = checkedShops.Rows.Single(candidate => candidate.Id == rowId);
+        if (Convert.ToInt32(RequireCell(row, "equipId")) != equipId)
             throw new InvalidDataException($"starting row {rowId} did not retain equipId {equipId}");
     }
     if (randomizeShops)
     {
-        foreach (PARAM.Row row in checkedShops.Rows.Where(row => shopRows.Contains(row.ID)))
+        foreach (ParamRow row in checkedShops.Rows.Where(row => shopRows.Contains(row.Id)))
         {
-            int originalGate = Convert.ToInt32(originalShopRows[row.ID].Cells["qwcId"]);
-            int actualGate = Convert.ToInt32(RequireCell(row, "qwcId").Value);
+            int originalGate = Convert.ToInt32(originalShopRows[row.Id].Cells["qwcId"]);
+            int actualGate = Convert.ToInt32(RequireCell(row, "qwcId"));
             if (actualGate != shopPermutation[originalGate])
-                throw new InvalidDataException($"shop row {row.ID} did not retain its shuffled gate");
+                throw new InvalidDataException($"shop row {row.Id} did not retain its shuffled gate");
         }
     }
-    PARAM checkedWeapons = PARAM.Read(checkedWeaponFile.Bytes);
-    checkedWeapons.ApplyParamdef(weaponDefinition);
-    foreach (PARAM.Row row in checkedWeapons.Rows)
+    Param checkedWeapons = Param.Read(checkedWeaponFile.Data);
+    checkedWeapons.Bind(weaponDefinition);
+    foreach (ParamRow row in checkedWeapons.Rows)
     {
-        originalWeaponRows[row.ID].RequireEqualExcept(
-            RowState.Capture(row), requirementRows.Contains(row.ID)
+        originalWeaponRows[row.Id].RequireEqualExcept(
+            RowState.Capture(row), requirementRows.Contains(row.Id)
                 ? requirementFields.ToHashSet() : new HashSet<string>(),
-            $"EquipParamWeapon row {row.ID}");
-        if (requirementRows.Contains(row.ID)
-            && requirementFields.Any(field => Convert.ToInt32(RequireCell(row, field).Value) != 0))
-            throw new InvalidDataException($"weapon row {row.ID} retained a stat requirement");
+            $"EquipParamWeapon row {row.Id}");
+        if (requirementRows.Contains(row.Id)
+            && requirementFields.Any(field => Convert.ToInt32(RequireCell(row, field)) != 0))
+            throw new InvalidDataException($"weapon row {row.Id} retained a stat requirement");
     }
-    PARAM checkedNpcs = PARAM.Read(checkedNpcFile.Bytes);
-    checkedNpcs.ApplyParamdef(npcDefinition);
-    foreach (PARAM.Row row in checkedNpcs.Rows)
+    Param checkedNpcs = Param.Read(checkedNpcFile.Data);
+    checkedNpcs.Bind(npcDefinition);
+    foreach (ParamRow row in checkedNpcs.Rows)
     {
-        HashSet<string> allowed = dropRows.GetValueOrDefault(row.ID) ?? [];
-        originalNpcRows[row.ID].RequireEqualExcept(
-            RowState.Capture(row), allowed, $"NpcParam row {row.ID}");
+        HashSet<string> allowed = dropRows.GetValueOrDefault(row.Id) ?? [];
+        originalNpcRows[row.Id].RequireEqualExcept(
+            RowState.Capture(row), allowed, $"NpcParam row {row.Id}");
     }
     foreach (EnemyDropAssignment edit in dropAssignments)
     {
-        PARAM.Row row = checkedNpcs.Rows.Single(candidate => candidate.ID == edit.NpcParamId);
-        if (Convert.ToInt32(RequireCell(row, edit.DropField).Value) != edit.TargetLotId)
+        ParamRow row = checkedNpcs.Rows.Single(candidate => candidate.Id == edit.NpcParamId);
+        if (Convert.ToInt32(RequireCell(row, edit.DropField)) != edit.TargetLotId)
             throw new InvalidDataException(
                 $"NpcParam {edit.NpcParamId} did not retain {edit.DropField}={edit.TargetLotId}");
     }
-    PARAM checkedLots = PARAM.Read(checkedItemLotFile.Bytes);
-    checkedLots.ApplyParamdef(itemLotDefinition);
+    Param checkedLots = Param.Read(checkedItemLotFile.Data);
+    checkedLots.Bind(itemLotDefinition);
     // Nothing in this entry point edits a vanilla ItemLotParam row: fixed
     // treasure and the vanilla suppression plan own many of them. Prove that
     // the only difference is exactly the rows this request declared.
@@ -953,13 +955,13 @@ static void WriteSeedWeapons(string requestPath, string inputPath, string paramd
     for (int index = 0; index < originalLotRows.Count; index++)
         originalLotRows[index].RequireEqual(
             RowState.Capture(checkedLots.Rows[index]),
-            $"ItemLotParam row {checkedLots.Rows[index].ID}");
-    if (!checkedLots.Rows.Skip(originalLotRows.Count).Select(row => row.ID).ToHashSet()
+            $"ItemLotParam row {checkedLots.Rows[index].Id}");
+    if (!checkedLots.Rows.Skip(originalLotRows.Count).Select(row => row.Id).ToHashSet()
             .SetEquals(expectedNewLots))
         throw new InvalidDataException("seed parameter write changed the ItemLotParam row set");
     foreach (EnemyDropRewrite edit in dropRewrites)
     {
-        PARAM.Row lot = checkedLots.Rows.Single(row => row.ID == edit.Lot.Id);
+        ParamRow lot = checkedLots.Rows.Single(row => row.Id == edit.Lot.Id);
         var declared = edit.Lot.Slots.ToDictionary(slot => slot.Slot);
         if (!CellEquals(lot, "getItemFlagId", -1)
             || !CellEquals(lot, "cumulateNumFlagId", -1)
@@ -980,82 +982,72 @@ static void WriteSeedWeapons(string requestPath, string inputPath, string paramd
                 throw new InvalidDataException(
                     $"enemy drop lot {edit.Lot.Id} slot {slot} failed round-trip verification");
         }
-        PARAM.Row npcRow = checkedNpcs.Rows.Single(row => row.ID == edit.NpcParamId);
-        if (Convert.ToInt32(RequireCell(npcRow, edit.DropField).Value) != edit.Lot.Id)
+        ParamRow npcRow = checkedNpcs.Rows.Single(row => row.Id == edit.NpcParamId);
+        if (Convert.ToInt32(RequireCell(npcRow, edit.DropField)) != edit.Lot.Id)
             throw new InvalidDataException(
                 $"NpcParam {edit.NpcParamId} did not retain {edit.DropField}={edit.Lot.Id}");
     }
-    PARAM checkedGoods = PARAM.Read(checkedGoodsFile.Bytes);
-    checkedGoods.ApplyParamdef(goodsDefinition);
+    Param checkedGoods = Param.Read(checkedGoodsFile.Data);
+    checkedGoods.Bind(goodsDefinition);
     foreach (Category8Award award in category8Awards)
     {
-        PARAM.Row lot = checkedLots.Rows.Single(row => row.ID == award.ItemLotId);
-        if (Convert.ToInt32(RequireCell(lot, "lotItemCategory01").Value) != 8
-            || Convert.ToInt32(RequireCell(lot, "lotItemId01").Value) != award.GemgenId
-            || Convert.ToInt32(RequireCell(lot, "lotItemNum01").Value) != 1
-            || Convert.ToInt32(RequireCell(lot, "lotItemBasePoint01").Value) != 100
+        ParamRow lot = checkedLots.Rows.Single(row => row.Id == award.ItemLotId);
+        if (Convert.ToInt32(RequireCell(lot, "lotItemCategory01")) != 8
+            || Convert.ToInt32(RequireCell(lot, "lotItemId01")) != award.GemgenId
+            || Convert.ToInt32(RequireCell(lot, "lotItemNum01")) != 1
+            || Convert.ToInt32(RequireCell(lot, "lotItemBasePoint01")) != 100
             || Enumerable.Range(2, 7).Any(slot =>
-                Convert.ToInt32(RequireCell(lot, $"lotItemCategory{slot:00}").Value) != 0
-                || Convert.ToInt32(RequireCell(lot, $"lotItemId{slot:00}").Value) != 0
-                || Convert.ToInt32(RequireCell(lot, $"lotItemNum{slot:00}").Value) != 0
-                || Convert.ToInt32(RequireCell(lot, $"lotItemBasePoint{slot:00}").Value) != 0)
+                Convert.ToInt32(RequireCell(lot, $"lotItemCategory{slot:00}")) != 0
+                || Convert.ToInt32(RequireCell(lot, $"lotItemId{slot:00}")) != 0
+                || Convert.ToInt32(RequireCell(lot, $"lotItemNum{slot:00}")) != 0
+                || Convert.ToInt32(RequireCell(lot, $"lotItemBasePoint{slot:00}")) != 0)
             || Enumerable.Range(1, 8).Any(slot =>
-                Convert.ToInt32(RequireCell(lot, $"cumulateLotPoint{slot:00}").Value) != 0
-                || Convert.ToInt32(RequireCell(lot, $"getItemFlagId{slot:00}").Value) != 0
-                || Convert.ToInt32(RequireCell(lot, $"enableLuck{slot:00}").Value) != 0
-                || Convert.ToInt32(RequireCell(lot, $"cumulateReset{slot:00}").Value) != 0)
-            || Convert.ToInt32(RequireCell(lot, "getItemFlagId").Value) != -1
-            || Convert.ToInt32(RequireCell(lot, "cumulateNumFlagId").Value) != -1
-            || Convert.ToInt32(RequireCell(lot, "cumulateNumMax").Value) != 0
-            || Convert.ToInt32(RequireCell(lot, "lotItem_Rarity").Value) != 0)
+                Convert.ToInt32(RequireCell(lot, $"cumulateLotPoint{slot:00}")) != 0
+                || Convert.ToInt32(RequireCell(lot, $"getItemFlagId{slot:00}")) != 0
+                || Convert.ToInt32(RequireCell(lot, $"enableLuck{slot:00}")) != 0
+                || Convert.ToInt32(RequireCell(lot, $"cumulateReset{slot:00}")) != 0)
+            || Convert.ToInt32(RequireCell(lot, "getItemFlagId")) != -1
+            || Convert.ToInt32(RequireCell(lot, "cumulateNumFlagId")) != -1
+            || Convert.ToInt32(RequireCell(lot, "cumulateNumMax")) != 0
+            || Convert.ToInt32(RequireCell(lot, "lotItem_Rarity")) != 0)
             throw new InvalidDataException($"{award.ItemKey}: category-8 lot failed round-trip verification");
-        PARAM.Row token = checkedGoods.Rows.Single(row => row.ID == award.TokenGoodsId);
-        if (Convert.ToInt32(RequireCell(token, "isDeposit").Value) != 0)
+        ParamRow token = checkedGoods.Rows.Single(row => row.Id == award.TokenGoodsId);
+        if (Convert.ToInt32(RequireCell(token, "isDeposit")) != 0)
             throw new InvalidDataException($"{award.ItemKey}: token remained depositable");
     }
     Console.WriteLine($"starting_weapons={string.Join(',', right)} firearms={string.Join(',', left)} requirement_rows={requirementRows.Count} shop_rows={shopRows.Count} insight_armor_rows_removed={insightRows.Count} enemy_drop_rows={dropRows.Count} enemy_drop_fields={dropAssignments.Count + dropRewrites.Count} enemy_drop_new_lots={newDropLots.Count} output={outputPath}");
 }
 
-static BinderFile RequireSingleFile(BND4 binder, string suffix)
+static Bnd4File RequireSingleFile(Bnd4 binder, string suffix)
 {
-    List<BinderFile> matches = binder.Files.Where(file =>
+    List<Bnd4File> matches = binder.Files.Where(file =>
         file.Name is not null && file.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).ToList();
     if (matches.Count != 1)
         throw new InvalidDataException($"expected one binder file ending {suffix}, found {matches.Count}");
     return matches[0];
 }
 
-static PARAMDEF ReadMatchingDefinition(BND4 binder, PARAM param)
+static Paramdef ReadMatchingDefinition(Bnd4 binder, Param param) => Paramdef.FindFor(binder, param);
+
+static object RequireCell(ParamRow row, string name) => row.Has(name)
+    ? row[name]
+    : throw new InvalidDataException($"ItemLotParam row {row.Id} has no field {name}");
+
+static void SetValue(ParamRow row, string name, object value)
 {
-    var candidates = new List<PARAMDEF>();
-    foreach (BinderFile file in binder.Files)
-    {
-        if (file.Name is null || !file.Name.EndsWith(".paramdef", StringComparison.OrdinalIgnoreCase))
-            continue;
-        PARAMDEF definition = PARAMDEF.Read(file.Bytes);
-        if (definition.ParamType == param.ParamType
-            && definition.DataVersion == param.ParamdefDataVersion
-            && (param.DetectedSize == -1 || definition.GetRowSize() == param.DetectedSize))
-            candidates.Add(definition);
-    }
-    if (candidates.Count != 1)
-        throw new InvalidDataException(
-            $"expected one matching PARAMDEF for {param.ParamType}, found {candidates.Count}");
-    return candidates[0];
+    if (!row.Has(name))
+        throw new InvalidDataException($"ItemLotParam row {row.Id} has no field {name}");
+    row[name] = value;
 }
 
-static PARAM.Cell RequireCell(PARAM.Row row, string name) => row[name]
-    ?? throw new InvalidDataException($"ItemLotParam row {row.ID} has no field {name}");
-
-// PARAM cells are strongly typed by their PARAMDEF, and the same logical field
+// Param cells are strongly typed by their Paramdef, and the same logical field
 // is a different CLR type in different params (lotItemCategory is a one-byte
 // cell whose vanilla "nothing" value reads back as -1 or 255 depending on the
 // def's signedness). Write and compare through the cell's own type so a
 // rewritten row is byte-identical to what the def says it should be.
-static void SetCell(PARAM.Row row, string name, int value)
+static void SetCell(ParamRow row, string name, int value)
 {
-    PARAM.Cell cell = RequireCell(row, name);
-    object current = cell.Value;
+    object current = RequireCell(row, name);
     object next;
     if (current is byte) next = unchecked((byte)value);
     else if (current is sbyte) next = unchecked((sbyte)value);
@@ -1065,12 +1057,12 @@ static void SetCell(PARAM.Row row, string name, int value)
     else if (current is int) next = value;
     else throw new InvalidDataException(
         $"unsupported cell type {current.GetType().Name} for {name}");
-    cell.Value = next;
+    row[name] = next;
 }
 
-static bool CellEquals(PARAM.Row row, string name, int value)
+static bool CellEquals(ParamRow row, string name, int value)
 {
-    object current = RequireCell(row, name).Value;
+    object current = RequireCell(row, name);
     if (current is byte cellByte) return cellByte == unchecked((byte)value);
     if (current is sbyte cellSByte) return cellSByte == unchecked((sbyte)value);
     if (current is ushort cellUShort) return cellUShort == unchecked((ushort)value);
@@ -1082,8 +1074,8 @@ static bool CellEquals(PARAM.Row row, string name, int value)
 
 static void VerifyOutput(
     string outputPath,
-    PARAMDEF definition,
-    PARAMDEF goodsDefinition,
+    Paramdef definition,
+    Paramdef goodsDefinition,
     List<FileState> originalFiles,
     List<RowState> originalRows,
     List<RowState> originalGoodsRows,
@@ -1092,34 +1084,34 @@ static void VerifyOutput(
     int placeholderGoods,
     int placeholderQuantity)
 {
-    BND4 output = BND4.Read(outputPath);
+    Bnd4 output = Bnd4.Read(outputPath);
     if (output.Files.Count != originalFiles.Count)
         throw new InvalidDataException("round-trip changed the binder file count");
-    BinderFile itemLotFile = RequireSingleFile(output, "ItemLotParam.param");
-    BinderFile goodsFile = RequireSingleFile(output, "EquipParamGoods.param");
+    Bnd4File itemLotFile = RequireSingleFile(output, "ItemLotParam.param");
+    Bnd4File goodsFile = RequireSingleFile(output, "EquipParamGoods.param");
     for (int index = 0; index < output.Files.Count; index++)
     {
-        BinderFile file = output.Files[index];
+        Bnd4File file = output.Files[index];
         FileState before = originalFiles[index];
-        if (file.ID != before.Id || file.Name != before.Name)
+        if (file.Id != before.Id || file.Name != before.Name)
             throw new InvalidDataException($"round-trip changed binder identity at index {index}");
-        if (file != itemLotFile && file != goodsFile && !file.Bytes.SequenceEqual(before.Bytes))
+        if (file != itemLotFile && file != goodsFile && !file.Data.SequenceEqual(before.Data))
             throw new InvalidDataException($"round-trip changed unrelated binder file {file.Name}");
     }
 
-    PARAM itemLots = PARAM.Read(itemLotFile.Bytes);
-    itemLots.ApplyParamdef(definition);
+    Param itemLots = Param.Read(itemLotFile.Data);
+    itemLots.Bind(definition);
     if (itemLots.Rows.Count != originalRows.Count)
         throw new InvalidDataException("round-trip changed the ItemLotParam row count");
     var changedByLot = changes.ToDictionary(change => change.LotId);
     for (int index = 0; index < itemLots.Rows.Count; index++)
     {
-        PARAM.Row row = itemLots.Rows[index];
+        ParamRow row = itemLots.Rows[index];
         RowState before = originalRows[index];
         RowState after = RowState.Capture(row);
-        if (!changedByLot.TryGetValue(row.ID, out Applied? change))
+        if (!changedByLot.TryGetValue(row.Id, out Applied? change))
         {
-            before.RequireEqual(after, $"unplanned row {row.ID}");
+            before.RequireEqual(after, $"unplanned row {row.Id}");
             continue;
         }
         string field = $"lotItemId{change.Slot:00}";
@@ -1127,19 +1119,19 @@ static void VerifyOutput(
         string quantityField = $"lotItemNum{change.Slot:00}";
         before.RequireEqualExcept(
             after, new HashSet<string> { field, categoryField, quantityField },
-            $"planned row {row.ID}");
-        if (Convert.ToInt32(RequireCell(row, field).Value) != placeholderGoods)
-            throw new InvalidDataException($"row {row.ID}: placeholder was not written");
-        if (Convert.ToInt32(RequireCell(row, categoryField).Value) != 4)
-            throw new InvalidDataException($"row {row.ID}: placeholder category was not written");
-        if (Convert.ToInt32(RequireCell(row, quantityField).Value) != placeholderQuantity)
-            throw new InvalidDataException($"row {row.ID}: placeholder quantity was not written");
-        if (Convert.ToInt32(RequireCell(row, "getItemFlagId").Value) != change.AcquisitionFlag)
-            throw new InvalidDataException($"row {row.ID}: acquisition flag changed");
+            $"planned row {row.Id}");
+        if (Convert.ToInt32(RequireCell(row, field)) != placeholderGoods)
+            throw new InvalidDataException($"row {row.Id}: placeholder was not written");
+        if (Convert.ToInt32(RequireCell(row, categoryField)) != 4)
+            throw new InvalidDataException($"row {row.Id}: placeholder category was not written");
+        if (Convert.ToInt32(RequireCell(row, quantityField)) != placeholderQuantity)
+            throw new InvalidDataException($"row {row.Id}: placeholder quantity was not written");
+        if (Convert.ToInt32(RequireCell(row, "getItemFlagId")) != change.AcquisitionFlag)
+            throw new InvalidDataException($"row {row.Id}: acquisition flag changed");
     }
 
-    PARAM goods = PARAM.Read(goodsFile.Bytes);
-    goods.ApplyParamdef(goodsDefinition);
+    Param goods = Param.Read(goodsFile.Data);
+    goods.Bind(goodsDefinition);
     if (goods.Rows.Count != originalGoodsRows.Count)
         throw new InvalidDataException("round-trip changed the EquipParamGoods row count");
     var changedGoods = hunterTools.ToDictionary(tool => tool.GoodsId);
@@ -1147,18 +1139,18 @@ static void VerifyOutput(
         { "properStrength", "properAgility", "properMagic", "properFaith" };
     for (int index = 0; index < goods.Rows.Count; index++)
     {
-        PARAM.Row row = goods.Rows[index];
+        ParamRow row = goods.Rows[index];
         RowState before = originalGoodsRows[index];
         RowState after = RowState.Capture(row);
-        if (!changedGoods.TryGetValue(row.ID, out HunterToolRequirement? tool))
+        if (!changedGoods.TryGetValue(row.Id, out HunterToolRequirement? tool))
         {
-            before.RequireEqual(after, $"unplanned EquipParamGoods row {row.ID}");
+            before.RequireEqual(after, $"unplanned EquipParamGoods row {row.Id}");
             continue;
         }
-        before.RequireEqualExcept(after, requirementFields, $"Hunter's Tool row {row.ID}");
+        before.RequireEqualExcept(after, requirementFields, $"Hunter's Tool row {row.Id}");
         foreach (string field in requirementFields)
-            if (Convert.ToInt32(RequireCell(row, field).Value) != 0)
-                throw new InvalidDataException($"{tool.Name}: EquipParamGoods {row.ID} retained {field}");
+            if (Convert.ToInt32(RequireCell(row, field)) != 0)
+                throw new InvalidDataException($"{tool.Name}: EquipParamGoods {row.Id} retained {field}");
     }
 }
 
@@ -1223,14 +1215,14 @@ sealed record Category8Award(
     [property: JsonPropertyName("gemgen_id")] int GemgenId,
     [property: JsonPropertyName("ack_flag")] int AckFlag,
     [property: JsonPropertyName("source_lot_id")] int SourceLotId);
-sealed record FileState(int Id, string Name, byte[] Bytes);
+sealed record FileState(int Id, string Name, byte[] Data);
 
 sealed record RowState(int Id, string? Name, Dictionary<string, object> Cells)
 {
-    public static RowState Capture(PARAM.Row row) => new(
-        row.ID,
+    public static RowState Capture(ParamRow row) => new(
+        row.Id,
         row.Name,
-        row.Cells.ToDictionary(cell => cell.Def.InternalName, cell => CopyValue(cell.Value)));
+        row.Values().ToDictionary(cell => cell.Name, cell => CopyValue(cell.Value)));
 
     private static object CopyValue(object value) =>
         value is byte[] bytes ? (byte[])bytes.Clone() : value;
@@ -1243,7 +1235,7 @@ sealed record RowState(int Id, string? Name, Dictionary<string, object> Cells)
     {
         if (Id != after.Id)
             throw new InvalidDataException($"{context}: row id changed {Id} -> {after.Id}");
-        // PARAM round-tripping normalizes an absent row name to the empty
+        // Param round-tripping normalizes an absent row name to the empty
         // string. Treat those two representations as the same identity while
         // still rejecting every substantive rename.
         if (!string.Equals(Name ?? "", after.Name ?? "", StringComparison.Ordinal))

@@ -1,4 +1,3 @@
-# Manual review candidate: automatic push, PR, schedule, and tag triggers are disabled.
 name: site checks
 
 # The guards for the site/ tree, ported from er-archipelago's wizard checks.
@@ -14,6 +13,22 @@ name: site checks
 # the whole reason they were written that way.
 
 on:
+  pull_request:
+    paths:
+      - "worlds/bloodborne/**"
+      - "site/**"
+      - "tools/dump_options_metadata.py"
+      - "tools/build_wizard.py"
+      - "tools/build_check_browser.py"
+      - "tools/gen_latest_json.py"
+      - "tools/install_apworld.py"
+      - "tools/deploy_site.sh"
+      - "release/**"
+      - "examples/**"
+      - "tests/test_site_assets.py"
+      - ".github/workflows/site-checks.yaml"
+  push:
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:

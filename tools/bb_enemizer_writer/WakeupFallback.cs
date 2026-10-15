@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 internal static class WakeupFallback
 {
@@ -35,8 +35,8 @@ internal static class WakeupFallback
     };
     static void Need(bool ok, string message) { if (!ok) throw new InvalidDataException(message); }
     static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-    static EMEVD.Event GetEvent(EMEVD file, long id) {
-        var found = file.Events.Where(e => e.ID == id).ToArray();
+    static EmevdEvent GetEvent(Emevd file, long id) {
+        var found = file.Events.Where(e => e.Id == id).ToArray();
         Need(found.Length == 1, $"expected one EMEVD event {id}");
         return found[0];
     }
@@ -60,10 +60,11 @@ internal static class WakeupFallback
         return rows;
     }
 
-    internal static void Apply(EMEVD original, IReadOnlyList<Row> rows, string expectedBody = BodyFingerprint,
+    // The file is Bloodborne by construction: the reader accepts only that layout,
+    // and its instructions carry no layers.
+    internal static void Apply(Emevd original, IReadOnlyList<Row> rows, string expectedBody = BodyFingerprint,
         string? expectedAmbushBody = AmbushBodyFingerprint)
     {
-        Need(original.Format == EMEVD.Game.Bloodborne, "wakeup fallback requires Bloodborne EMEVD");
         var callee = GetEvent(original, EventId);
         Need(BossCanary.Fingerprint(callee) == expectedBody, "unsupported wakeup initializer body");
         if (rows.Any(r => r.event_id == AmbushEventId)) {
@@ -72,26 +73,25 @@ internal static class WakeupFallback
         }
         Need(callee.Instructions.Count > 9, "wakeup initializer wait template is missing");
         var wait = callee.Instructions[9];
-        Need(wait.Bank == 1001 && wait.ID == 3 && wait.ArgData.SequenceEqual(new byte[] { 0,0,0,0,60,0,0,0 }), "wakeup initializer wait template differs");
-        var zeroWait = new EMEVD.Instruction(wait.Bank, wait.ID, [0,0,0,0,0,0,0,0]) { Layer = wait.Layer };
+        Need(wait.Bank == 1001 && wait.Id == 3 && wait.Args.SequenceEqual(new byte[] { 0,0,0,0,60,0,0,0 }), "wakeup initializer wait template differs");
 
         var constructor = GetEvent(original, 0);
         var planned = rows.ToDictionary(r => r.entity_id, r => r);
         var matched = new Dictionary<int, int>();
         for (int i = 0; i < constructor.Instructions.Count; i++) {
             var ins = constructor.Instructions[i];
-            if (ins.Bank != 2000 || ins.ID != 0 || ins.ArgData.Length < 12) continue;
-            int entity = Arg(ins.ArgData, 2);
+            if (ins.Bank != 2000 || ins.Id != 0 || ins.Args.Length < 12) continue;
+            int entity = Arg(ins.Args, 2);
             if (!planned.ContainsKey(entity)) continue;
             var row = planned[entity];
             var expected = Allowed[row.logical_key];
-            Need(Arg(ins.ArgData, 1) == expected.Event, $"initializer event differs for planned entity {entity}");
-            Need(ins.ArgData.Length == 4 * (3 + expected.Tail.Length) && Arg(ins.ArgData, 0) == expected.Slot
-                && expected.Tail.Select((value, index) => Arg(ins.ArgData, 3 + index) == value).All(ok => ok),
+            Need(Arg(ins.Args, 1) == expected.Event, $"initializer event differs for planned entity {entity}");
+            Need(ins.Args.Length == 4 * (3 + expected.Tail.Length) && Arg(ins.Args, 0) == expected.Slot
+                && expected.Tail.Select((value, index) => Arg(ins.Args, 3 + index) == value).All(ok => ok),
                 $"initializer witness differs for {row.logical_key}");
             Need(!constructor.Parameters.Any(p => p.InstructionIndex == i), $"initializer has event-parameter bindings: {row.logical_key}");
             matched[entity] = matched.GetValueOrDefault(entity) + 1;
-            constructor.Instructions[i] = new EMEVD.Instruction(zeroWait.Bank, zeroWait.ID, zeroWait.ArgData.ToArray()) { Layer = ins.Layer };
+            constructor.Instructions[i] = new EmevdInstruction(wait.Bank, wait.Id, new byte[8]);
         }
         Need(planned.Keys.All(entity => matched.GetValueOrDefault(entity) == 1), "each planned entity must have exactly one native initializer witness");
     }
@@ -108,18 +108,18 @@ internal static class WakeupFallback
         byte[] planBytes = File.ReadAllBytes(planFull), sourceBytes = File.ReadAllBytes(sourceFull);
         var rows = ValidatePlan(System.Text.Encoding.UTF8.GetString(planBytes));
 
-        var original = EMEVD.Read(sourceBytes);
-        var eventIdsBefore = original.Events.Select(e => e.ID).ToArray();
-        var fingerprintsBefore = original.Events.ToDictionary(e => e.ID, BossCanary.Fingerprint);
-        var constructorParametersBefore = GetEvent(original, 0).Parameters.Select(p => (p.InstructionIndex, p.TargetStartByte, p.SourceStartByte, p.ByteCount, p.UnkID)).ToArray();
-        var beforeConstructor = GetEvent(original, 0).Instructions.Select(i => (Bank: i.Bank, ID: i.ID, ArgData: i.ArgData.ToArray(), Layer: i.Layer)).ToArray();
+        var original = Emevd.ReadFile(sourceBytes);
+        var eventIdsBefore = original.Events.Select(e => e.Id).ToArray();
+        var fingerprintsBefore = original.Events.ToDictionary(e => e.Id, BossCanary.Fingerprint);
+        var constructorParametersBefore = GetEvent(original, 0).Parameters.ToArray();
+        var beforeConstructor = GetEvent(original, 0).Instructions.Select(i => (Bank: i.Bank, Id: i.Id, Args: i.Args.ToArray())).ToArray();
         Apply(original, rows);
-        byte[] outputBytes = original.Write();
-        var verified = EMEVD.Read(outputBytes);
-        Need(Equals(verified.Compression, original.Compression), "source EMEVD compression changed");
-        Need(verified.Events.Select(e => e.ID).SequenceEqual(eventIdsBefore), "event IDs/order changed");
+        byte[] outputBytes = EventAccess.Bytes(original);
+        var verified = Emevd.ReadFile(outputBytes);
+        Need(verified.DcxTemplate == original.DcxTemplate, "source EMEVD compression changed");
+        Need(verified.Events.Select(e => e.Id).SequenceEqual(eventIdsBefore), "event IDs/order changed");
         foreach (var e in verified.Events) {
-            if (e.ID != 0) Need(BossCanary.Fingerprint(e) == fingerprintsBefore[e.ID], $"unrelated event changed: {e.ID}");
+            if (e.Id != 0) Need(BossCanary.Fingerprint(e) == fingerprintsBefore[e.Id], $"unrelated event changed: {e.Id}");
         }
         Need(BossCanary.Fingerprint(GetEvent(verified, EventId)) == fingerprintsBefore[EventId], "wakeup callee changed");
         if (rows.Any(r => r.event_id == AmbushEventId))
@@ -128,12 +128,12 @@ internal static class WakeupFallback
         Need(verifiedConstructor.Instructions.Count == beforeConstructor.Length, "constructor instruction count changed");
         for (int i = 0; i < beforeConstructor.Length; i++) {
             var was = beforeConstructor[i]; var now = verifiedConstructor.Instructions[i];
-            bool targeted = was.Bank == 2000 && was.ID == 0 && was.ArgData.Length >= 12
-                && plannedInitializer(rows, Arg(was.ArgData, 1), Arg(was.ArgData, 2));
-            if (targeted) Need(now.Bank == 1001 && now.ID == 3 && now.ArgData.SequenceEqual(new byte[8]) && now.Layer == was.Layer, "wakeup initializer rewrite differs");
-            else Need(now.Bank == was.Bank && now.ID == was.ID && now.ArgData.SequenceEqual(was.ArgData) && now.Layer == was.Layer, $"unrelated constructor instruction changed at {i}");
+            bool targeted = was.Bank == 2000 && was.Id == 0 && was.Args.Length >= 12
+                && plannedInitializer(rows, Arg(was.Args, 1), Arg(was.Args, 2));
+            if (targeted) Need(now.Bank == 1001 && now.Id == 3 && now.Args.SequenceEqual(new byte[8]), "wakeup initializer rewrite differs");
+            else Need(now.Bank == was.Bank && now.Id == was.Id && now.Args.SequenceEqual(was.Args), $"unrelated constructor instruction changed at {i}");
         }
-        Need(verifiedConstructor.Parameters.Select(p => (p.InstructionIndex, p.TargetStartByte, p.SourceStartByte, p.ByteCount, p.UnkID)).SequenceEqual(constructorParametersBefore), "constructor event parameters changed");
+        Need(verifiedConstructor.Parameters.SequenceEqual(constructorParametersBefore), "constructor event parameters changed");
         Directory.CreateDirectory(Path.GetDirectoryName(outputFull)!);
         File.WriteAllBytes(outputFull, outputBytes);
         var report = new { format = Format, applied = true, plan_sha256 = Hash(planBytes), source_event_sha256 = Hash(sourceBytes), output_event_sha256 = Hash(outputBytes), wakeup_fallbacks = rows };
@@ -148,7 +148,7 @@ internal static class WakeupFallback
     internal static int PrintFingerprint(string path, long eventId)
     {
         byte[] bytes = File.ReadAllBytes(path);
-        var file = EMEVD.Read(bytes);
+        var file = Emevd.ReadFile(bytes);
         Console.WriteLine(JsonSerializer.Serialize(new { event_id = eventId, body_fingerprint = BossCanary.Fingerprint(GetEvent(file, eventId)), source_event_sha256 = Hash(bytes) }, Json));
         return 0;
     }

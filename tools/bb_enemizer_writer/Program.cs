@@ -1,6 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 if (args.Length == 5 && args[0] == "--player-inputs")
     return PlayerInputs.Extract(args[1], args[2], args[3], args[4]);
@@ -155,7 +155,7 @@ foreach (Swap swap in manifest.Swaps)
 // map before creating the output root or writing the first file.
 var loadedMaps = new Dictionary<string, (
     string Input,
-    MSBB Msb,
+    Msbb Msb,
     Dictionary<string, PartState> OriginalStates,
     HashSet<string> OriginalModels)>(StringComparer.Ordinal);
 foreach ((string map, List<Change> changes) in changesByMap.OrderBy(entry => entry.Key))
@@ -163,16 +163,16 @@ foreach ((string map, List<Change> changes) in changesByMap.OrderBy(entry => ent
     if (changes.Select(change => change.PartName).Distinct(StringComparer.Ordinal).Count() != changes.Count)
         throw new InvalidDataException($"{map}: duplicate physical destination Part alias");
     string input = ResolveMap(inputRoot, map);
-    MSBB msb = MSBB.Read(input);
+    Msbb msb = Msbb.Read(input);
     var parts = PartsByName(msb);
     var originalStates = parts.ToDictionary(
-        entry => entry.Key, entry => PartState.Capture(entry.Value), StringComparer.Ordinal);
-    var originalModels = msb.Models.Enemies.Select(model => model.Name).ToHashSet(StringComparer.Ordinal);
+        entry => entry.Key, entry => PartState.Capture(msb, entry.Value), StringComparer.Ordinal);
+    var originalModels = EnemyModelNames(msb);
     foreach (Change change in changes)
     {
-        if (!parts.TryGetValue(change.PartName, out MSBB.Part.EnemyBase? part))
+        if (!parts.TryGetValue(change.PartName, out int part))
             throw new InvalidDataException($"{map}: missing Part {change.PartName}");
-        RequireSource(map, part, change.Source);
+        RequireSource(map, msb, part, change.Source);
     }
     loadedMaps.Add(map, (input, msb, originalStates, originalModels));
 }
@@ -181,32 +181,29 @@ Directory.CreateDirectory(outputRoot);
 int mapsWritten = 0, partsWritten = 0, modelsAdded = 0;
 foreach ((string map, List<Change> changes) in changesByMap.OrderBy(entry => entry.Key))
 {
-    (string input, MSBB msb, Dictionary<string, PartState> originalStates,
+    (string input, Msbb msb, Dictionary<string, PartState> originalStates,
         HashSet<string> originalModels) = loadedMaps[map];
     string output = Path.Combine(outputRoot, Path.GetFileName(input));
     var parts = PartsByName(msb);
 
     foreach (Change change in changes)
     {
-        MSBB.Part.EnemyBase part = parts[change.PartName];
-        PartInvariant before = PartInvariant.Capture(part);
-        if (!msb.Models.Enemies.Any(model => model.Name == change.Target.ModelName))
-        {
-            msb.Models.Enemies.Add(new MSBB.Model.Enemy {
-                Name = change.Target.ModelName,
-                SibPath = ""
-            });
-            modelsAdded++;
-        }
-        part.ModelName = change.Target.ModelName;
-        part.NPCParamID = change.Target.NpcParamId;
-        part.ThinkParamID = change.Target.ThinkParamId;
-        part.CharaInitID = change.Target.CharaInitId;
-        before.RequireUnchanged(map, part);
+        int index = parts[change.PartName];
+        PartInvariant before = PartInvariant.Capture(msb, index);
+        // Adding a model renumbers model references only; part indices are unchanged.
+        int model = MapAccess.EnsureModel(msb, change.Target.ModelName, MsbPartType.Enemy, "", out bool added);
+        if (added) modelsAdded++;
+        MsbPart part = msb.Parts[index];
+        var enemy = new MsbEnemyBlock(part);
+        part.ModelIndex = model;
+        enemy.NpcParamId = change.Target.NpcParamId;
+        enemy.ThinkParamId = change.Target.ThinkParamId;
+        enemy.CharaInitId = change.Target.CharaInitId;
+        before.RequireUnchanged(map, msb, index);
         partsWritten++;
     }
 
-    msb.Write(output);
+    MapAccess.Save(msb, output);
     VerifyRoundTrip(output, changes, originalStates, originalModels);
     mapsWritten++;
 }
@@ -238,20 +235,29 @@ static string ResolveMap(string root, string map)
     throw new FileNotFoundException($"no MSBB for {map} under {root} (tried {compressed}, {plain})");
 }
 
-static Dictionary<string, MSBB.Part.EnemyBase> PartsByName(MSBB msb) =>
-    msb.Parts.Enemies.Cast<MSBB.Part.EnemyBase>()
-        .Concat(msb.Parts.DummyEnemies)
-        .ToDictionary(part => part.Name, StringComparer.Ordinal);
-
-static void RequireSource(string map, MSBB.Part.EnemyBase part, Archetype expected)
+// Enemy and dummy-enemy parts by label, enemies first.
+static Dictionary<string, int> PartsByName(Msbb msb)
 {
-    if (part.ModelName != expected.ModelName || part.NPCParamID != expected.NpcParamId
-        || part.ThinkParamID != expected.ThinkParamId || part.CharaInitID != expected.CharaInitId)
+    var labels = msb.PartLabels();
+    var result = new Dictionary<string, int>(StringComparer.Ordinal);
+    foreach (int type in new[] { MsbPartType.Enemy, MsbPartType.DummyEnemy })
+        for (int i = 0; i < msb.Parts.Count; i++)
+            if (msb.Parts[i].Type == type) result.Add(labels[i], i);
+    return result;
+}
+
+static HashSet<string> EnemyModelNames(Msbb msb) => msb.Models.Where(model => model.Type == MsbPartType.Enemy)
+    .Select(model => model.Name).ToHashSet(StringComparer.Ordinal);
+
+static void RequireSource(string map, Msbb msb, int index, Archetype expected)
+{
+    Archetype actual = MapAccess.Archetype(msb, msb.Parts[index]);
+    if (actual != expected)
     {
         throw new InvalidDataException(
-            $"{map}:{part.Name}: source drift; manifest expects "
+            $"{map}:{msb.PartLabels()[index]}: source drift; manifest expects "
             + $"{expected.ModelName}/{expected.NpcParamId}/{expected.ThinkParamId}/{expected.CharaInitId}, "
-            + $"file has {part.ModelName}/{part.NPCParamID}/{part.ThinkParamID}/{part.CharaInitID}");
+            + $"file has {actual.ModelName}/{actual.NpcParamId}/{actual.ThinkParamId}/{actual.CharaInitId}");
     }
 }
 
@@ -261,24 +267,21 @@ static void VerifyRoundTrip(
     Dictionary<string, PartState> originals,
     HashSet<string> originalModels)
 {
-    MSBB check = MSBB.Read(path);
-    var parts = check.Parts.Enemies.Cast<MSBB.Part.EnemyBase>()
-        .Concat(check.Parts.DummyEnemies)
-        .ToDictionary(part => part.Name, StringComparer.Ordinal);
+    Msbb check = Msbb.Read(path);
+    var parts = PartsByName(check);
     if (!parts.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(originals.Keys))
         throw new InvalidDataException($"round-trip Part set changed: {path}");
     var changesByPart = changes.ToDictionary(change => change.PartName, StringComparer.Ordinal);
-    foreach ((string name, MSBB.Part.EnemyBase part) in parts)
+    foreach ((string name, int index) in parts)
     {
         PartState before = originals[name];
-        before.Invariant.RequireSame(path, part);
+        before.Invariant.RequireSame(path, check, index);
         Archetype target = changesByPart.TryGetValue(name, out Change? change)
             ? change.Target : before.Archetype;
-        if (part.ModelName != target.ModelName || part.NPCParamID != target.NpcParamId
-            || part.ThinkParamID != target.ThinkParamId || part.CharaInitID != target.CharaInitId)
-            throw new InvalidDataException($"round-trip verification failed: {path}:{part.Name}");
+        if (MapAccess.Archetype(check, check.Parts[index]) != target)
+            throw new InvalidDataException($"round-trip verification failed: {path}:{name}");
     }
-    var outputModels = check.Models.Enemies.Select(model => model.Name).ToHashSet(StringComparer.Ordinal);
+    var outputModels = EnemyModelNames(check);
     if (!originalModels.IsSubsetOf(outputModels))
         throw new InvalidDataException($"round-trip removed an original enemy model: {path}");
 }
@@ -296,9 +299,8 @@ sealed record Archetype(string ModelName, int NpcParamId, int ThinkParamId, int 
 sealed record Change(string PartName, Archetype Source, Archetype Target);
 sealed record PartState(Archetype Archetype, PartInvariant Invariant)
 {
-    public static PartState Capture(MSBB.Part.EnemyBase part) => new(
-        new Archetype(part.ModelName, part.NPCParamID, part.ThinkParamID, part.CharaInitID),
-        PartInvariant.Capture(part));
+    public static PartState Capture(Msbb map, int index) => new(
+        MapAccess.Archetype(map, map.Parts[index]), PartInvariant.Capture(map, index));
 }
 
 sealed record PartInvariant(
@@ -307,22 +309,31 @@ sealed record PartInvariant(
     uint[] DrawGroups, uint[] DispGroups, uint[] BackreadGroups,
     int EntityId, byte UnkE04, byte UnkE05, byte UnkE06, byte UnkE07,
     byte LanternId, byte LodParamId, byte UnkE0E, byte UnkE0F,
-    int TalkId, int UnkT18, string CollisionName, short UnkT20,
-    string[] MovePointNames, int InitAnimId, int DamageAnimId)
+    int TalkId, int UnkT18, string? CollisionName, short UnkT20,
+    string?[] MovePointNames, int InitAnimId, int DamageAnimId)
 {
-    public static PartInvariant Capture(MSBB.Part.EnemyBase part) => new(
-        part.Name, part.Description, part.InstanceID, part.SibPath,
-        part.Position, part.Rotation, part.Scale,
-        (uint[])part.DrawGroups.Clone(), (uint[])part.DispGroups.Clone(),
-        (uint[])part.BackreadGroups.Clone(), part.EntityID,
-        part.UnkE04, part.UnkE05, part.UnkE06, part.UnkE07,
-        part.LanternID, part.LodParamID, part.UnkE0E, part.UnkE0F,
-        part.TalkID, part.UnkT18, part.CollisionName, part.UnkT20,
-        (string[])part.MovePointNames.Clone(), part.InitAnimID, part.DamageAnimID);
-
-    public void RequireUnchanged(string map, MSBB.Part.EnemyBase part)
+    // Names are labels, and references are captured as the labels they resolve
+    // to, so an edit that renumbers indices elsewhere in the map is not a change.
+    public static PartInvariant Capture(Msbb map, int index)
     {
-        PartInvariant after = Capture(part);
+        var part = map.Parts[index];
+        var enemy = new MsbEnemyBlock(part);
+        var labels = map.PartLabels();
+        var regions = map.RegionLabels();
+        return new(
+            labels[index], part.Comment, part.InstanceId, part.SibPath,
+            part.Position, part.Rotation, part.Scale,
+            part.DrawGroups, part.DisplayGroups, part.BackreadGroups, part.EntityId,
+            part.Entity[4], part.Entity[5], part.Entity[6], part.Entity[7],
+            part.Entity[12], part.Entity[13], part.Entity[14], part.Entity[15],
+            enemy.TalkId, enemy.UnkT18, MapAccess.Label(labels, enemy.CollisionPartIndex), enemy.UnkT20,
+            Enumerable.Range(0, 8).Select(i => MapAccess.Label(regions, enemy.MovementRegion(i))).ToArray(),
+            enemy.InitAnimId, enemy.DamageAnimId);
+    }
+
+    public void RequireUnchanged(string map, Msbb msb, int index)
+    {
+        PartInvariant after = Capture(msb, index);
         bool same = this with { DrawGroups = [], DispGroups = [], BackreadGroups = [], MovePointNames = [] }
             == after with { DrawGroups = [], DispGroups = [], BackreadGroups = [], MovePointNames = [] };
         same &= DrawGroups.SequenceEqual(after.DrawGroups)
@@ -330,10 +341,10 @@ sealed record PartInvariant(
             && BackreadGroups.SequenceEqual(after.BackreadGroups)
             && MovePointNames.SequenceEqual(after.MovePointNames);
         if (!same)
-            throw new InvalidDataException($"{map}:{part.Name}: writer changed a protected Part field");
+            throw new InvalidDataException($"{map}:{Name}: writer changed a protected Part field");
     }
 
-    public void RequireSame(string map, MSBB.Part.EnemyBase part) => RequireUnchanged(map, part);
+    public void RequireSame(string map, Msbb msb, int index) => RequireUnchanged(map, msb, index);
 }
 
 static class DictionaryExtensions

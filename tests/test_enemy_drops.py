@@ -427,9 +427,9 @@ def test_native_writer_handles_both_plan_formats():
     # The template fetch tolerates vanilla's duplicated lot ids (0.1.0.0 died
     # on 11800010) and no longer demands exactly one match.
     assert "expected an ItemLotParam row {edit.SourceLotId}, found none" in source
-    assert "FirstOrDefault(row => row.ID == edit.SourceLotId)" in source
+    assert "FirstOrDefault(row => row.Id == edit.SourceLotId)" in source
     # ...while the suppression path, whose plan provably touches no duplicated
     # id, keeps its strict one-row rule.
     assert "expected one ItemLotParam row {lotId}, found {lotRows.Count}" in source
     assert "slot {slot} failed round-trip verification" in source
-    assert "originalNpcRows[row.ID].RequireEqualExcept" in source
+    assert "originalNpcRows[row.Id].RequireEqualExcept" in source

@@ -1,12 +1,13 @@
 """Safe seed caching, shadPS4 overlay activation, and process launch.
 
-Only launcher-owned files may enter ``CUSA03173-mods``.  Base and update trees
-are read-only inputs and never appear as mutation targets in this module.
+Only launcher-owned files may enter ``<serial>-mods`` (``CUSA03173-mods`` or
+``CUSA00900-mods``).  Base and update trees are read-only inputs and never
+appear as mutation targets in this module.
 
-Player-supplied mods live in the sibling ``CUSA03173-mods-user`` directory,
+Player-supplied mods live in the sibling ``<serial>-mods-user`` directory,
 which the launcher only ever *reads*.  Activation copies its files into the
 staged overlay alongside the generated ones and records them in the ownership
-manifest, so the launcher still owns ``CUSA03173-mods`` exclusively and the
+manifest, so the launcher still owns ``<serial>-mods`` exclusively and the
 activation transaction is unchanged.  Archipelago-owned paths always win: a
 user file that collides with one is excluded and reported, never merged.
 """
@@ -35,10 +36,45 @@ from .version import launcher_version
 
 SERIAL = "CUSA03173"
 APP_VERSION = "01.09"
+# Every title ID whose AppVer 01.09 the launcher accepts.  CUSA00900
+# ships the byte-identical 01.09 eboot.bin and identical params, maps, events
+# and AI scripts (only Chalice Dungeon m29_* base-layer files differ), so the
+# native contract and every generated overlay apply unchanged.  Order matters:
+# when one folder holds several supported serials, the first one present wins,
+# which keeps a pre-existing CUSA03173 setup resolving exactly as before.
+SUPPORTED_SERIALS = (SERIAL, "CUSA00900")
+SUPPORTED_SERIALS_TEXT = " or ".join(SUPPORTED_SERIALS)
+# The legacy constants below name the CUSA03173 layout.  Paths for a concrete
+# install always derive from its own folder name (``GameInstall.base.name``).
 BASE_DIR_NAME = SERIAL
 PATCH_DIR_NAMES = (f"{SERIAL}-patch", f"{SERIAL}-UPDATE")
 MODS_DIR_NAME = f"{SERIAL}-mods"
 USER_MODS_DIR_NAME = f"{SERIAL}-mods-user"
+
+
+def patch_dir_names(game_dir_name: str) -> tuple[str, str]:
+    """Official-update sibling names shadPS4 resolves for a game folder."""
+
+    return (f"{game_dir_name}-patch", f"{game_dir_name}-UPDATE")
+
+
+def mods_dir_name(game_dir_name: str) -> str:
+    """The launcher-owned overlay sibling shadPS4 resolves for a game folder."""
+
+    return f"{game_dir_name}-mods"
+
+
+def user_mods_dir_name(game_dir_name: str) -> str:
+    """The player-owned mods sibling for a game folder."""
+
+    return f"{game_dir_name}-mods-user"
+
+
+def supported_serial_dir(name: str) -> str | None:
+    """The canonical supported serial a folder name denotes, if any."""
+
+    folded = name.casefold()
+    return next((serial for serial in SUPPORTED_SERIALS if serial.casefold() == folded), None)
 SEED_MANIFEST_NAME = "seed-manifest.json"
 # This format is also part of ``SeedIdentity.cache_material``.  Bump it for
 # any launcher-side generator change that can alter overlay bytes, even when
@@ -141,6 +177,7 @@ EXCLUDED_DEAD_PATH = "dead-path"
 # manifest records what happened, the same way ``suppression_override`` makes
 # an overridden activation attributable.
 OVERLAY_HEAL_PREFIX = f"{MODS_DIR_NAME}.bb-ap-foreign-"
+OVERLAY_HEAL_SUFFIX = ".bb-ap-foreign-"
 OVERLAY_HEAL_FORMAT = "bb-launcher-overlay-heal-v1"
 # The other half of the same policy: a directory with no ownership manifest at
 # all, or one written by a different launcher, may be a player's hand-made mod
@@ -150,6 +187,15 @@ FOREIGN_OVERLAY_ADVICE = (
     f"If this folder is yours, rename it; the launcher rebuilds {MODS_DIR_NAME} itself. "
     f"Player mods go in {USER_MODS_DIR_NAME}."
 )
+
+
+def foreign_overlay_advice(mods_name: str, user_mods_name: str) -> str:
+    """``FOREIGN_OVERLAY_ADVICE`` for an install's own overlay names."""
+
+    return (
+        f"If this folder is yours, rename it; the launcher rebuilds {mods_name} itself. "
+        f"Player mods go in {user_mods_name}."
+    )
 # Every strict caller guards what shadPS4 is about to load, so it must not
 # heal -- but it can say which button rebuilds the overlay.
 REBUILD_OVERLAY_HINT = " Press Launch again to rebuild the overlay."
@@ -1609,16 +1655,19 @@ def _foreign_serial_dirs(candidate: Path) -> list[str]:
     """Title-ID directories under ``candidate`` that are not the supported install.
 
     Used to turn a generic "missing base game directory" into a diagnostic that
-    names the wrong region (e.g. an EU CUSA00900 install) when one is present.
+    names an unsupported title ID (e.g. a CUSA00207 install) when one is present.
+    Every supported serial and its launcher/emulator siblings count as known.
     """
     if not candidate.is_dir():
         return []
-    known = {
-        BASE_DIR_NAME.casefold(),
-        MODS_DIR_NAME.casefold(),
-        USER_MODS_DIR_NAME.casefold(),
-        *(name.casefold() for name in PATCH_DIR_NAMES),
-    }
+    known: set[str] = set()
+    for serial in SUPPORTED_SERIALS:
+        known.update({
+            serial.casefold(),
+            mods_dir_name(serial).casefold(),
+            user_mods_dir_name(serial).casefold(),
+            *(name.casefold() for name in patch_dir_names(serial)),
+        })
     try:
         found = [
             entry.name
@@ -1644,33 +1693,37 @@ class GameInstall:
     @classmethod
     def from_root(cls, root: Path | str) -> "GameInstall":
         candidate = Path(root).expanduser().resolve()
-        # BBLauncher passes the directory containing eboot.bin. Extracted
-        # packages commonly call that directory Image0, with Image0-mods
-        # beside it. Identify the game by PARAM.SFO, not its folder name.
-        if (candidate / "sce_sys" / "param.sfo").is_file():
+        expected_serial = supported_serial_dir(candidate.name)
+        if expected_serial is not None:
             base = candidate
-        elif (candidate / "Image0" / "sce_sys" / "param.sfo").is_file():
-            base = candidate / "Image0"
+            candidate = candidate.parent
         else:
-            base = candidate / BASE_DIR_NAME
-            if candidate.name.casefold() == BASE_DIR_NAME.casefold():
-                base = candidate
-            if (base / "Image0" / "sce_sys" / "param.sfo").is_file():
-                base = base / "Image0"
-        candidate = base.parent
-        patch_names = (f"{base.name}-patch", f"{base.name}-UPDATE")
-        patches = [candidate / name for name in patch_names if (candidate / name).is_dir()]
+            base = next(
+                (
+                    candidate / serial
+                    for serial in SUPPORTED_SERIALS
+                    if (candidate / serial).is_dir()
+                ),
+                candidate / SERIAL,
+            )
+            expected_serial = supported_serial_dir(base.name) or SERIAL
+        # Sibling names follow the game folder actually on disk, exactly as
+        # shadPS4 derives them, never a hard-coded title ID.
+        game_dir = base.name
+        patches = [
+            candidate / name for name in patch_dir_names(game_dir) if (candidate / name).is_dir()
+        ]
         if not base.is_dir():
             foreign = _foreign_serial_dirs(candidate)
             if foreign:
                 raise ValidationError(
-                    f"found {', '.join(foreign)} but only {SERIAL} AppVer "
+                    f"found {', '.join(foreign)} but only {SUPPORTED_SERIALS_TEXT} AppVer "
                     f"{APP_VERSION} is supported: {base}"
                 )
             raise ValidationError(f"missing base game directory: {base}")
         if len(patches) > 1:
             raise ValidationError(
-                f"expected at most one {SERIAL} {APP_VERSION} update directory, "
+                f"expected at most one {expected_serial} {APP_VERSION} update directory, "
                 f"found {len(patches)}"
             )
         patch = patches[0] if patches else None
@@ -1691,19 +1744,32 @@ class GameInstall:
             serial = base_sfo.get("TITLE_ID")
             version = base_sfo.get("APP_VER")
             version_source = "merged base"
-        if serial != SERIAL:
-            raise ValidationError(f"expected serial {SERIAL}, installation reports {serial!r}")
+        # The folder name and the title ID it holds must agree: a CUSA00900
+        # dump renamed to CUSA03173 (or the reverse) is refused rather than
+        # half-trusted.
+        if serial != expected_serial:
+            raise ValidationError(
+                f"expected serial {expected_serial}, installation reports {serial!r}"
+            )
         if version != APP_VERSION:
             raise ValidationError(
-                f"expected {SERIAL} AppVer {APP_VERSION}, {version_source} reports {version!r}"
+                f"expected {serial} AppVer {APP_VERSION}, {version_source} reports {version!r}"
             )
-        return cls(candidate, base, patch, candidate / f"{base.name}-mods")
+        return cls(
+            candidate, base, patch, candidate / mods_dir_name(game_dir), serial=serial
+        )
 
     @property
     def user_mods(self) -> Path:
         """Player-owned mods directory. Read-only to the launcher, always."""
 
-        return self.root / f"{self.base.name}-mods-user"
+        return self.root / user_mods_dir_name(self.base.name)
+
+    @property
+    def mods_name(self) -> str:
+        """The launcher-owned overlay's folder name (e.g. ``CUSA00900-mods``)."""
+
+        return self.mods.name
 
     def content_backends(self) -> list[tuple[str, Path]]:
         """Patch-then-base layers holding source game content (never mods)."""
@@ -1723,15 +1789,7 @@ class GameInstall:
             candidate = root.joinpath(*path.parts)
             if candidate.is_file():
                 return name, candidate
-        searched = "; ".join(
-            f"{name}: {root.joinpath(*path.parts)}" for name, root in backends
-        )
-        raise ValidationError(
-            f"game file is absent from every backend: {path.as_posix()}. "
-            f"Searched {searched}. "
-            "Check that the selected game folder contains the extracted game files "
-            "and its matching update."
-        )
+        raise ValidationError(f"game file is absent from every backend: {path.as_posix()}")
 
     def source_hashes(self, relative_paths: Iterable[str]) -> dict[str, str]:
         hashes: dict[str, str] = {}
@@ -1765,9 +1823,9 @@ def _candidate_game_roots(search_roots: Iterable[Path | str], max_depth: int = 4
         if not root.exists() or not root.is_dir():
             continue
         root = root.resolve()
-        if root.name.casefold() == BASE_DIR_NAME.casefold():
+        if supported_serial_dir(root.name) is not None:
             candidates.add(root.parent)
-        if (root / BASE_DIR_NAME).is_dir():
+        if any((root / serial).is_dir() for serial in SUPPORTED_SERIALS):
             candidates.add(root)
         for current, directories, _files in os.walk(root):
             current_path = Path(current)
@@ -1775,13 +1833,11 @@ def _candidate_game_roots(search_roots: Iterable[Path | str], max_depth: int = 4
             if depth >= max_depth:
                 directories[:] = []
                 continue
-            matching = next(
-                (name for name in directories if name.casefold() == BASE_DIR_NAME.casefold()),
-                None,
-            )
-            if matching is not None:
+            matching = [name for name in directories if supported_serial_dir(name) is not None]
+            if matching:
                 candidates.add(current_path)
-                directories.remove(matching)
+                for name in matching:
+                    directories.remove(name)
     return candidates
 
 
@@ -1800,7 +1856,9 @@ def discover_game_install(search_roots: Iterable[Path | str]) -> GameInstall:
         choices = ", ".join(str(install.root) for install in unique.values())
         raise DiscoveryError(f"multiple valid Bloodborne installations found: {choices}")
     detail = f" Candidates failed validation: {'; '.join(failures)}" if failures else ""
-    raise DiscoveryError(f"no {SERIAL} {APP_VERSION} installation was found.{detail}")
+    raise DiscoveryError(
+        f"no {SUPPORTED_SERIALS_TEXT} {APP_VERSION} installation was found.{detail}"
+    )
 
 
 def discover_shad_executable(search_roots: Iterable[Path | str], max_depth: int = 4) -> Path:
@@ -1875,10 +1933,14 @@ def dead_path_warnings(owner: Mapping[str, Any]) -> tuple[str, ...]:
     """
 
     _, exclusions = user_merge_summary(owner)
+    section = owner.get("user_merge")
+    source = section.get("source") if isinstance(section, Mapping) else None
+    if not isinstance(source, str) or not source:
+        source = USER_MODS_DIR_NAME
     lines = []
     for wrapper, count in dead_path_wrappers(exclusions):
         lines.append(
-            f"WARNING: {count} file(s) under {USER_MODS_DIR_NAME}/{wrapper} were "
+            f"WARNING: {count} file(s) under {source}/{wrapper} were "
             f"NOT merged and that mod will do nothing: their paths do not start "
             f"with {DVDROOT_PREFIX}. To fix it, {dead_path_remedy(wrapper)}."
         )
@@ -1976,10 +2038,11 @@ def _move_overlay_aside(install: GameInstall, reason: str) -> dict[str, Any]:
     """
 
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime())
-    destination = install.root / f"{OVERLAY_HEAL_PREFIX}{stamp}"
+    prefix = f"{install.mods_name}{OVERLAY_HEAL_SUFFIX}"
+    destination = install.root / f"{prefix}{stamp}"
     suffix = 1
     while destination.exists():
-        destination = install.root / f"{OVERLAY_HEAL_PREFIX}{stamp}-{suffix}"
+        destination = install.root / f"{prefix}{stamp}-{suffix}"
         suffix += 1
     os.replace(install.mods, destination)
     return {
@@ -1992,10 +2055,19 @@ def _move_overlay_aside(install: GameInstall, reason: str) -> dict[str, Any]:
 def overlay_heal_line(note: Mapping[str, Any]) -> str:
     """The one player-facing sentence for a healed overlay."""
 
+    # The displaced folder is named after the overlay it came from, so the
+    # sentence names the right serial's overlay without a separate field.
+    moved_to = str(note.get("moved_to") or "")
+    mods_name = MODS_DIR_NAME
+    if OVERLAY_HEAL_SUFFIX in moved_to:
+        mods_name = moved_to.split(OVERLAY_HEAL_SUFFIX, 1)[0] or MODS_DIR_NAME
+    user_mods_name = (
+        f"{mods_name}-user" if mods_name.casefold().endswith("-mods") else USER_MODS_DIR_NAME
+    )
     return (
-        f"The launcher-owned overlay {MODS_DIR_NAME} had been modified "
+        f"The launcher-owned overlay {mods_name} had been modified "
         f"({note.get('reason')}). It was moved to {note.get('moved_to')} and rebuilt "
-        f"from the verified seed. Player mods belong in {USER_MODS_DIR_NAME} only."
+        f"from the verified seed. Player mods belong in {user_mods_name} only."
     )
 
 
@@ -2261,7 +2333,7 @@ def _stage_overlay(
     owner = {
         "format": OWNER_FORMAT,
         "launcher": "bloodborne-archipelago",
-        "serial": SERIAL,
+        "serial": install.serial,
         "app_version": APP_VERSION,
         "cache_key": build.cache_key,
         "previous_cache_key": previous_cache_key,
@@ -2281,7 +2353,7 @@ def _stage_overlay(
         "enemizer": build.manifest["enemizer"],
         "user_merge": {
             "format": USER_MERGE_FORMAT,
-            "source": USER_MODS_DIR_NAME,
+            "source": install.user_mods.name,
             "fingerprint": (merge or UserModMerge({}, ())).fingerprint,
             "files": user_records,
             "excluded": [
@@ -2379,7 +2451,9 @@ def activate_build(
             if not install.mods.is_dir() or install.mods.is_symlink():
                 raise
             if not adopt_foreign_overlay:
-                raise ConflictError(f"{exc} {FOREIGN_OVERLAY_ADVICE}") from exc
+                raise ConflictError(
+                    f"{exc} {foreign_overlay_advice(install.mods_name, install.user_mods.name)}"
+                ) from exc
             heal_notes.append(_move_overlay_aside(install, str(exc)))
     if previous_owner is not None:
         active_fingerprint = ""
@@ -2409,9 +2483,9 @@ def activate_build(
             unchanged.pop("healed_from", None)
             return unchanged
     transaction_id = uuid.uuid4().hex
-    stage = install.root / f".{MODS_DIR_NAME}.bb-ap-stage-{transaction_id}"
+    stage = install.root / f".{install.mods_name}.bb-ap-stage-{transaction_id}"
     backup = (
-        install.root / f".{MODS_DIR_NAME}.bb-ap-previous-{transaction_id}"
+        install.root / f".{install.mods_name}.bb-ap-previous-{transaction_id}"
         if previous_owner is not None
         else None
     )
@@ -2432,7 +2506,7 @@ def activate_build(
         )
     except Exception:
         if stage.exists():
-            failed = install.root / f".{MODS_DIR_NAME}.bb-ap-failed-{transaction_id}"
+            failed = install.root / f".{install.mods_name}.bb-ap-failed-{transaction_id}"
             os.replace(stage, failed)
         raise
     journal = {
@@ -2440,7 +2514,7 @@ def activate_build(
         "mode": "activate",
         "id": transaction_id,
         "phase": "staged",
-        "target": install.mods.name,
+        "target": install.mods_name,
         "stage": stage.name,
         "backup": None if backup is None else backup.name,
         "new_cache_key": build.cache_key,
@@ -2467,7 +2541,10 @@ def activate_build(
 
 
 def _preserve_failed(path: Path, install: GameInstall, transaction_id: str) -> Path:
-    destination = install.root / f".{MODS_DIR_NAME}.bb-ap-failed-{transaction_id}-{uuid.uuid4().hex}"
+    destination = (
+        install.root
+        / f".{install.mods_name}.bb-ap-failed-{transaction_id}-{uuid.uuid4().hex}"
+    )
     os.replace(path, destination)
     return destination
 
@@ -2627,13 +2704,13 @@ def deactivate_overlay(
         return None
     owner = _load_owner(install.mods)
     transaction_id = uuid.uuid4().hex
-    disabled = install.root / f".{MODS_DIR_NAME}.bb-ap-disabled-{transaction_id}"
+    disabled = install.root / f".{install.mods_name}.bb-ap-disabled-{transaction_id}"
     journal = {
         "format": TRANSACTION_FORMAT,
         "mode": "deactivate",
         "id": transaction_id,
         "phase": "prepared",
-        "target": install.mods.name,
+        "target": install.mods_name,
         "disabled": disabled.name,
         "cache_key": owner["cache_key"],
     }
@@ -2700,6 +2777,36 @@ class ProcessSpec:
     # here would take away the real console the client-side tee exists to keep.
     # ``log_path`` stays set regardless, because it names the file to READ.
     self_logging: bool = False
+    # Extra environment for this child only, merged over the launcher's own
+    # (see `child_environment`). Only the in-game overlay uses it: the Vulkan
+    # layer is enabled on shadPS4 and nowhere else.
+    environment: Mapping[str, str] | None = None
+
+
+# The only variables a process plan may set, all for the in-game overlay
+# (docs/SPEC-in-game-tracker.md section 4, approach D). Anything else in a
+# plan is refused, so a plan file cannot change how a child process loads.
+OVERLAY_LAYER_NAME = "VK_LAYER_BB_tracker_overlay"
+OVERLAY_MANIFEST_NAME = f"{OVERLAY_LAYER_NAME}.json"
+PLAN_ENVIRONMENT_KEYS = frozenset({"VK_ADD_LAYER_PATH", "VK_INSTANCE_LAYERS", "BB_TRACKER_VIEW"})
+# Search-path lists the player may already use (RenderDoc, OBS): ours joins them.
+_LIST_ENVIRONMENT_KEYS = frozenset({"VK_ADD_LAYER_PATH", "VK_INSTANCE_LAYERS"})
+
+
+def child_environment(
+    extra: Mapping[str, str], base: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """The launcher's environment plus `extra`. Layer lists are joined, not replaced."""
+
+    environment = dict(os.environ if base is None else base)
+    for key, value in extra.items():
+        existing = environment.get(key, "")
+        if key in _LIST_ENVIRONMENT_KEYS and existing:
+            if value not in existing.split(os.pathsep):
+                environment[key] = existing + os.pathsep + value
+        else:
+            environment[key] = value
+    return environment
 
 
 @dataclass(frozen=True)
@@ -2922,6 +3029,8 @@ def launch_processes(
                     "errors": "replace",
                     "bufsize": 1,
                 }
+            if spec.environment:
+                extra["env"] = child_environment(spec.environment)
             child = popen(
                 command,
                 cwd=(str(spec.working_directory) if spec.working_directory else None),
@@ -2945,9 +3054,9 @@ def launch_processes(
 STALE_BARE_SERIAL_REMEDY = (
     "regenerate the launch plan (Generate Launch Plan, or python -m bb_launcher "
     "plan): plans pinned before bb-archipelago#177 invoke shadPS4 with the bare "
-    f"{SERIAL} game ID, which shadPS4 can only resolve against its OWN library "
+    "game ID (e.g. CUSA03173), which shadPS4 can only resolve against its OWN library "
     "config -- empty on a fresh emulator copy, which is why it exits with "
-    f"\"Game ID or file path not found: {SERIAL}\". A regenerated plan passes "
+    "\"Game ID or file path not found: <game ID>\". A regenerated plan passes "
     "the game folder by path instead, so no in-emulator setup is needed"
 )
 
@@ -2962,7 +3071,7 @@ def stale_bare_serial_process(processes: Sequence[ProcessSpec]) -> ProcessSpec |
     """
 
     for spec in processes:
-        if any(argument == SERIAL for argument in spec.arguments):
+        if any(argument in SUPPORTED_SERIALS for argument in spec.arguments):
             return spec
     return None
 
@@ -3005,6 +3114,7 @@ def validate_processes(processes: Sequence[ProcessSpec]) -> list[ProcessSpec]:
                 expected_hash,
                 log_path,
                 spec.self_logging,
+                spec.environment,
             )
         )
     return validated

@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from .core import MODS_DIR_NAME, SERIAL
+from .core import MODS_DIR_NAME, SUPPORTED_SERIALS, mods_dir_name, supported_serial_dir
 from .external import ACTIVE_MODS_DIR_NAME, _inactive_mods_directory
 
 
@@ -41,9 +41,20 @@ def _inside_active_tree(path: Path) -> bool:
 
 
 def _game_overlay(game_root: Path) -> Path:
-    if game_root.name.casefold() == SERIAL.casefold():
-        return game_root.with_name(MODS_DIR_NAME)
+    """The live overlay sibling of the chosen game, named after its own folder."""
+
+    if supported_serial_dir(game_root.name) is not None:
+        return game_root.with_name(mods_dir_name(game_root.name))
+    for serial in SUPPORTED_SERIALS:
+        try:
+            if (game_root / serial).is_dir():
+                return game_root / mods_dir_name(serial)
+        except (OSError, RuntimeError, ValueError):
+            continue
     return game_root / MODS_DIR_NAME
+
+
+_OVERLAY_NAMES = frozenset(mods_dir_name(serial).casefold() for serial in SUPPORTED_SERIALS)
 
 
 def setup_problem(
@@ -69,10 +80,16 @@ def setup_problem(
         return f"BBLauncher app was not found at {app}. Choose the BB_Launcher.exe file."
 
     expected = suggest_mods_directory(app)
+    overlay = None
+    if game_root is not None:
+        game = _absolute(game_root)
+        if game is not None:
+            overlay = _game_overlay(game)
+    overlay_name = overlay.name if overlay is not None else MODS_DIR_NAME
     if mods is None:
         return (
             f"Choose BBLauncher's inactive mod library: {expected}. "
-            f"Do not choose the game's {MODS_DIR_NAME} overlay."
+            f"Do not choose the game's {overlay_name} overlay."
         )
     library = _absolute(mods)
     if library is None:
@@ -84,16 +101,12 @@ def setup_problem(
             f"mod library instead: {expected}."
         )
 
-    overlay = None
-    if game_root is not None:
-        game = _absolute(game_root)
-        if game is not None:
-            overlay = _game_overlay(game)
-    if (library.name.casefold() == MODS_DIR_NAME.casefold()
+    if (library.name.casefold() in _OVERLAY_NAMES
             or (overlay is not None and
                 (_same_or_below(library, overlay) or _same_or_below(overlay, library)))):
+        live_name = library.name if library.name.casefold() in _OVERLAY_NAMES else overlay_name
         return (
-            f"That folder is the game's live {MODS_DIR_NAME} overlay. BBLauncher writes "
+            f"That folder is the game's live {live_name} overlay. BBLauncher writes "
             f"there during activation; choose its inactive mod library instead: {expected}."
         )
 

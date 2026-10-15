@@ -56,7 +56,7 @@ class FrozenCodeHashTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as raw:
             package = Path(raw)
-            console, windowed = (package / name for name in FROZEN_EXECUTABLES)
+            console, windowed = (package / name for name in FROZEN_EXECUTABLES[:2])
             console.write_bytes(b"console bootloader + code")
             windowed.write_bytes(b"windowed bootloader + code")
             shared = hashes(console)

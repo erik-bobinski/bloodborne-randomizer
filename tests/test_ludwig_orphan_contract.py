@@ -58,7 +58,7 @@ class LudwigOrphanContractTests(unittest.TestCase):
             "WarpCharacterAndCopyFloor(3600801, TargetEntityType.Character, 3600800, -1, 3600800);",
             phase,
         )
-        self.assertIn("ChangeCharacterEnableState(3600801, Enabled);", phase)
+        self.assertIn("ChangeCharacterDispmask(3600801, 1, ON);", phase)
         self.assertNotIn("3402900", phase)
         self.assertNotIn("3402806", phase)
 
@@ -80,7 +80,7 @@ class LudwigOrphanContractTests(unittest.TestCase):
         threshold = after[DEFAULT_IDS.event_ids[13404824]]
         self.assertLess(threshold.index("WaitFor(EventFlag(13604802));"),
                         threshold.index("HPRatio(3600800) < 0.5"))
-        self.assertIn("HPRatio(3600801) < 0.5 && HPRatio(3600801) > 0", threshold)
+        self.assertNotIn("HPRatio(3600801)", threshold)
         self.assertNotIn("9180", threshold)
         low = after[DEFAULT_IDS.event_ids[13404835]]
         for value in ("0.35", "0.067", "0.033"):

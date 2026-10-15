@@ -68,7 +68,7 @@ def generate(originals: dict, catalog: NativeEventCatalog, bundle: Path) -> dict
         protected = sorted(row['completion_event'] for row in protection['encounters']
                            if row['map'] == file[:12])
         recipe = catalog.recipe(originals[file], texts[file + '.js'], patched,
-                                [eid for eid in protected if eid not in terminal_ids])
+                                [eid for eid in protected if eid not in terminal_ids], terminal_rows)
         from tools.bb_enemizer.boss_pool import validate_terminal_predicates
         validate_terminal_predicates(parse(texts[file + '.js']), parse(patched),
                                      protected, terminal_rows)

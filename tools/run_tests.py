@@ -22,14 +22,13 @@ in CI. `--require test_bloodborne_client=12` turns that hole into a red.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 import unittest
 import os
-import subprocess
-import tempfile
-from collections import Counter, defaultdict
+import json
+import time
 from pathlib import Path
+from collections import defaultdict
 
 
 def module_of(test: unittest.TestCase) -> str:
@@ -43,11 +42,20 @@ class CountingResult(unittest.TextTestResult):
         self.skipped_by_module: dict[str, int] = defaultdict(int)
         self.test_ids: set[str] = set()
         self.skipped_tests: dict[str, str] = {}
+        self.test_durations: dict[str, float] = {}
+        self.module_durations: dict[str, float] = defaultdict(float)
 
     def startTest(self, test):
+        self._started = time.perf_counter()
         self.ran_by_module[module_of(test)] += 1
         self.test_ids.add(test.id())
         super().startTest(test)
+
+    def stopTest(self, test):
+        duration = time.perf_counter() - self._started
+        self.test_durations[test.id()] = duration
+        self.module_durations[module_of(test)] += duration
+        super().stopTest(test)
 
     def addSkip(self, test, reason):
         self.skipped_by_module[module_of(test)] += 1
@@ -55,143 +63,12 @@ class CountingResult(unittest.TextTestResult):
         super().addSkip(test, reason)
 
 
-class CombinedResult:
-    """The same result interface, assembled from short-lived module processes."""
-
-    def __init__(self):
-        self.testsRun = 0
-        self.skipped: list[str] = []
-        self.ran_by_module: dict[str, int] = defaultdict(int)
-        self.skipped_by_module: dict[str, int] = defaultdict(int)
-        self.test_ids: set[str] = set()
-        self.skipped_tests: dict[str, str] = {}
-        self.success = True
-        self.failure_count = 0
-        self.error_count = 0
-
-    def wasSuccessful(self) -> bool:
-        return self.success
-
-
-MODULE_TIMEOUT_SECONDS = 900
-
-
-def check_child_report(child: dict, expected_module: str) -> str | None:
-    """Reject partial or mismatched reports before they affect the ledger."""
-
-    ids = child["test_ids"]
-    ran = child["ran_by_module"]
-    skipped = child["skipped_tests"]
-    skipped_by_module = child["skipped_by_module"]
-    discovered = child.get("discovered_count", child["testsRun"])
-    excluded = child.get("excluded_count", 0)
-    if (discovered < 1 or excluded < 0 or child["testsRun"] + excluded != discovered
-            or child["testsRun"] != len(ids) or len(ids) != len(set(ids))):
-        return "test count does not equal discovery, exclusions, and unique collected IDs"
-    # A module may import another TestCase class; unittest collects that class
-    # again. Require tests defined here, then account for every imported ID.
-    counts = Counter(test_id.rsplit(".", 2)[0].rsplit(".", 1)[-1] for test_id in ids)
-    if child.get("selected_module_discovered", counts.get(expected_module, 0)) < 1:
-        return f"no collected tests are attributed to {expected_module}"
-    if child["testsRun"] == 0 and excluded != discovered:
-        return "empty selected module without complete explicit tier exclusion"
-    if dict(counts) != ran:
-        return "test IDs disagree with per-module run counts"
-    # unittest can report setUpClass skips through _ErrorHolder without
-    # startTest, so such skip IDs need not be in test_ids.
-    if sum(skipped_by_module.values()) != len(skipped):
-        return "skipped test accounting disagrees with collected IDs"
-    return None
-
-
-def run_isolated(
-    start_dir: str, top_level: str | None, verbose: int,
-    pytest_modules: set[str] | None = None,
-    tier: str = "all",
-) -> CombinedResult:
-    """Run each discoverable module once, releasing its memory on process exit."""
-
-    start = Path(start_dir).resolve()
-    if not start.is_dir():
-        raise ValueError(f"test start directory does not exist: {start}")
-    # unittest discovery enters only package subdirectories. This suite has no
-    # nested test packages; refuse an unexpected layout rather than silently
-    # dropping tests from a future nested package.
-    nested = [p for p in start.rglob("__init__.py") if p.parent != start]
-    if nested:
-        raise ValueError(f"isolated discovery needs nested-package support: {nested}")
-    modules = sorted(start.glob("test*.py"))
-    if not modules:
-        raise ValueError(f"no test modules found in {start}")
-    pytest_modules = pytest_modules or set()
-    missing_pytest_modules = pytest_modules - {module.name for module in modules}
-    if missing_pytest_modules:
-        raise ValueError(f"required pytest modules missing: {sorted(missing_pytest_modules)}")
-
-    combined = CombinedResult()
-    with tempfile.TemporaryDirectory(prefix="bb-test-results-") as tmp:
-        report = Path(tmp) / "result.json"
-        for module in modules:
-            print(f"\n=== {module.name} ===", flush=True)
-            if module.name in pytest_modules:
-                print(f"  pytest module excluded from unittest ledger: {module.name}", flush=True)
-                continue
-            report.unlink(missing_ok=True)
-            command = [
-                sys.executable, str(Path(__file__).resolve()),
-                "--start-dir", str(start),
-                "--_child-pattern", module.name,
-                "--_result-json", str(report),
-                "--tier", tier,
-            ]
-            if top_level:
-                command.extend(["--top-level", str(Path(top_level).resolve())])
-            if verbose > 1:
-                command.extend(["-v"] * (verbose - 1))
-            try:
-                completed = subprocess.run(
-                    command, check=False, timeout=MODULE_TIMEOUT_SECONDS,
-                )
-            except subprocess.TimeoutExpired:
-                print(f"GATE FAILED: {module.name} exceeded {MODULE_TIMEOUT_SECONDS}s", file=sys.stderr)
-                combined.success = False
-                continue
-            if not report.is_file():
-                print(f"GATE FAILED: {module.name} produced no result (exit {completed.returncode})", file=sys.stderr)
-                combined.success = False
-                continue
-            try:
-                child = json.loads(report.read_text(encoding="utf-8"))
-                issue = check_child_report(child, module.stem)
-            except (ValueError, KeyError, TypeError) as exc:
-                issue = f"invalid result report: {exc}"
-            if issue:
-                print(f"GATE FAILED: {module.name}: {issue}", file=sys.stderr)
-                combined.success = False
-                continue
-            combined.testsRun += child["testsRun"]
-            combined.failure_count += child.get("failure_count", 0)
-            combined.error_count += child.get("error_count", 0)
-            combined.skipped.extend(child["skipped_tests"])
-            for name, count in child["ran_by_module"].items():
-                combined.ran_by_module[name] += count
-            for name, count in child["skipped_by_module"].items():
-                combined.skipped_by_module[name] += count
-            ids = set(child["test_ids"])
-            # Discovery may run an imported TestCase in both its defining
-            # module and the importing module. The original suite counts both
-            # executions, while test_ids is a set for skip-allowance checks.
-            combined.test_ids.update(ids)
-            combined.skipped_tests.update(child["skipped_tests"])
-            if completed.returncode or not child["success"]:
-                combined.success = False
-    return combined
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
+    parser.add_argument("--environment", choices=("all", "shared", "ap"), default="all",
+                        help="Public execution partition; shared and ap are disjoint")
     parser.add_argument("--start-dir", default="tests")
     parser.add_argument("--pattern", default="test*.py",
                         help="unittest discovery filename pattern")
@@ -230,26 +107,17 @@ def main(argv: list[str] | None = None) -> int:
         "edit in the commit that earns it, not a workflow rewrite.",
     )
     parser.add_argument("-v", "--verbose", action="count", default=1)
-    parser.add_argument(
-        "--isolate-modules", action="store_true",
-        help="run each test module in a fresh process, then apply the same ledger to their combined results",
-    )
-    parser.add_argument(
-        "--pytest-module", action="append", default=[],
-        choices=["test_enemy_drops.py"], metavar="FILENAME",
-        help="exclude this file from the unittest ledger; caller must run it with pytest separately",
-    )
-    parser.add_argument("--_child-pattern", help=argparse.SUPPRESS)
-    parser.add_argument("--_result-json", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    if args.pytest_module and not args.isolate_modules:
-        print("--pytest-module requires --isolate-modules", file=sys.stderr)
-        return 2
+
+    if args.environment != "all" and args.tier != "public":
+        parser.error("--environment shared/ap requires --tier public")
+
     if args.summary_json:
         args.summary_json.parent.mkdir(parents=True, exist_ok=True)
-        args.summary_json.write_text(json.dumps({
-            "format": "bb-test-summary-v1", "passed": False, "phase": "preflight"
-        }) + "\n", encoding="utf-8")
+        # Invalidate a prior success before any input check or collection can fail.
+        args.summary_json.write_text(json.dumps({"format": "bb-test-summary-v1",
+                                                "passed": False, "phase": "preflight"}) + "\n",
+                                     encoding="utf-8")
 
     if args.expect_file:
         for number, line in enumerate(open(args.expect_file, encoding="utf-8"), 1):
@@ -290,73 +158,36 @@ def main(argv: list[str] | None = None) -> int:
     root = os.path.abspath(args.top_level or os.getcwd())
     if root not in sys.path:
         sys.path.insert(0, root)
-    source_root = str(Path(__file__).resolve().parents[1])
-    if source_root not in sys.path:
-        sys.path.insert(0, source_root)
 
-    from tools.test_tiers import preflight, select, flatten
+    from tools.test_tiers import preflight, select, select_environment
     try:
         preflight(Path(__file__).resolve().parents[1], args.tier)
     except (ValueError, OSError) as error:
         print(f"TEST INPUT PREFLIGHT: {error}", file=sys.stderr)
         return 2
 
-    if args.isolate_modules:
-        try:
-            result = run_isolated(
-                args.start_dir, args.top_level, args.verbose,
-                set(args.pytest_module), args.tier,
-            )
-        except ValueError as exc:
-            print(f"COLLECTION ERROR: {exc}", file=sys.stderr)
-            return 2
-    else:
-        loader = unittest.TestLoader()
-        suite = loader.discover(
-            args.start_dir, pattern=args._child_pattern or args.pattern,
-            top_level_dir=args.top_level,
-        )
-        if loader.errors:
-            for error in loader.errors:
-                print(error, file=sys.stderr)
-            print("COLLECTION ERROR: a test module failed to import", file=sys.stderr)
-            return 2
+    collection_started = time.perf_counter()
+    loader = unittest.TestLoader()
+    suite = loader.discover(args.start_dir, pattern=args.pattern, top_level_dir=args.top_level)
+    if loader.errors:
+        for error in loader.errors:
+            print(error, file=sys.stderr)
+        print("COLLECTION ERROR: a test module failed to import", file=sys.stderr)
+        return 2
 
-        discovered = list(flatten(suite))
-        selected_module_discovered = sum(
-            module_of(test) == Path(args._child_pattern).stem
-            for test in discovered
-        ) if args._child_pattern else 0
-        try:
-            suite, excluded = select(suite, args.tier)
-        except ValueError as error:
-            # An explicitly private-only file can select zero public tests.
-            if not args._child_pattern or "No tests selected" not in str(error):
-                print(error, file=sys.stderr)
-                return 2
-            suite = unittest.TestSuite()
-            excluded = [test.id() for test in discovered]
-        if not args._child_pattern:
-            print(f"Selected {args.tier} tier; {len(excluded)} tests belong to the other tier")
-
-        runner = unittest.TextTestRunner(verbosity=args.verbose, resultclass=CountingResult)
-        result = runner.run(suite)
-        if args._result_json:
-            Path(args._result_json).write_text(json.dumps({
-                "testsRun": result.testsRun,
-                "ran_by_module": result.ran_by_module,
-                "skipped_by_module": result.skipped_by_module,
-                "test_ids": sorted(result.test_ids),
-                "skipped_tests": result.skipped_tests,
-                "success": result.wasSuccessful(),
-                "discovered_count": len(discovered),
-                "excluded_count": len(excluded),
-                "selected_module_discovered": selected_module_discovered,
-                "failure_count": len(result.failures),
-                "error_count": len(result.errors),
-            }), encoding="utf-8")
-        if args._child_pattern:
-            return 0 if result.wasSuccessful() else 1
+    try:
+        suite, excluded = select(suite, args.tier)
+        suite, environment_excluded = select_environment(suite, args.environment)
+        collection_seconds = time.perf_counter() - collection_started
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
+    print(f"Selected {args.tier} tier; {len(excluded)} tests belong to the other tier")
+    for test_id in excluded:
+        print(f"  other-tier: {test_id}")
+    print(f"Environment {args.environment}: {len(environment_excluded)} tests excluded; collection {collection_seconds:.3f}s")
+    runner = unittest.TextTestRunner(verbosity=args.verbose, resultclass=CountingResult)
+    result = runner.run(suite)
 
     print()
     print(f"collected {result.testsRun} tests, {len(result.skipped)} skipped")
@@ -421,25 +252,17 @@ def main(argv: list[str] | None = None) -> int:
                 f"test proves nothing, and CI is the only place it was going to run."
             )
 
-    if args.summary_json:
-        summary = {
-            "format": "bb-test-summary-v1", "phase": "completed",
-            "passed": not problems, "tier": args.tier,
-            "collected": result.testsRun, "skipped": len(result.skipped),
-            "failures": getattr(result, "failure_count", len(getattr(result, "failures", []))),
-            "errors": getattr(result, "error_count", len(getattr(result, "errors", []))),
-            "gate_problem_count": len(problems),
-            "unaccounted_skip_count": len(unaccounted_skips),
-            "modules": {name: {"collected": count,
-                               "skipped": result.skipped_by_module.get(name, 0)}
-                        for name, count in sorted(result.ran_by_module.items())},
-        }
-        args.summary_json.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print("  slowest tests:")
+    for test_id, duration in sorted(result.test_durations.items(), key=lambda row: row[1], reverse=True)[:10]:
+        print(f"    {duration:.3f}s {test_id}")
 
     if args.summary_json:
         summary = {
             "format": "bb-test-summary-v1", "phase": "completed",
-            "passed": not problems, "tier": args.tier,
+            "passed": not problems, "tier": args.tier, "environment": args.environment,
+            "collection_seconds": collection_seconds,
+            "test_seconds": dict(sorted(result.test_durations.items())),
+            "module_seconds": dict(sorted(result.module_durations.items())),
             "collected": result.testsRun, "skipped": len(result.skipped),
             "failures": len(result.failures), "errors": len(result.errors),
             "gate_problem_count": len(problems),

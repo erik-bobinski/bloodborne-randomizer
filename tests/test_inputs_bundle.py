@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zlib
 from pathlib import Path
 
@@ -59,7 +60,7 @@ class PrivateBundleTests(unittest.TestCase):
 
     def test_the_allowlist_and_the_tools_agree(self):
         """If a tool starts reading a new param, this is what notices."""
-        self.assertEqual(referenced_csvs() - PARAM_ALLOWLIST, set())
+        self.assertLessEqual(referenced_csvs(), PARAM_ALLOWLIST)
 
     def test_it_carries_all_three_source_groups(self):
         db = sqlite3.connect(BUNDLE)
@@ -159,10 +160,22 @@ class CoverageGateTests(unittest.TestCase):
         if db is not None:
             packed = {p.split("/", 1)[1] for (p,) in db.execute("SELECT path FROM files")}
             db.close()
-            self.assertEqual(NON_PARAM_CSVS & packed, set(),
+            self.assertTrue(NON_PARAM_CSVS.isdisjoint(packed),
                              "an excluded name is actually in the bundle, so it is a param")
         self.assertLessEqual(len(NON_PARAM_CSVS), 4, "the exclusion list is growing; "
                              "widen the gate deliberately, not by accretion")
+
+    def test_attribute_lookalikes_are_not_csv_filenames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tools = root / "tools"
+            tools.mkdir()
+            (tools / "reader.py").write_text(
+                'read(a.csv_dir, b.csv2, c.csvSuffix, "params/ItemLotParam.csv")',
+                encoding="utf-8",
+            )
+            with patch("tools.bb_inputs.REPO", root):
+                self.assertEqual(referenced_csvs(), {"ItemLotParam.csv"})
 
     def test_the_gate_reads_the_tools_rather_than_a_hardcoded_list(self):
         """It has to notice a new param, so it must derive the set from source."""

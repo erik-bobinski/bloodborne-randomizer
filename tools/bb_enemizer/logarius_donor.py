@@ -64,7 +64,9 @@ SUPPORTED_LOGARIUS_ARENAS = (
     LAURENCE_ARENA_CONTRACT,
     GASCOIGNE_ARENA_CONTRACT,
 )
-LOGARIUS_ENTRY_ANIMATION = 7000
+# Native 12501802 uses 7000 before the cutscene; 12504810 releases that
+# crouch with animation 0. Transplanted fights do not run that source flow.
+LOGARIUS_ENTRY_ANIMATION = 0
 LOGARIUS_PHASE_EFFECT = 5633
 LOGARIUS_SWORD_EVENT = 12504806
 LOGARIUS_AURA_EVENT = 12504807
@@ -95,7 +97,7 @@ DESTINATION_FFX = {
 
 # One Logarius exists per seed, so this source-corpus-free event can be shared
 # by his three special-arena routes.  It is separate from the destination
-# cinematic and performs only the donor's 7000 wake after arena readiness.
+# cinematic and performs the native post-cutscene pose reset after readiness.
 PORT_LOGARIUS_ACTIVATION_EVENT = 12996810
 
 DESTINATION_CO_OP = {
@@ -217,6 +219,13 @@ def _health_for_arena(arena: ArenaContract, source_health: str,
                       ids: LogariusDonorIds) -> str:
     """Transplant the complete three-actor source health lifecycle safely."""
     health = _destination_telemetry(_remap(source_health, mapping), destination_health)
+    health = _replace_once(
+        health, f"    SetCharacterAIState({arena.actor}, Enabled);",
+        f"    WaitFor(CharacterBackreadStatus({arena.actor}));\n"
+        f"    ForceAnimationPlayback({arena.actor}, {LOGARIUS_ENTRY_ANIMATION}, false, false, false);\n"
+        f"    SetCharacterAIState({arena.actor}, Enabled);",
+        "loaded post-entry pose reset",
+    )
     if arena.key == "laurence":
         health = _replace_once(
             health,

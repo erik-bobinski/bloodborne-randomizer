@@ -67,10 +67,16 @@ The broader UX roadmap is in [LAUNCHER-UX.md](LAUNCHER-UX.md).
 
 ## Safety model
 
-The launcher recognizes one game target: `CUSA03173` AppVer `01.09`. It reads
-that identity from the base and update `sce_sys/param.sfo` files. A valid game
-root contains exactly one of `CUSA03173-patch` or `CUSA03173-UPDATE` next to the
-base directory.
+The launcher recognizes two game targets, `CUSA03173` and `CUSA00900`, both
+at AppVer `01.09` (their 01.09 `eboot.bin` is byte-identical, which is what the
+native client contract pins). It reads that identity from the base and update
+`sce_sys/param.sfo` files, and the title ID must match the game folder's name.
+A valid game root contains at most one of `<serial>-patch` or `<serial>-UPDATE`
+next to the base directory; the overlay is `<serial>-mods` and player mods go in
+`<serial>-mods-user`. The examples below use `CUSA03173`. If one folder holds
+both releases, `CUSA03173` is used; keep `CUSA00900` in its own folder to play
+it. Chalice Dungeon bosses support both releases using their available
+original donor maps. CUSA00900 gameplay remains unverified.
 
 Every randomized build lives in an external hash-addressed cache. Its key
 commits to:
@@ -321,9 +327,18 @@ pool plus boss shuffle; the default), **Randomize all enemies
 tranches: supported script contracts, script-spawn ambushes and chara-bound
 hunters), or **Vanilla**. The **Enemy seed** below it is filled from the AP
 seed whenever one is chosen; edit it for a different shuffle. **Boss pool**
-offers **Reviewed** (the default) or **Only the good bosses (experimental)**.
-The launcher saves this choice and applies it when enemies are randomized;
-Vanilla disables the selector without losing the saved choice. Stat
+offers **Vanilla bosses** (the default: the main game's bosses trade arenas,
+each once) or **Choose bosses (experimental)**. **Choose...** opens a
+checklist of 28 bosses, Chalice Dungeon bosses included on both supported releases,
+with presets (Main game, Good bosses, Chalice Dungeon, All). All 21 arenas are
+filled; with fewer than 21 bosses chosen they repeat as evenly as possible,
+and one boss alone fills every arena. Each repeated copy gets its own map
+objects, event IDs and flags. A chosen boss keeps its own arena's vanilla
+fight only when there is no other way to fill every arena, and Micolash keeps
+his when no chosen boss fits there. The line under the pool names the choice,
+and a choice that cannot fill every arena is refused with the reason. A saved "Only the good bosses" pool opens as
+the Good bosses preset. The launcher saves these choices and applies them when
+enemies are randomized; Vanilla disables the selector without losing them. Stat
 normalization lives under **Advanced → Enemy tuning**.
 
 The action bar has two steps. **Randomize** builds and verifies the seed
@@ -391,7 +406,7 @@ When the player chooses **Launch**, the workflow:
 Planner/writer output streams into the on-screen log. A failed enemizer build
 is retained under the cache root and its path is printed for diagnostics. A
 successful temporary build is removed after its files enter the verified
-cache. Turning **Randomize Enemies** off skips the inventory, map, SoulsFormats,
+cache. Turning **Randomize Enemies** off skips the inventory, map,
 planner, and writer stages and builds a suppression-only overlay.
 
 ### Allowing a suppression mismatch (operators only)
@@ -423,8 +438,8 @@ looks fine and quietly diverges from the seed. If you are playing rather than
 testing, rebuild the binder for your seed and your installation instead.
 
 The packaged path calls `BBEnemizerPlanner.exe`, `MSBBMiner.exe`, and
-`BBEnemizerWriter.exe` directly. It needs no Python, .NET SDK, SoulsFormats
-checkout, repository checkout, or pre-extracted enemy inventory. The checkout
+`BBEnemizerWriter.exe` directly. It needs no Python, .NET SDK,
+repository checkout, or pre-extracted enemy inventory. The checkout
 path retains the original Python/`dotnet` fallback for development.
 
 Secondary actions live under **Advanced**, each running the same guarded
@@ -461,7 +476,6 @@ Build a Windows x64 folder and zip from PowerShell after installing
 
 ```powershell
 ./packaging/build_launcher.ps1 `
-  -SoulsFormatsNextRoot C:\path\to\SoulsFormatsNEXT `
   -ClientPath C:\path\to\bb-ap-client.exe
 ```
 

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 internal static class FfxPreflightTests
 {
@@ -18,14 +18,14 @@ internal static class FfxPreflightTests
         const string dest = "frpg_sfxbnd_m34.ffxbnd.dcx";
         const string sourceA = "frpg_sfxbnd_m35.ffxbnd.dcx";
         const string sourceB = "frpg_sfxbnd_m36.ffxbnd.dcx";
-        BinderFile Entry(int id, string name, byte[] bytes) =>
-            new(Binder.FileFlags.Flag1, id, "N:\\sfx\\" + name, bytes);
-        BND4 Bank(params BinderFile[] entries) {
-            var bank = new BND4 { Compression = new DCX.DcxDfltCompressionInfo(DCX.DfltCompressionPreset.DCX_DFLT_10000_44_9), Version = "FFXPREFL" };
+        Bnd4File Entry(int id, string name, byte[] bytes) =>
+            new(id, "N:\\sfx\\" + name, bytes);
+        Bnd4 Bank(params Bnd4File[] entries) {
+            var bank = new Bnd4 { Version = "FFXPREFL" };
             bank.Files.AddRange(entries);
             return bank;
         }
-        void Write(string name, BND4 bank) => bank.Write(Path.Combine(originals, name));
+        void Write(string name, Bnd4 bank) => bank.Write(Path.Combine(originals, name));
         void Plan(int requiredA = 111) {
             object Merge(string source, int effect) => new {
                 source_file = source, source_sha256 = Hash(File.ReadAllBytes(Path.Combine(originals, source))),
@@ -71,10 +71,10 @@ internal static class FfxPreflightTests
             Refused(() => FfxBundleTransplant.Preflight(plan, originals, Path.Combine(originals, "report.json")),
                 "outside original SFX inputs");
 
-            donorA.Files.Single(file => file.Name.EndsWith("shared.tpf")).Bytes = [1];
-            donorA.Files.Single(file => file.Name.EndsWith("source-shared.flver")).Bytes = [10];
-            donorB.Files.Single(file => file.Name.EndsWith("shared.tpf")).Bytes = [1];
-            donorB.Files.Single(file => file.Name.EndsWith("source-shared.flver")).Bytes = [10];
+            donorA.Files.Single(file => file.Name.EndsWith("shared.tpf")).Data = [1];
+            donorA.Files.Single(file => file.Name.EndsWith("source-shared.flver")).Data = [10];
+            donorB.Files.Single(file => file.Name.EndsWith("shared.tpf")).Data = [1];
+            donorB.Files.Single(file => file.Name.EndsWith("source-shared.flver")).Data = [10];
             Write(sourceA, donorA); Write(sourceB, donorB); Plan();
             string equalReport = Path.Combine(root, "equal-report.json");
             FfxBundleTransplant.Preflight(plan, originals, equalReport);
@@ -89,8 +89,8 @@ internal static class FfxPreflightTests
             string rootsReport = Path.Combine(root, "roots-report.json");
             Refused(() => FfxBundleTransplant.Preflight(plan, originals, rootsReport), "declared FFX effect missing");
             Need(!File.Exists(rootsReport), "missing required root cannot emit a compatibility report");
-            destination.Files.Add(Entry(7, "tex/duplicate-id.tpf", [44]));
-            Write(dest, destination); Plan();
+            destination.Files.Add(Entry(destination.Files.Max(file => file.Id) + 1, "tex/duplicate-id.tpf", [44]));
+            Syn.WriteWithIds(destination, Path.Combine(originals, dest), (destination.Files.Count - 1, 7)); Plan();
             string indexReport = Path.Combine(root, "index-report.json");
             Refused(() => FfxBundleTransplant.Preflight(plan, originals, indexReport), "ambiguous FFX entry ID");
             Need(!File.Exists(indexReport), "ambiguous index cannot emit a compatibility report");

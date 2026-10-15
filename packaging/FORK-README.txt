@@ -1,7 +1,8 @@
 BBLauncher-AP: local next-run candidate
 
 Keep this folder intact and run BBLauncher-AP.exe. Select your existing
-Bloodborne installation and shadPS4 build in the launcher's settings.
+Bloodborne CUSA03173 or CUSA00900 installation at update 1.09 and a
+compatible shadPS4 build in the launcher's settings.
 On first launch, the AP fork looks for a regular BBLauncher setup beside its
 folder or in Downloads and imports valid game/emulator paths and ordinary
 preferences. It preserves the original config and any existing AP config.
@@ -17,7 +18,9 @@ AP parameters are generated from your installed game during preparation;
 the original game files are left unchanged.
 If a prepared AP mod already exists, Rerandomize enemies chooses a fresh enemy
 and boss seed while keeping the AP world and item placements.
-Enemy randomization includes boss shuffle in AP mode. Scaling defaults on.
+AP boss randomization can be disabled independently. Scaling defaults on.
+Chalice Dungeon boss donors support CUSA03173 and CUSA00900 1.09, using
+available original donor maps from the installed release.
 On Launch, a verified mod from the previous AP launcher is retired automatically
 before the new mod is activated; unrelated merged files are preserved.
 Regular play removes the randomizer package owned by this launcher while

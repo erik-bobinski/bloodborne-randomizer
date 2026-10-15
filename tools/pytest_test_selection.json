@@ -1,0 +1,191 @@
+{
+  "format": "bb-pytest-selection-v1",
+  "tests": [
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_real_sfo_identity_and_direct_forms",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_patch_precedence_fallback_and_stage",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_direct_update_selection_normalizes_to_base",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_direct_image0_update_selection_normalizes_to_base",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_direct_mod_overlay_cannot_be_a_source",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_direct_orphan_update_is_rejected",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_conflicting_and_missing_update_metadata_fail",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_ambiguous_parent_and_versions",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_image0_and_unrelated_title_in_parent",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_target_metadata_and_install_recheck",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_no_mods_or_unsafe_paths",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_missing_metadata_unknown_serial_and_bad_sfo",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_dlc_free_options_and_capability_tamper",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_profile_revision_fails_closed_on_dependency_drift",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_standalone_compatibility.py::test_source_symlink_is_rejected",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_catalog_is_conservative_and_measured",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_assignments_are_deterministic_and_unique_per_seed_and_mode",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_balanced_draws_only_consumables_and_dropsanity_widens_the_pool",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_gem_slots_stay_inside_the_fields_own_map_tier",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_the_vial_share_of_balanced_output_is_bounded",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_empty_tables_gain_drops_and_density_stays_near_vanilla",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_every_emitted_slot_is_a_legal_vanilla_shaped_lot",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_the_reserved_lot_band_is_free_of_vanilla_and_category8_rows",
+      "tier": "private",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_duplicate_source_lots_are_interchangeable_templates",
+      "tier": "private",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_generated_plan_covers_a_duplicated_source_lot",
+      "tier": "private",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_v2_fixture_exercises_the_duplicate_template_path",
+      "tier": "private",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_v1_fixture_still_parses_as_the_permutation_plan",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_v2_fixture_matches_the_world",
+      "tier": "private",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_catalog_regenerates_byte_for_byte",
+      "tier": "private",
+      "environment": "shared",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_yaml_option_is_opt_in",
+      "tier": "public",
+      "environment": "ap",
+      "minimum": 1
+    },
+    {
+      "nodeid": "tests/test_enemy_drops.py::test_native_writer_handles_both_plan_formats",
+      "tier": "public",
+      "environment": "shared",
+      "minimum": 1
+    }
+  ]
+}

@@ -114,6 +114,16 @@ Merge such work into fork `main` before re-pinning. A pin that is not on fork
 `Allow-BBLauncher-Pin-Rollback` trailer; see "The BBLauncher-AP pin" in
 CONTRIBUTING.md.
 
+When the original Git checkout is unavailable, `-ForkSourceArchive` on both
+`build_bblauncher.ps1` and `build_fork_bundle.ps1` accepts the exact reviewed
+source snapshot locked by `packaging/bblauncher-source-lock.json`. The archive
+must match its retained SHA-256 and the current launcher pin; every unpacked
+source file must match, and additional files are rejected. Use `-BuildRoot`
+outside `-ForkSourceRoot`. The builder stamps the locked revision into generated
+build metadata and records the resulting executable hash. Packaging checks that
+receipt and preserves the original archive bytes. This route records snapshot
+provenance explicitly and does not manufacture a replacement Git history.
+
 For the reviewed Central Yharnam sleep routine, randomized replacements start
 awake with their own AI. The fallback removes only that placement's sleep-routine
 invocation; it leaves spawn triggers, quest logic and unrandomized actors intact.

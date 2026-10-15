@@ -12,8 +12,9 @@ import difflib
 import hashlib
 import json
 import struct
-import subprocess
 from pathlib import Path
+
+from tools.native_subprocess import run_native
 
 from .boss_canary import event_blocks
 
@@ -35,6 +36,33 @@ def fingerprint(event: dict) -> str:
 
 def _signature(instruction: dict) -> tuple:
     return (instruction['bank'], instruction['id'], instruction['arg_data'], instruction['layer'])
+
+
+def terminal_predicate_event(original: dict, terminal: dict) -> dict:
+    """Replace one native death condition without recompiling its control flow.
+
+    The development compiler can fold named conditions when the predicate
+    changes to EventFlag. Preserve the original register and every other
+    instruction, including relative skips and uses of the passed condition.
+    """
+    death = bytearray(12)
+    struct.pack_into('<I', death, 4, terminal['original_actor'])
+    death[8] = 1
+    matches = [(index, ins) for index, ins in enumerate(original['instructions'])
+               if (ins['bank'], ins['id']) == (4, 0)
+               and len(base64.b64decode(ins['arg_data'], validate=True)) == 12
+               and base64.b64decode(ins['arg_data'], validate=True)[1:] == death[1:]]
+    if original['id'] != terminal['event_id'] or len(matches) != 1:
+        raise ValueError('terminal requires one exact native character-death predicate')
+    index, instruction = matches[0]
+    flag = bytearray(8)
+    flag[0] = base64.b64decode(instruction['arg_data'])[0]
+    flag[1] = 1
+    struct.pack_into('<I', flag, 4, terminal['bridge_event_id'])
+    result = copy.deepcopy(original)
+    result['instructions'][index] = {**instruction, 'bank': 3, 'id': 0,
+                                     'arg_data': base64.b64encode(flag).decode()}
+    return result
 
 
 # Relative skips exercised by the pinned original constructors. The first
@@ -179,11 +207,15 @@ class NativeEventCatalog:
                               'source_first': a, 'source_last': b, 'source_lines': new[c:d]})
         return edits
 
-    def recipe(self, native: dict, before: str, after: str, protected: list[int]) -> dict:
+    def recipe(self, native: dict, before: str, after: str, protected: list[int],
+               terminals: tuple | list = ()) -> dict:
         originals = {event['id']: event for event in native['events']}
         old, new = event_blocks(before), event_blocks(after)
         if set(old) != set(originals) or old.keys() - new.keys():
             raise ValueError('native recipe source event identities differ')
+        from .boss_pool import validate_terminal_predicates
+        terminal_ids = {row['event_id']: row for row in terminals}
+        validate_terminal_predicates(old, new, list(terminal_ids), terminals)
         edits = []
         for eid, block in new.items():
             if block == old.get(eid):
@@ -192,6 +224,8 @@ class NativeEventCatalog:
                 raise ValueError('native recipe changes protected progression')
             if eid == 0:
                 event = self.constructor(originals[0], old[0], block)
+            elif eid in terminal_ids:
+                event = terminal_predicate_event(originals[eid], terminal_ids[eid])
             else:
                 key = hashlib.sha256(block.encode()).hexdigest()
                 try:
@@ -208,7 +242,7 @@ class NativeEventCatalog:
 
 def read_native_sources(command: list[str], originals: Path, output: Path,
                         catalog: NativeEventCatalog) -> tuple[dict, dict]:
-    subprocess.run(command + ['--native-event-dump', str(originals), str(output)], check=True)
+    run_native(command + ['--native-event-dump', str(originals), str(output)], check=True)
     files = json.loads(output.read_text())
     return {name + '.js': catalog.source(name + '.js', file) for name, file in files.items()}, files
 
@@ -216,7 +250,7 @@ def read_native_sources(command: list[str], originals: Path, output: Path,
 def write_native_events(command: list[str], original: Path, output: Path,
                         request: Path, recipe: dict) -> None:
     request.write_text(json.dumps(recipe, sort_keys=True) + '\n', encoding='utf-8')
-    subprocess.run(command + ['--native-event-write', str(original), str(request), str(output)], check=True)
+    run_native(command + ['--native-event-write', str(original), str(request), str(output)], check=True)
 
 
 def compose_override(native: dict, recipe: dict, override: dict) -> dict:

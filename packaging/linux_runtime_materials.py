@@ -7,6 +7,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
+import io
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -14,6 +16,47 @@ import zipfile
 
 def sha(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 def check(*args): return subprocess.check_output(args,text=True).strip()
+
+
+
+def prepare_sqlite_sources(target):
+    """Keep SQLite build source without unrelated website or fuzz databases."""
+    website=target/'sqlite3_3.45.1.orig-www.tar.xz'
+    original=target/'sqlite3_3.45.1.orig.tar.xz'
+    if not website.is_file() or not original.is_file():
+        raise ValueError('SQLite 3.45.1 source profile changed; review required')
+    changes=[]
+    changes.append({'original_archive':website.name,'original_sha256':sha(website),
+                    'action':'Omit generated SQLite website; unused to build runtime library'})
+    website.unlink()
+    prepared=target/'sqlite3_3.45.1.build-source.tar.xz'
+    removed=[]
+    expected={f'sqlite3-3.45.1/test/fuzzdata{i}.db' for i in range(1,9)}
+    expected.update({'sqlite3-3.45.1/test/sessionfuzz-data1.db',
+                     'sqlite3-3.45.1/test/dbfuzz2-seed1.db'})
+    with tarfile.open(original,'r:xz') as source, tarfile.open(prepared,'w:xz') as output:
+        for member in source:
+            stream=source.extractfile(member) if member.isfile() else None
+            if member.name in expected:
+                raw=stream.read()
+                if not raw.startswith(b'SQLite format 3\x00'):
+                    raise ValueError('SQLite fixture content changed: '+member.name)
+                removed.append({'path':member.name,'bytes':len(raw),
+                                'sha256':hashlib.sha256(raw).hexdigest()})
+                continue
+            output.addfile(member,stream)
+    if {row['path'] for row in removed}!=expected:
+        raise ValueError('SQLite fixture population changed; review required')
+    changes.append({'original_archive':original.name,'original_sha256':sha(original),
+                    'prepared_archive':prepared.name,'prepared_sha256':sha(prepared),
+                    'removed_members':removed,'action':'Omit database-only fuzz fixtures; retain all code, build scripts and notices'})
+    original.unlink()
+    (target/'SOURCE-PREPARATION.json').write_text(json.dumps(changes,indent=2)+'\n')
+    (target/'SOURCE-PREPARATION.txt').write_text(
+        'SQLite build-source archive omits only the database fuzz fixtures listed in SOURCE-PREPARATION.json.\n'
+        'Its code, build scripts and notices are unchanged. Generated website source is omitted.\n'
+        'Original signed Debian metadata is retained for source identity; its archive filenames/hashes refer to the original upstream files.\n')
+    return changes
 
 
 def collect(package):
@@ -82,9 +125,10 @@ def collect(package):
                     if 'license' in name.lower() or 'third-party-notices' in name.lower():
                         dest=notices/(dep.parent.name+'-'+Path(name).name)
                         dest.write_bytes(z.read(name))
+    source_changes=prepare_sqlite_sources(target)
     (target/'provenance.json').write_text(json.dumps({'format':'bb-linux-runtime-sources-v1',
         'binaries':records,'packages':packages,'source_packages':sorted(sources),
-        'dotnet_revision':expected,'dotnet_runtime':'9.0.20',
+        'dotnet_revision':expected,'dotnet_runtime':'9.0.20','distribution_source_changes':source_changes,
         'files':{p.name:sha(p) for p in target.iterdir() if p.is_file()}},indent=2)+'\n')
 
 

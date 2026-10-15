@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 // Read-only extraction into a new private working directory. Nothing here is
 // shipped as a pre-extracted table or written back to the player's game.
@@ -15,12 +15,12 @@ internal static class PlayerInputs
     };
     static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
     static string Bare(string name) => name.EndsWith(".dcx", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
-    static string Cell(PARAM.Row row, string field) => Text((row[field]
-        ?? throw new InvalidDataException($"row {row.ID} missing {field}")).Value);
-    static object Table(PARAM table, string[] columns) => new {
+    static string Cell(ParamRow row, string field) => Text(row.Has(field) ? row[field]
+        : throw new InvalidDataException($"row {row.Id} missing {field}"));
+    static object Table(Param table, string[] columns) => new {
         columns,
-        rows = table.Rows.OrderBy(row => row.ID).Select(row => columns.Select(column => column switch {
-            "ID" => Text(row.ID), "Name" => row.Name ?? "", _ => Cell(row, column)
+        rows = table.Rows.OrderBy(row => row.Id).Select(row => columns.Select(column => column switch {
+            "ID" => Text(row.Id), "Name" => row.Name ?? "", _ => Cell(row, column)
         }).ToArray()).ToArray(),
     };
 
@@ -32,13 +32,13 @@ internal static class PlayerInputs
         if (output.StartsWith(maps.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
                               StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("player input output must be outside the game map directory");
-        var game = BND4.Read(gamePath);
-        var definitions = BND4.Read(defsPath).Files.Select(file => PARAMDEF.Read(file.Bytes)).ToArray();
-        PARAM ReadParam(string name) {
+        var game = Bnd4.Read(gamePath);
+        var definitions = Bnd4.Read(defsPath);
+        Param ReadParam(string name) {
             var file = game.Files.Single(file => file.Name.Replace('\\', '/').Split('/').Last() == name + ".param");
-            var param = PARAM.Read(file.Bytes);
-            param.ApplyParamdef(definitions.Single(definition => definition.ParamType == param.ParamType));
-            if (param.Rows.Select(row => row.ID).Distinct().Count() != param.Rows.Count)
+            var param = Param.Read(file.Data);
+            param.Bind(Paramdef.FindFor(definitions, param));
+            if (param.Rows.Select(row => row.Id).Distinct().Count() != param.Rows.Count)
                 throw new InvalidDataException($"duplicate {name} row ID");
             return param;
         }
@@ -56,19 +56,24 @@ internal static class PlayerInputs
                 Text(value).Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '))));
             Row(header.Cast<object?>().ToArray());
             foreach (var path in mapFiles) {
-                var map = MSBB.Read(path);
+                var map = Msbb.Read(path);
                 // Planner inventory paths name the logical MSB, irrespective
                 // of whether this installation stores it in a DCX wrapper.
                 string relative = Bare(Path.GetRelativePath(maps, path).Replace('\\', '/'));
                 string mapName = Path.GetFileNameWithoutExtension(Bare(path));
-                foreach (var enemy in map.Parts.Enemies)
-                    Row(relative, mapName, enemy.Name, enemy.EntityID, enemy.ModelName, enemy.NPCParamID,
-                        enemy.ThinkParamID, enemy.TalkID, enemy.CharaInitID, enemy.CollisionName,
-                        enemy.Position.X, enemy.Position.Y, enemy.Position.Z, false);
-                foreach (var enemy in map.Parts.DummyEnemies)
-                    Row(relative, mapName, enemy.Name, enemy.EntityID, enemy.ModelName, enemy.NPCParamID,
-                        enemy.ThinkParamID, enemy.TalkID, enemy.CharaInitID, enemy.CollisionName,
-                        enemy.Position.X, enemy.Position.Y, enemy.Position.Z, true);
+                // Enemies first, then dummy enemies, each in part order. Duplicate
+                // part names carry their "{k}" labels, as the planner keys expect.
+                var labels = map.PartLabels();
+                foreach (int type in new[] { MsbPartType.Enemy, MsbPartType.DummyEnemy })
+                    for (int index = 0; index < map.Parts.Count; index++) {
+                        var enemy = map.Parts[index];
+                        if (enemy.Type != type) continue;
+                        var block = new MsbEnemyBlock(enemy);
+                        string? collision = block.CollisionPartIndex < 0 ? null : labels[block.CollisionPartIndex];
+                        Row(relative, mapName, labels[index], enemy.EntityId, map.ModelNameOf(enemy), block.NpcParamId,
+                            block.ThinkParamId, block.TalkId, block.CharaInitId, collision,
+                            enemy.Position.X, enemy.Position.Y, enemy.Position.Z, type == MsbPartType.DummyEnemy);
+                    }
             }
         }
         string[] npcColumns = ["ID", "GameClearSpEffectID", .. Enumerable.Range(0, 8).Select(i => $"spEffectID{i}")];
@@ -79,7 +84,7 @@ internal static class PlayerInputs
             format = "bb-enemizer-scaling-params-v1",
             npc_params = Table(npcs, npcColumns), sp_effect_params = Table(effects, effectColumns),
         }));
-        var facts = npcs.Rows.ToDictionary(row => Text(row.ID), row => new {
+        var facts = npcs.Rows.ToDictionary(row => Text(row.Id), row => new {
             name = (row.Name ?? "").Trim(), echoes = int.Parse(Cell(row, "getSoul"), CultureInfo.InvariantCulture),
             hp = int.Parse(Cell(row, "hp"), CultureInfo.InvariantCulture),
         });

@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using SoulsFormats;
+using BBFormats;
 
 // Conservative donor-bank closure, with separately pinned isolation exceptions.
 // This does not pretend to infer transitive references from unparsed BB FXR data.
@@ -38,12 +38,12 @@ internal static class FfxBundleTransplant
         Need(!key.Split('/').Any(part => part is "" or "." or ".."), "invalid FFX entry name");
         return key;
     }
-    static Dictionary<string, BinderFile> Index(BND4 binder) {
-        var result = new Dictionary<string, BinderFile>(StringComparer.OrdinalIgnoreCase);
+    static Dictionary<string, Bnd4File> Index(Bnd4 binder) {
+        var result = new Dictionary<string, Bnd4File>(StringComparer.OrdinalIgnoreCase);
         var ids = new HashSet<int>();
         foreach (var file in binder.Files) {
             Need(result.TryAdd(Key(file.Name), file), "ambiguous FFX entry name");
-            Need(file.ID >= 0 && ids.Add(file.ID), "ambiguous FFX entry ID");
+            Need(file.Id >= 0 && ids.Add(file.Id), "ambiguous FFX entry ID");
         }
         return result;
     }
@@ -100,7 +100,7 @@ internal static class FfxBundleTransplant
         // Amelia and Laurence share a map bank. An unrelated story donor in
         // that bank does not participate in this Chalice bank delivery.
         Need(actors.Count>0 && actors.All(a=>a.SourceArchetype.ModelName
-            is "c2160" or "c3050" or "c5010" or "c5040" or "c7500"),
+            is "c2160" or "c3050" or "c3130" or "c5010" or "c5040" or "c5090" or "c7500"),
             "Chalice isolation requires reviewed stable Chalice actor bindings");
     }
     static (int[] Excluded, int Retained) StableBulletProof(Merge row) {
@@ -136,6 +136,10 @@ internal static class FfxBundleTransplant
             && row.SourceSha256 == "fd656c4a23d3a45202e7d0a5aec1b4f3bea95f71d96af3d1b4b181bcf24b931e"
             && row.DestinationSha256 == "5bd699c3256482caa252964c553356e957ca0ec259480d090f0b0040bf3c0f6c")
             return ([626200,626210,626217,626220,626221,626223,626224],338);
+        if (row.SourceFile == "frpg_sfxbnd_m35.ffxbnd.dcx" && row.DestinationFile == "frpg_sfxbnd_m23.ffxbnd.dcx"
+            && row.SourceSha256 == "fd656c4a23d3a45202e7d0a5aec1b4f3bea95f71d96af3d1b4b181bcf24b931e"
+            && row.DestinationSha256 == "b92037c5ae58ac81e5e59f7b9596966faf65ea56bf1b9ea9913045097213cfec")
+            return ([626200,626210,626217,626220,626221,626223,626224],338);
         if (row.SourceFile == "frpg_sfxbnd_m35.ffxbnd.dcx" && row.DestinationFile == "frpg_sfxbnd_m22.ffxbnd.dcx"
             && row.SourceSha256 == "fd656c4a23d3a45202e7d0a5aec1b4f3bea95f71d96af3d1b4b181bcf24b931e"
             && row.DestinationSha256 == "b02ae9d7086e1306c52abae497eedf2ad97abbde41d103190ca21589af79195e")
@@ -149,7 +153,7 @@ internal static class FfxBundleTransplant
             && !row.RequiredEffectIds.Intersect(proof.Excluded).Any(),
             "stable projectile isolation excludes required roots or changed its pinned closure");
         string map = row.DestinationFile.Substring("frpg_sfxbnd_".Length,3);
-        int[] allowed = row.SourceFile.Contains("m35") ? [452000]
+        int[] allowed = row.SourceFile.Contains("m35") ? [452000,403000,403010,403020,403030,403050,403100]
             : row.SourceFile.Contains("m36") ? [454000,454100,454300]
             : row.SourceFile.Contains("m23") ? [209000] : [251001];
         bool primary = BossActorTransplant.ReadPrimaryInitializations(planPath, required:false).Any(a=>
@@ -202,8 +206,8 @@ internal static class FfxBundleTransplant
     }
     static HashSet<string> Preserved(Merge row) => (row.PreserveDestinationEffectIds ?? [])
         .Select(id => $"effect/f{id:D9}.fxr").ToHashSet(StringComparer.OrdinalIgnoreCase);
-    static void ValidateLiteralIsolation(Merge row, Dictionary<string, BinderFile> source,
-        Dictionary<string, BinderFile> destination) {
+    static void ValidateLiteralIsolation(Merge row, Dictionary<string, Bnd4File> source,
+        Dictionary<string, Bnd4File> destination) {
         if (row.PreserveDestinationEffectIds is null) return;
         var preserved = Preserved(row);
         foreach (string key in preserved)
@@ -214,12 +218,12 @@ internal static class FfxBundleTransplant
             if (!key.StartsWith("effect/", StringComparison.OrdinalIgnoreCase)
                 || !key.EndsWith(".fxr", StringComparison.OrdinalIgnoreCase) || preserved.Contains(key)) continue;
             count++;
-            Need(file.Bytes.Length >= 8 && file.Bytes[0] == 'F' && file.Bytes[1] == 'X'
-                && file.Bytes[2] == 'R' && BitConverter.ToUInt16(file.Bytes, 6) == 2,
+            Need(file.Data.Length >= 8 && file.Data[0] == 'F' && file.Data[1] == 'X'
+                && file.Data[2] == 'R' && BitConverter.ToUInt16(file.Data, 6) == 2,
                 "isolation requires original Bloodborne FXR version 2");
             foreach (int id in row.PreserveDestinationEffectIds) {
                 byte[] literal = BitConverter.GetBytes(id);
-                Need(file.Bytes.AsSpan().IndexOf(literal) < 0,
+                Need(file.Data.AsSpan().IndexOf(literal) < 0,
                     "retained FXR references an excluded effect: " + key);
             }
         }
@@ -258,18 +262,18 @@ internal static class FfxBundleTransplant
         }
         return rows;
     }
-    static EMEVD.Event OneEvent(EMEVD file, long id, string role) {
-        var events = file.Events.Where(item => item.ID == id).ToList();
+    static EmevdEvent OneEvent(Emevd file, long id, string role) {
+        var events = file.Events.Where(item => item.Id == id).ToList();
         Need(events.Count == 1, $"missing or ambiguous {role} event {id}");
         return events[0];
     }
-    static int SpawnEffect(EMEVD.Instruction instruction) {
-        Need(instruction.ArgData.Length == 16, "malformed SpawnOneshotSFX instruction");
-        return BitConverter.ToInt32(instruction.ArgData, 12);
+    static int SpawnEffect(EmevdInstruction instruction) {
+        Need(instruction.Args.Length == 16, "malformed SpawnOneshotSFX instruction");
+        return BitConverter.ToInt32(instruction.Args, 12);
     }
-    static void RequireEffects(EMEVD.Event item, int effectId, int occurrenceCount, string role) {
+    static void RequireEffects(EmevdEvent item, int effectId, int occurrenceCount, string role) {
         var matches = item.Instructions.Select((instruction, index) => (instruction, index))
-            .Where(pair => pair.instruction.Bank == 2006 && pair.instruction.ID == 3)
+            .Where(pair => pair.instruction.Bank == 2006 && pair.instruction.Id == 3)
             .Where(pair => SpawnEffect(pair.instruction) == effectId).ToList();
         Need(matches.Count == occurrenceCount, $"{role} event must contain exactly {(occurrenceCount == 1 ? "one" : occurrenceCount.ToString())} declared SpawnOneshotSFX effect occurrences");
         var instructionIndices = matches.Select(pair => (long)pair.index).ToHashSet();
@@ -286,8 +290,8 @@ internal static class FfxBundleTransplant
             string sourcePath = Path.Combine(eventDirectory, row.SourceEventFile);
             Need(File.Exists(sourcePath) && Hash(File.ReadAllBytes(sourcePath)) == row.SourceEventSha256,
                 "EMEVD FFX source provenance drift: " + row.SourceEventFile);
-            var source = EMEVD.Read(sourcePath);
-            Need(source.Format == EMEVD.Game.Bloodborne, "EMEVD FFX source is not Bloodborne");
+            // The reader accepts only the Bloodborne layout.
+            var source = Emevd.Read(sourcePath);
             RequireEffects(OneEvent(source, row.SourceEventId, "EMEVD FFX source"), row.EffectId, row.OccurrenceCount,
                 "EMEVD FFX source");
             var bound = encounterList.Where(encounter =>
@@ -301,8 +305,7 @@ internal static class FfxBundleTransplant
         foreach (var group in requirements.GroupBy(row => row.DestinationEventFile, StringComparer.OrdinalIgnoreCase)) {
             string path = Path.Combine(outputEventDirectory, group.Key);
             Need(File.Exists(path), "missing final EMEVD FFX destination event file");
-            var file = EMEVD.Read(path);
-            Need(file.Format == EMEVD.Game.Bloodborne, "EMEVD FFX destination is not Bloodborne");
+            var file = Emevd.Read(path);
             foreach (var row in group)
                 RequireEffects(OneEvent(file, row.DestinationEventId, "EMEVD FFX destination"), row.EffectId, row.OccurrenceCount,
                     "EMEVD FFX destination");
@@ -341,16 +344,14 @@ internal static class FfxBundleTransplant
                 "FFX merge required effects do not exactly cover declared SFX dependencies");
         }
     }
-    static object Header(BND4 bnd) => new { bnd.Version, bnd.Format, bnd.Unk04, bnd.Unk05,
-        bnd.BigEndian, bnd.BitBigEndian, bnd.Unicode, bnd.Extended, bnd.Compression };
-    static void Verify(BND4 expected, BND4 actual) {
+    static object Header(Bnd4 bnd) => new { bnd.Version, bnd.Format, Reserved04 = Convert.ToHexString(bnd.Reserved04), bnd.DcxTemplate };
+    static void Verify(Bnd4 expected, Bnd4 actual) {
         Need(JsonSerializer.Serialize(Header(expected), Json) == JsonSerializer.Serialize(Header(actual), Json), "FFX binder header changed");
         Need(expected.Files.Count == actual.Files.Count, "FFX round-trip entry count changed");
         for (int i = 0; i < expected.Files.Count; i++) {
             var left = expected.Files[i]; var right = actual.Files[i];
-            Need(left.ID == right.ID && left.Name == right.Name && left.Flags == right.Flags
-                && Equals(left.CompressionInfo, right.CompressionInfo)
-                && left.Bytes.SequenceEqual(right.Bytes), "FFX round-trip entry or order changed");
+            Need(left.Id == right.Id && left.Name == right.Name && left.Flags == right.Flags
+                && left.Data.SequenceEqual(right.Data), "FFX round-trip entry or order changed");
         }
         _ = Index(actual);
     }
@@ -358,12 +359,12 @@ internal static class FfxBundleTransplant
         var merges = Read(planPath);
         if (merges.Count == 0) return [];
         Need(Directory.Exists(originals), "boss FFX preflight requires original --sfx inputs");
-        var cache = new Dictionary<string, (string Sha256, Dictionary<string, BinderFile> Entries)>(StringComparer.Ordinal);
-        Dictionary<string, BinderFile> Load(string name, string expected) {
+        var cache = new Dictionary<string, (string Sha256, Dictionary<string, Bnd4File> Entries)>(StringComparer.Ordinal);
+        Dictionary<string, Bnd4File> Load(string name, string expected) {
             if (!cache.TryGetValue(name, out var bank)) {
                 string path = Resolve(originals, name);
                 RequireHash(path, expected);
-                bank = (Hash(File.ReadAllBytes(path)), Index(BND4.Read(path)));
+                bank = (Hash(File.ReadAllBytes(path)), Index(Bnd4.Read(path)));
                 cache.Add(name, bank);
             }
             Need(bank.Sha256 == expected, "FFX binder provenance drift: " + name);
@@ -372,8 +373,8 @@ internal static class FfxBundleTransplant
         var conflicts = new List<Conflict>();
         foreach (var group in merges.GroupBy(row => row.DestinationFile, StringComparer.Ordinal)
                      .OrderBy(group => group.Key, StringComparer.Ordinal)) {
-            var sources = new SortedDictionary<string, Dictionary<string, BinderFile>>(StringComparer.Ordinal);
-            Dictionary<string, BinderFile>? destination = null;
+            var sources = new SortedDictionary<string, Dictionary<string, Bnd4File>>(StringComparer.Ordinal);
+            Dictionary<string, Bnd4File>? destination = null;
             foreach (var row in group.OrderBy(row => row.SourceFile, StringComparer.Ordinal)) {
                 var source = Load(row.SourceFile, row.SourceSha256);
                 destination ??= Load(row.DestinationFile, row.DestinationSha256);
@@ -388,7 +389,7 @@ internal static class FfxBundleTransplant
                         .ToDictionary(item => item.Key, item => item.Value, StringComparer.OrdinalIgnoreCase));
             }
             Need(destination is not null, "FFX preflight has no destination bank");
-            var banks = new List<(string Name, Dictionary<string, BinderFile> Entries)> {
+            var banks = new List<(string Name, Dictionary<string, Bnd4File> Entries)> {
                 (group.Key, destination!),
             };
             banks.AddRange(sources.Select(source => (source.Key, source.Value)));
@@ -396,7 +397,7 @@ internal static class FfxBundleTransplant
                 for (int right = left + 1; right < banks.Count; right++) {
                     string? entry = banks[left].Entries.Keys
                         .Where(key => banks[right].Entries.TryGetValue(key, out var other)
-                                      && !banks[left].Entries[key].Bytes.SequenceEqual(other.Bytes))
+                                      && !banks[left].Entries[key].Data.SequenceEqual(other.Data))
                         .OrderBy(key => key, StringComparer.OrdinalIgnoreCase)
                         .ThenBy(key => key, StringComparer.Ordinal)
                         .FirstOrDefault();
@@ -425,52 +426,50 @@ internal static class FfxBundleTransplant
         var merges = Read(planPath);
         if (merges.Count == 0) return [];
         Need(originals is not null && Directory.Exists(originals), "boss FFX merges require original --sfx inputs");
-        var outputs = new Dictionary<string, BND4>(StringComparer.Ordinal);
+        var outputs = new Dictionary<string, Bnd4>(StringComparer.Ordinal);
         var reports = new List<(Merge Spec, int SourceCount, int RetainedCount, List<Imported> Imports)>();
         foreach (var row in merges.OrderBy(item => item.DestinationFile, StringComparer.Ordinal).ThenBy(item => item.SourceFile, StringComparer.Ordinal)) {
             string sourcePath = Resolve(originals!, row.SourceFile), destinationPath = Resolve(originals!, row.DestinationFile);
             RequireHash(sourcePath, row.SourceSha256); RequireHash(destinationPath, row.DestinationSha256);
-            var source = BND4.Read(sourcePath); var sourceIndex = Index(source);
-            var originalDestination = Index(BND4.Read(destinationPath));
+            var source = Bnd4.Read(sourcePath); var sourceIndex = Index(source);
+            var originalDestination = Index(Bnd4.Read(destinationPath));
             ValidateLiteralIsolation(row, sourceIndex, originalDestination);
             var preserved = Preserved(row);
             foreach (var id in row.RequiredEffectIds)
                 Need(sourceIndex.ContainsKey($"effect/f{id:D9}.fxr"), "declared FFX effect missing from donor binder");
             if (!outputs.TryGetValue(row.DestinationFile, out var destination)) {
                 Need(!File.Exists(Resolve(outputSfx, row.DestinationFile)), "refusing to replace staged FFX output");
-                outputs[row.DestinationFile] = destination = BND4.Read(destinationPath);
+                outputs[row.DestinationFile] = destination = Bnd4.Read(destinationPath);
             }
             var existing = Index(destination); int retained = destination.Files.Count;
-            int nextId = destination.Files.Count == 0 ? 0 : checked(destination.Files.Max(file => file.ID) + 1);
+            int nextId = destination.Files.Count == 0 ? 0 : checked(destination.Files.Max(file => file.Id) + 1);
             var imported = new List<Imported>();
             foreach (var file in source.Files) {
                 string key = Key(file.Name);
                 if (preserved.Contains(key)) {
                     Need(existing.TryGetValue(key, out var native)
-                        && native.Bytes.SequenceEqual(originalDestination[key].Bytes),
+                        && native.Data.SequenceEqual(originalDestination[key].Data),
                         "preserved destination effect differs from original destination");
                     continue;
                 }
                 if (existing.TryGetValue(key, out var retainedFile)) {
-                    Need(retainedFile.Bytes.SequenceEqual(file.Bytes), "conflicting FFX entry: " + key);
+                    Need(retainedFile.Data.SequenceEqual(file.Data), "conflicting FFX entry: " + key);
                     continue;
                 }
-                var clone = new BinderFile(file.Flags, nextId, file.Name, (byte[])file.Bytes.Clone()) {
-                    CompressionInfo = file.CompressionInfo,
-                };
+                var clone = new Bnd4File(nextId, file.Name, (byte[])file.Data.Clone()) { Flags = file.Flags };
                 nextId = checked(nextId + 1);
                 destination.Files.Add(clone); existing.Add(key, clone);
-                imported.Add(new Imported(key, clone.ID, Hash(clone.Bytes), clone.Bytes.Length));
+                imported.Add(new Imported(key, clone.Id, Hash(clone.Data), clone.Data.Length));
             }
             Need(sourceIndex.Where(item => !preserved.Contains(item.Key)).All(item => existing.TryGetValue(item.Key, out var found)
-                && found.Bytes.SequenceEqual(item.Value.Bytes)), "FFX donor-bank closure incomplete");
+                && found.Data.SequenceEqual(item.Value.Data)), "FFX donor-bank closure incomplete");
             reports.Add((row, source.Files.Count, retained, imported));
         }
         Directory.CreateDirectory(outputSfx);
         var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (name, destination) in outputs) {
             string path = Resolve(outputSfx, name); destination.Write(path);
-            Verify(destination, BND4.Read(path)); hashes[name] = Hash(File.ReadAllBytes(path));
+            Verify(destination, Bnd4.Read(path)); hashes[name] = Hash(File.ReadAllBytes(path));
         }
         return reports.Select(row => new Applied(row.Spec.SourceFile, row.Spec.DestinationFile,
             row.SourceCount, row.RetainedCount, row.Imports, hashes[row.Spec.DestinationFile])).ToList();

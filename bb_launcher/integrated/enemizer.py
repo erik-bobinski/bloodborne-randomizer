@@ -25,7 +25,7 @@ def parse_enemizer_options(params: Mapping[str, Any]):
         raw = {}
     if not isinstance(raw, Mapping):
         raise ProtocolError("bad-request", "enemizer must be an object")
-    allowed = set(_BOOLEAN_FIELDS) | set(_OPTIONAL_TEXT_FIELDS)
+    allowed = set(_BOOLEAN_FIELDS) | set(_OPTIONAL_TEXT_FIELDS) | {"boss_selection"}
     unknown = sorted(set(raw) - allowed)
     if unknown:
         raise ProtocolError("bad-request", "unknown enemizer option(s): " + ", ".join(unknown))
@@ -47,12 +47,30 @@ def parse_enemizer_options(params: Mapping[str, Any]):
             validate_rng_version(values["rng_version"])
         except ValueError as exc:
             raise ProtocolError("bad-request", str(exc)) from exc
+    selection = raw.get("boss_selection", [])
+    if not isinstance(selection, list) or not all(isinstance(item, str) for item in selection):
+        raise ProtocolError("bad-request", "enemizer.boss_selection must be a list of strings")
     # Player-facing presets own these policies; stale settings must not
-    # silently reintroduce controls removed from the launcher.
+    # silently reintroduce controls removed from the launcher. Boss shuffle is
+    # Vanilla bosses unless the player chose bosses.
     values["preserve_locomotion"] = False
-    values["boss_pool"] = "reviewed" if values["enabled"] else None
+    pool = values["boss_pool"] if values["boss_pool"] in ("reviewed", "custom") else "reviewed"
+    values["boss_pool"] = pool if values["enabled"] else None
+    values["boss_selection"] = ()
+    if values["boss_pool"] == "custom":
+        from tools.bb_enemizer.boss_selection import normalize_selection
+        try:
+            values["boss_selection"] = normalize_selection(selection)
+        except ValueError as exc:
+            raise ProtocolError("bad-request", f"enemizer.boss_selection: {exc}") from exc
     return EnemizerOptions(**values)
 
 
 def enemizer_options_record(options: Any) -> dict[str, Any]:
-    return asdict(options)
+    record = asdict(options)
+    # The selection is reported only for the custom pool, so existing records
+    # keep their shape.
+    selection = record.pop("boss_selection", ())
+    if record.get("boss_pool") == "custom":
+        record["boss_selection"] = list(selection)
+    return record

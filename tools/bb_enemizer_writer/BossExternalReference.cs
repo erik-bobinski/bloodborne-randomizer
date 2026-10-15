@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 // Preserves an opaque, source-witnessed event operand.  This is deliberately
 // not a materializer: the referenced ID remains absent from every MSB table.
@@ -37,24 +37,21 @@ internal static class BossExternalReference
         }
         throw new FileNotFoundException("no MSBB for external reference " + map);
     }
-    static IEnumerable<int> EntityIds(MSBB map) => map.Parts.GetEntries().Select(item => item.EntityID)
-        .Concat(map.Regions.Regions.Select(item => item.EntityID))
-        .Concat(map.Events.GetEntries().Select(item => item.EntityID));
     static void RequireAbsent(string mapPath, int entityId, string role) {
-        var map = MSBB.Read(mapPath);
-        Need(!EntityIds(map).Contains(entityId), $"external reference {entityId} is materialized in {role} map {Path.GetFileName(mapPath)}");
+        var map = Msbb.Read(mapPath);
+        Need(!MapAccess.EntityIds(map).Contains(entityId), $"external reference {entityId} is materialized in {role} map {Path.GetFileName(mapPath)}");
     }
-    static EMEVD.Event Event(EMEVD file, long id, string role) {
-        var rows = file.Events.Where(item => item.ID == id).ToList();
+    static EmevdEvent Event(Emevd file, long id, string role) {
+        var rows = file.Events.Where(item => item.Id == id).ToList();
         Need(rows.Count == 1, $"missing or ambiguous external reference {role} event {id}");
         return rows[0];
     }
-    static bool IsSetCharacterEventTarget(EMEVD.Instruction instruction, int actor, int target) =>
-        instruction.Bank == SetCharacterEventTargetBank && instruction.ID == SetCharacterEventTargetId
-        && instruction.ArgData.Length == 8
-        && BinaryPrimitives.ReadInt32LittleEndian(instruction.ArgData.AsSpan(0, 4)) == actor
-        && BinaryPrimitives.ReadInt32LittleEndian(instruction.ArgData.AsSpan(4, 4)) == target;
-    static void RequireTarget(EMEVD file, long eventId, int actor, int target, string role) =>
+    static bool IsSetCharacterEventTarget(EmevdInstruction instruction, int actor, int target) =>
+        instruction.Bank == SetCharacterEventTargetBank && instruction.Id == SetCharacterEventTargetId
+        && instruction.Args.Length == 8
+        && BinaryPrimitives.ReadInt32LittleEndian(instruction.Args.AsSpan(0, 4)) == actor
+        && BinaryPrimitives.ReadInt32LittleEndian(instruction.Args.AsSpan(4, 4)) == target;
+    static void RequireTarget(Emevd file, long eventId, int actor, int target, string role) =>
         Need(Event(file, eventId, role).Instructions.Count(instruction => IsSetCharacterEventTarget(instruction, actor, target)) == 1,
             $"external reference requires exactly one {role} SetCharacterEventTarget witness");
     static readonly HashSet<string> Fields = new(StringComparer.Ordinal) {
@@ -120,8 +117,8 @@ internal static class BossExternalReference
             string sourceEvent = Path.Combine(eventDirectory, record.SourceEventFile);
             Need(File.Exists(sourceEvent) && HashFile(sourceEvent) == record.SourceEventSha256,
                 "unsupported external source event " + record.SourceEventFile);
-            var source = EMEVD.Read(sourceEvent);
-            Need(source.Format == EMEVD.Game.Bloodborne, "external source event must be Bloodborne EMEVD");
+            // The reader accepts only the Bloodborne layout.
+            var source = Emevd.Read(sourceEvent);
             RequireTarget(source, record.SourceEventId, record.SourceActor, record.EntityId, "source");
         }
     }
@@ -137,8 +134,7 @@ internal static class BossExternalReference
             foreach (string map in record.DestinationMaps) RequireAbsent(ResolveMap(outputMaps, map), record.EntityId, "output");
             string eventPath = Path.Combine(outputEvents, record.DestinationEventFile);
             Need(File.Exists(eventPath), "missing external reference output event " + record.DestinationEventFile);
-            var output = EMEVD.Read(eventPath);
-            Need(output.Format == EMEVD.Game.Bloodborne, "external output event must be Bloodborne EMEVD");
+            var output = Emevd.Read(eventPath);
             RequireTarget(output, record.DestinationEventId, record.DestinationActor, record.EntityId, "output");
         }
     }

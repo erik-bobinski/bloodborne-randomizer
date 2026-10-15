@@ -1,0 +1,175 @@
+{
+  "format": "bb-one-reborn-all-bank-preflight-v1",
+  "scope": "Whole unchanged m28 bank to declared receiving bank; exact typed character and bullet root IDs retained. Actor transplantation and runtime precedence not validated.",
+  "case_count": 22,
+  "required_effect_ids": [
+    610500,
+    610502,
+    610505,
+    610506,
+    610507,
+    610510,
+    610515,
+    610516,
+    610520,
+    610521,
+    610550,
+    650700,
+    650701,
+    650702,
+    650705,
+    650710,
+    650711,
+    650712,
+    650713,
+    650715,
+    650716,
+    650717,
+    650718,
+    650719,
+    650721,
+    650740,
+    650741,
+    650742,
+    650751,
+    650790,
+    1507401,
+    1507601
+  ],
+  "writer_sha256": "a4e93d0e654649f296ea68e370283d79cd912c7813e49a136b8949e6a0fa4c2b",
+  "proof_sha256": "ea41be98e7cd690e3ba3273c71ddbc8d9489929bd0c979f0dccb6c709a0c21d1",
+  "cases": [
+    {
+      "arena": "amygdala",
+      "destination_file": "frpg_sfxbnd_m33.ffxbnd.dcx",
+      "destination_sha256": "850e8354601f85e59166aaeceb0dea48018fd21afbad005f78b7732fc3889a29",
+      "conflicts": 0
+    },
+    {
+      "arena": "blood-starved-beast",
+      "destination_file": "frpg_sfxbnd_m23.ffxbnd.dcx",
+      "destination_sha256": "b92037c5ae58ac81e5e59f7b9596966faf65ea56bf1b9ea9913045097213cfec",
+      "conflicts": 0
+    },
+    {
+      "arena": "celestial-emissary",
+      "destination_file": "frpg_sfxbnd_m24_02.ffxbnd.dcx",
+      "destination_sha256": "6cab7031c5fafba95ed71c4ddb86e590b77b2d669988e8b53bed159e1dbc1015",
+      "conflicts": 0
+    },
+    {
+      "arena": "cleric-beast",
+      "destination_file": "frpg_sfxbnd_m24_01.ffxbnd.dcx",
+      "destination_sha256": "8f918aa398655957eff8b12fc079dc9a1423d6f605bfadb25fcb35423f1154ee",
+      "conflicts": 0
+    },
+    {
+      "arena": "darkbeast-paarl",
+      "destination_file": "frpg_sfxbnd_m23.ffxbnd.dcx",
+      "destination_sha256": "b92037c5ae58ac81e5e59f7b9596966faf65ea56bf1b9ea9913045097213cfec",
+      "conflicts": 0
+    },
+    {
+      "arena": "ebrietas",
+      "destination_file": "frpg_sfxbnd_m24_02.ffxbnd.dcx",
+      "destination_sha256": "6cab7031c5fafba95ed71c4ddb86e590b77b2d669988e8b53bed159e1dbc1015",
+      "conflicts": 0
+    },
+    {
+      "arena": "father-gascoigne",
+      "destination_file": "frpg_sfxbnd_m24_01.ffxbnd.dcx",
+      "destination_sha256": "8f918aa398655957eff8b12fc079dc9a1423d6f605bfadb25fcb35423f1154ee",
+      "conflicts": 0
+    },
+    {
+      "arena": "gehrman",
+      "destination_file": "frpg_sfxbnd_m21_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "lady-maria",
+      "destination_file": "frpg_sfxbnd_m35_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "laurence",
+      "destination_file": "frpg_sfxbnd_m34_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "living-failures",
+      "destination_file": "frpg_sfxbnd_m35_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "ludwig",
+      "destination_file": "frpg_sfxbnd_m34_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "martyr-logarius",
+      "destination_file": "frpg_sfxbnd_m25_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "mergos-wet-nurse",
+      "destination_file": "frpg_sfxbnd_m26_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "micolash",
+      "destination_file": "frpg_sfxbnd_m26_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "moon-presence",
+      "destination_file": "frpg_sfxbnd_m21_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "orphan-of-kos",
+      "destination_file": "frpg_sfxbnd_m36_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "rom",
+      "destination_file": "frpg_sfxbnd_m32_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "shadows-of-yharnam",
+      "destination_file": "frpg_sfxbnd_m27_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "the-one-reborn",
+      "destination_file": "frpg_sfxbnd_m28_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    },
+    {
+      "arena": "vicar-amelia",
+      "destination_file": "frpg_sfxbnd_m24_00.ffxbnd.dcx",
+      "destination_sha256": "890086d51e303165812e005a9eb289435c067dec75369c90a338d0db2f1961a6",
+      "conflicts": 0
+    },
+    {
+      "arena": "witch-of-hemwick",
+      "destination_file": "frpg_sfxbnd_m22_00.ffxbnd.dcx",
+      "destination_sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f",
+      "conflicts": 0
+    }
+  ]
+}

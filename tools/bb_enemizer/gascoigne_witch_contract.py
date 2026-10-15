@@ -30,6 +30,7 @@ from .gascoigne_contract import (
 )
 from .model import Archetype, Slot, Swap
 from .scaling import plan_scaling
+from .phase_health import loaded_phase_health
 
 BUNDLE = Path(__file__).resolve().parents[2] / "research" / "bb_inputs.db"
 GASCOIGNE_SOURCE = "event/m24_01_00_00.emevd.dcx.js"
@@ -214,6 +215,7 @@ def patch_gascoigne_at_witch(
     mapping = _mapping(ids)
 
     health = _remap(donor[12414802], mapping)
+    health = loaded_phase_health(health, WITCH, ids.beast_entity)
     health = _replace_once(
         health, "CreatePlaylog(80);", "CreatePlaylog(88);", "destination playlog"
     )

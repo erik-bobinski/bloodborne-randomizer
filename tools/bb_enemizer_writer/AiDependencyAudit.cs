@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using SoulsFormats;
+using BBFormats;
 
 // Static observations only. aiThinkId is a parameter reference, not evidence
 // that the engine uses this default instead of the placement ThinkParamID.
@@ -15,19 +15,22 @@ internal static class AiDependencyAudit
     static string Leaf(string name) => name.Replace('\\', '/').Split('/')[^1];
     static string BareMap(string map) => map.Split('.')[0];
 
-    internal static object Build(JsonElement plan, BND4 game, List<PARAMDEF> definitions,
+    internal static object Build(JsonElement plan, Bnd4 game, List<Paramdef> definitions,
         Func<string, int, bool, bool, bool> available,
         Func<int, bool, List<Candidate>> candidates)
     {
-        PARAM? Read(string name) {
+        Param? Read(string name) {
             var files = game.Files.Where(f => Leaf(f.Name) == name + ".param").ToList();
             if (files.Count != 1) return null;
-            var param = PARAM.Read(files[0].Bytes);
+            var param = Param.Read(files[0].Data);
             var defs = definitions.Where(d => d.ParamType == param.ParamType).ToList();
             if (defs.Count != 1) return null;
-            param.ApplyParamdef(defs[0]);
+            param.Bind(defs[0]);
             return param;
         }
+        // A field this row's definition lacks reads as no value, as before.
+        static IEnumerable<object> Cells(IEnumerable<ParamRow> rows, string field) =>
+            rows.Where(r => r.Has(field)).Select(r => r[field]);
         var npc = Read("NpcParam");
         var think = Read("NpcThinkParam");
         var actors = new List<Actor>();
@@ -55,7 +58,7 @@ internal static class AiDependencyAudit
             }
 
         object Inspect(Actor actor) {
-            var rows = npc?.Rows.Where(r => r.ID == actor.NpcId).ToList() ?? [];
+            var rows = npc?.Rows.Where(r => r.Id == actor.NpcId).ToList() ?? [];
             int lookupId = actor.NpcId;
             string basis = actor.Role == "helper" ? "source_archetype" : "target";
             // The scaling stage passes the original input binder to AI. Report
@@ -63,10 +66,10 @@ internal static class AiDependencyAudit
             if (rows.Count == 0 && actor.SourceNpcId is int sourceId) {
                 lookupId = sourceId;
                 basis = "unscaled_target_effective_row_not_in_input";
-                rows = npc?.Rows.Where(r => r.ID == sourceId).ToList() ?? [];
+                rows = npc?.Rows.Where(r => r.Id == sourceId).ToList() ?? [];
             }
-            var cells = rows.SelectMany(r => r.Cells.Where(c => c.Def.InternalName == "aiThinkId")).ToList();
-            var ids = cells.Select(c => Convert.ToInt32(c.Value)).Distinct().Order().ToList();
+            var cells = Cells(rows, "aiThinkId").ToList();
+            var ids = cells.Select(c => Convert.ToInt32(c)).Distinct().Order().ToList();
             string status = npc == null ? "npc_param_unavailable" : rows.Count == 0 ? "npc_row_missing"
                 : cells.Count != rows.Count ? "ai_think_field_missing"
                 : ids.Count != 1 ? "ambiguous_ai_think_id" : ids[0] <= 0 ? "nonpositive_default" : "resolved";
@@ -74,11 +77,11 @@ internal static class AiDependencyAudit
             var goals = new List<Goal>();
             var goalFields = new List<GoalField>();
             if (status == "resolved") {
-                var defaults = think?.Rows.Where(r => r.ID == defaultId).ToList() ?? [];
+                var defaults = think?.Rows.Where(r => r.Id == defaultId).ToList() ?? [];
                 status = defaults.Count == 0 ? "default_think_row_missing" : "resolved";
                 foreach (string field in GoalFields) {
-                    var values = defaults.SelectMany(r => r.Cells.Where(c => c.Def.InternalName == field)).ToList();
-                    var distinct = values.Select(c => Convert.ToInt32(c.Value)).Distinct().ToList();
+                    var values = Cells(defaults, field).ToList();
+                    var distinct = values.Select(c => Convert.ToInt32(c)).Distinct().ToList();
                     goalFields.Add(new(field, distinct.Order().ToList(), values.Count));
                     if (defaults.Count > 0 && (values.Count != defaults.Count || distinct.Count != 1)) {
                         status = "ambiguous_default_goal_fields";

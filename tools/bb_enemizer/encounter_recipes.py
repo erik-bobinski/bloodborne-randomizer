@@ -791,7 +791,7 @@ def _baseline_reusable_recipes() -> dict[tuple[str, str], EncounterRecipe]:
     return recipes
 
 
-def reusable_recipes() -> dict[tuple[str, str], EncounterRecipe]:
+def _registered_reusable_recipes() -> dict[tuple[str, str], EncounterRecipe]:
     recipes = _baseline_reusable_recipes()
     from .hemwick_donors import recipes as hemwick_recipes
     from .well_behaved_donors import recipes as well_behaved_recipes
@@ -804,3 +804,43 @@ def reusable_recipes() -> dict[tuple[str, str], EncounterRecipe]:
             raise ValueError('Pinned combat adapter replaced an existing route')
         recipes[recipe.key] = recipe
     return recipes
+
+
+def reusable_recipes() -> dict[tuple[str, str], EncounterRecipe]:
+    recipes = _registered_reusable_recipes()
+    from .all_boss_expansion import recipes as all_arena_recipes
+    # These directed special adapters retain their existing dispatch and pins.
+    special = LEGACY_SPECIAL_ROUTES
+    for recipe in all_arena_recipes(recipes, special):
+        recipes[recipe.key] = recipe
+    return recipes
+
+
+# Exact origin/main 576c96e good_boss_routes - reusable_recipes - chalice_recipes.
+# These existing routes dispatch through direct, individually pinned adapters in
+# build_boss_encounters. They must never be shadowed by canonical transport.
+LEGACY_SPECIAL_ROUTES = frozenset({
+    ('amygdala', 'witch-of-hemwick'),
+    ('celestial-emissary', 'amygdala'),
+    ('celestial-emissary', 'blood-starved-beast'),
+    ('celestial-emissary', 'shadows-of-yharnam'),
+    ('ebrietas', 'rom'),
+    ('father-gascoigne', 'orphan-of-kos'),
+    ('gehrman', 'micolash'), ('gehrman', 'moon-presence'),
+    ('lady-maria', 'living-failures'), ('laurence', 'living-failures'),
+    ('living-failures', 'blood-starved-beast'),
+    ('living-failures', 'lady-maria'), ('living-failures', 'laurence'),
+    ('ludwig', 'cleric-beast'), ('ludwig', 'laurence'),
+    ('martyr-logarius', 'mergos-wet-nurse'),
+    ('mergos-wet-nurse', 'blood-starved-beast'),
+    ('mergos-wet-nurse', 'darkbeast-paarl'),
+    ('mergos-wet-nurse', 'martyr-logarius'),
+    ('micolash', 'gehrman'), ('micolash', 'moon-presence'),
+    ('moon-presence', 'gehrman'), ('moon-presence', 'micolash'),
+    ('orphan-of-kos', 'blood-starved-beast'), ('orphan-of-kos', 'ludwig'),
+    ('orphan-of-kos', 'shadows-of-yharnam'),
+    ('rom', 'celestial-emissary'), ('rom', 'ebrietas'),
+    ('shadows-of-yharnam', 'ludwig'), ('shadows-of-yharnam', 'the-one-reborn'),
+    ('the-one-reborn', 'rom'), ('the-one-reborn', 'witch-of-hemwick'),
+    ('witch-of-hemwick', 'father-gascoigne'), ('witch-of-hemwick', 'vicar-amelia'),
+})

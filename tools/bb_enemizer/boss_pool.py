@@ -551,7 +551,7 @@ def _merge_constructor(original: str, variants: list[str]) -> str:
 
 def validate_terminal_predicates(before: Mapping[int, str], after: Mapping[int, str],
                                  protected: Sequence[int], terminals: Sequence[dict]) -> None:
-    """Permit only an explicit combat-death wait to bridge-flag substitution."""
+    """Permit only one explicit combat-death predicate to bridge-flag substitution."""
     seen = set()
     for terminal in terminals:
         event = terminal['event_id']
@@ -561,8 +561,8 @@ def validate_terminal_predicates(before: Mapping[int, str], after: Mapping[int, 
                 or bridge in before or bridge not in after):
             raise ValueError('invalid terminal predicate or missing added bridge')
         seen.add(event)
-        old = f'WaitFor(CharacterDead({actor}));'
-        new = f'WaitFor(EventFlag({bridge}));'
+        old = f'CharacterDead({actor})'
+        new = f'EventFlag({bridge})'
         if before[event].count(old) != 1 or before[event].replace(old, new) != after[event]:
             raise ValueError('terminal adapter changed non-predicate progression')
 

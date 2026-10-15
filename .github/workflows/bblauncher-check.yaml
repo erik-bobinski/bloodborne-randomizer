@@ -1,7 +1,19 @@
-# Manual review candidate: automatic push, PR, schedule, and tag triggers are disabled.
 name: pinned BBLauncher build
 
 on:
+  pull_request:
+    paths:
+      - packaging/bblauncher-ref.txt
+      - packaging/build_bblauncher.ps1
+      - tools/check_bblauncher_pin.py
+      - .github/workflows/bblauncher-check.yaml
+  push:
+    branches: [main]
+    paths:
+      - packaging/bblauncher-ref.txt
+      - packaging/build_bblauncher.ps1
+      - tools/check_bblauncher_pin.py
+      - .github/workflows/bblauncher-check.yaml
   workflow_dispatch:
 
 permissions:

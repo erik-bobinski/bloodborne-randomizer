@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.test_tiers import private_inputs, preflight, select, flatten
+from tools.test_tiers import private_inputs, preflight, select, flatten, select_environment
 
 
 class TestTierTests(unittest.TestCase):
@@ -34,6 +34,36 @@ class TestTierTests(unittest.TestCase):
         self.assertEqual(set(public_excluded), private_ids)
         self.assertEqual(set(private_excluded), public_ids)
         self.assertFalse(public_ids & private_ids)
+
+    def test_environment_partition_has_complete_disjoint_coverage(self):
+        class Cases(unittest.TestCase):
+            def test_shared(self): pass
+            def test_ap(self): pass
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(Cases)
+        ids = {test.id() for test in flatten(suite)}
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "selection.txt"
+            manifest.write_text(next(test_id for test_id in ids if test_id.endswith("test_ap")))
+            shared, shared_excluded = select_environment(suite, "shared", manifest)
+            ap, ap_excluded = select_environment(suite, "ap", manifest)
+        shared_ids = {test.id() for test in flatten(shared)}
+        ap_ids = {test.id() for test in flatten(ap)}
+        self.assertFalse(shared_ids & ap_ids)
+        self.assertEqual(shared_ids | ap_ids, ids)
+        self.assertEqual(set(shared_excluded), ap_ids)
+        self.assertEqual(set(ap_excluded), shared_ids)
+
+    def test_environment_selection_rejects_stale_duplicate_and_unknown_metadata(self):
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestTierTests)
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "selection.txt"
+            for content, message in (("unknown.test", "did not name collected"),
+                                     ("same\nsame", "duplicate"), ("# empty", "empty")):
+                manifest.write_text(content)
+                with self.assertRaisesRegex(ValueError, message):
+                    select_environment(suite, "shared", manifest)
+            with self.assertRaisesRegex(ValueError, "Unknown test environment"):
+                select_environment(suite, "typo", manifest)
 
     def test_empty_selection_fails(self):
         with self.assertRaisesRegex(ValueError, "No tests"):

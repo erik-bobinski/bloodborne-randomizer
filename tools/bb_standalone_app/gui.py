@@ -19,10 +19,13 @@ from tkinter import filedialog, ttk
 from typing import Any, Callable
 
 from tools import bb_tk_theme as theme
+from tools.bb_enemizer.boss_selection import (
+    CHALICE_FAMILIES, MAIN_FAMILIES, PRESETS, RELEASE_ARENAS, SELECTABLE_FAMILIES,
+)
 
 from .install import SetupError
 from .pipeline import (
-    BOSS_POOL_LABELS, GOAL_LABELS, BackgroundRun, RandomizerPipeline, RandomizerRequest, RunResult,
+    BOSS_LABELS, BOSS_POOL_LABELS, GOAL_LABELS, BackgroundRun, RandomizerPipeline, RandomizerRequest, RunResult,
     describe_game_folder, describe_mods_folder, new_run_log, roll_seed,
 )
 from .settings import AppDirs, AppSettings, default_app_dirs, load_settings, save_settings
@@ -35,12 +38,16 @@ STATUS_BAD = "#e0675f"
 INDENT = 26
 WAITING_FOR_FOLDERS = "Randomize unlocks once both folders above check out."
 BOSS_POOL_CAPTIONS = {
-    "reviewed": "Bosses swap only between arenas where that pairing has been reviewed.",
-    "good": "Fills all 22 main-game arenas from a hand-picked roster of 22 bosses, "
-            "including Chalice Dungeon bosses.",
+    "reviewed": "Shuffles the main game's own bosses between their arenas, each boss once.",
+    "custom": "Pick the bosses that appear. With fewer bosses than arenas they repeat "
+              "to fill every arena. Chalice Dungeon bosses support CUSA03173 and CUSA00900 1.09.",
 }
+# Preset buttons for the custom boss pool (boss_selection.PRESETS keys).
+BOSS_PRESET_LABELS = (("main", "Main game"), ("good", "Good bosses"),
+                      ("chalice", "Chalice Dungeon"), ("all", "All"))
 RUNTIME_LABELS = {
     "shadps4": "shadPS4 (BBLauncher mod package)",
+    "bbport": "BBPort (experimental mod package)",
     "bbhost": "bbhost (offline Hunter's Dream runtime)",
 }
 
@@ -91,6 +98,7 @@ class RandomizerWindow:
         self._styles()
         self.game_folder = tk.StringVar(value=settings.game_folder)
         self.mods_folder = tk.StringVar(value=settings.mods_folder)
+        self.bbport_mods_folder = tk.StringVar(value=settings.bbport_mods_folder)
         self.runtime = tk.StringVar(value=RUNTIME_LABELS[settings.runtime])
         self.bbhost_executable = tk.StringVar(value=settings.bbhost_executable)
         self.bbhost_game_root = tk.StringVar(value=settings.bbhost_game_root)
@@ -102,6 +110,9 @@ class RandomizerWindow:
         self.randomize_enemies = tk.BooleanVar(value=settings.randomize_enemies)
         self.randomize_bosses = tk.BooleanVar(value=settings.randomize_bosses)
         self.boss_pool = tk.StringVar(value=settings.boss_pool)
+        self.boss_choice = {family: tk.BooleanVar(value=family in settings.boss_selection)
+                            for family in SELECTABLE_FAMILIES}
+        self.boss_count = tk.StringVar(value="")
         self.no_winter_lanterns = tk.BooleanVar(value=settings.no_winter_lanterns)
         self.enemy_rng_version = tk.StringVar(value=settings.enemy_rng_version)
         self.status = tk.StringVar(value="")
@@ -121,13 +132,14 @@ class RandomizerWindow:
         self._action_bar(root).grid(row=2, column=0, sticky="ew")
 
         for variable in (self.randomize_items, self.randomize_enemies,
-                         self.randomize_bosses, self.boss_pool, self.no_winter_lanterns):
+                         self.randomize_bosses, self.boss_pool, self.no_winter_lanterns,
+                         *self.boss_choice.values()):
             variable.trace_add("write", lambda *_: self._options_changed())
         self.runtime.trace_add("write", lambda *_: self._runtime_changed())
         for variable in (self.bbhost_executable, self.bbhost_game_root, self.bbhost_eboot):
             variable.trace_add("write", lambda *_: self._check_mods_folder())
         for variable in (self.seed, self.include_dlc, self.goal,
-                         self.game_folder, self.mods_folder):
+                         self.game_folder, self.mods_folder, self.bbport_mods_folder):
             variable.trace_add("write", lambda *_: self._sync_widgets())
         self._check_game_folder()
         self._check_mods_folder()
@@ -197,8 +209,9 @@ class RandomizerWindow:
         runtime = ttk.Combobox(body, textvariable=self.runtime, state="readonly", width=38,
                                values=list(RUNTIME_LABELS.values()))
         runtime.grid(row=row + 2, column=1, sticky="w", pady=4)
-        _name, mods, browse_mods = theme.field(ttk, body, row + 3, "BBLauncher Mods folder",
-                                               self.mods_folder, browse=self._browse_mods)
+        self.mods_name, mods, browse_mods = theme.field(
+            ttk, body, row + 3, "Mods folder", self.mods_folder, browse=self._browse_mods)
+        self.mods_entry = mods
         mods.bind("<FocusOut>", lambda _event: self._check_mods_folder())
         mods.bind("<Return>", lambda _event: (self._check_mods_folder(), "break")[1])
         self.mods_widgets = (mods, browse_mods)
@@ -285,14 +298,15 @@ class RandomizerWindow:
             self.boss_widgets.append(self._option(self.advanced, index, ttk.Radiobutton(
                 self.advanced, text=label, variable=self.boss_pool, value=pool),
                 BOSS_POOL_CAPTIONS[pool]))
-        self.winter_widget = self._option(self.advanced, 2, ttk.Checkbutton(
+        self._boss_picker(self.advanced, 2)
+        self.winter_widget = self._option(self.advanced, 3, ttk.Checkbutton(
             self.advanced, text="No Winter Lanterns", variable=self.no_winter_lanterns),
             "Replaces the nine Winter Lanterns in Nightmare of Mensis, Nightmare Frontier "
             "and Fishing Hamlet, and keeps them out of the ordinary enemy pool.")
         algorithm = ttk.Combobox(self.advanced, textvariable=self.enemy_rng_version,
                                  state="readonly", values=("slot-v2", "legacy-v1"))
         self.boss_widgets.append(self._option(
-            self.advanced, 3, algorithm,
+            self.advanced, 4, algorithm,
             "Enemy algorithm: slot-v2 keeps other placements stable when a slot is removed "
             "without changing its candidate pool. Choose legacy-v1 to reproduce older seeds."))
         self.inputs.append(algorithm)
@@ -302,6 +316,54 @@ class RandomizerWindow:
         self.inputs += [goal, items, dlc, enemies, bosses, preset, self.advanced_toggle]
         self.dlc_widget = dlc
         return row + 8
+
+    def _boss_picker(self, parent: ttk.Frame, row: int) -> None:
+        """Checkboxes for the custom pool's bosses, with presets and a count."""
+        self.picker = ttk.Frame(parent)
+        self.picker.grid(row=row, column=0, columnspan=3, sticky="ew", padx=(INDENT, 0), pady=(0, 6))
+        self.picker_widgets: list[ttk.Widget] = []
+        presets = ttk.Frame(self.picker)
+        presets.grid(row=0, column=0, sticky="w")
+        for column, (preset, label) in enumerate((*BOSS_PRESET_LABELS, (None, "None"))):
+            button = ttk.Button(presets, text=label, style="Link.TButton",
+                                command=lambda preset=preset: self._boss_preset(preset))
+            button.grid(row=0, column=column, sticky="w", padx=(0, 10))
+            self.picker_widgets.append(button)
+        line = 1
+        for title, families in (("Main game", MAIN_FAMILIES), ("Chalice Dungeon", CHALICE_FAMILIES)):
+            ttk.Label(self.picker, text=title, style="Field.TLabel").grid(
+                row=line, column=0, sticky="w", pady=(6, 0))
+            grid = ttk.Frame(self.picker)
+            grid.grid(row=line + 1, column=0, sticky="w")
+            for index, family in enumerate(sorted(families, key=BOSS_LABELS.__getitem__)):
+                box = ttk.Checkbutton(grid, text=BOSS_LABELS[family],
+                                      variable=self.boss_choice[family])
+                box.grid(row=index // 3, column=index % 3, sticky="w", padx=(0, 12))
+                self.picker_widgets.append(box)
+            line += 2
+        ttk.Label(self.picker, textvariable=self.boss_count, style="Note.TLabel").grid(
+            row=line, column=0, sticky="w", pady=(4, 0))
+        self._boss_picker_changed()
+
+    def _selected_bosses(self) -> tuple[str, ...]:
+        return tuple(sorted(family for family, chosen in self.boss_choice.items() if chosen.get()))
+
+    def _boss_preset(self, preset: str | None) -> None:
+        chosen = set(PRESETS[preset]) if preset else set()
+        for family, variable in self.boss_choice.items():
+            variable.set(family in chosen)
+
+    def _boss_picker_changed(self) -> None:
+        if self.boss_pool.get() == "custom":
+            self.picker.grid()
+        else:
+            self.picker.grid_remove()
+        count, arenas = len(self._selected_bosses()), len(RELEASE_ARENAS)
+        self.boss_count.set(
+            "Choose at least one boss." if count == 0
+            else f"{count} chosen: each appears once." if count == arenas
+            else f"{count} chosen: {arenas} of them appear, each once." if count > arenas
+            else f"{count} chosen: they repeat to fill all {arenas} arenas.")
 
     def _boss_only_preset(self) -> None:
         """Set up a boss-only build without changing the seed or game folders."""
@@ -374,6 +436,7 @@ class RandomizerWindow:
         return AppSettings(
             game_folder=self.game_folder.get().strip(),
             mods_folder=self.mods_folder.get().strip(),
+            bbport_mods_folder=self.bbport_mods_folder.get().strip(),
             runtime=next((key for key, label in RUNTIME_LABELS.items()
                           if label == self.runtime.get()), "shadps4"),
             bbhost_executable=self.bbhost_executable.get().strip(),
@@ -387,6 +450,7 @@ class RandomizerWindow:
             boss_pool=self.boss_pool.get(),
             no_winter_lanterns=self.no_winter_lanterns.get(),
             enemy_rng_version=self.enemy_rng_version.get(),
+            boss_selection=self._selected_bosses(),
         )
 
     def _save(self) -> None:
@@ -397,13 +461,18 @@ class RandomizerWindow:
 
     def _options_changed(self) -> None:
         # The files a build reads depend on the options; this also re-syncs.
+        self._boss_picker_changed()
         self._check_game_folder()
 
     def _runtime_changed(self) -> None:
         if self._settings().runtime == "bbhost":
             self.randomize_enemies.set(False)
             self.no_winter_lanterns.set(False)
+        self._check_game_folder()
         self._check_mods_folder()
+
+    def _mods_variable(self) -> tk.StringVar:
+        return self.bbport_mods_folder if self._settings().runtime == "bbport" else self.mods_folder
 
     def _sync_widgets(self) -> None:
         idle = self.run is None
@@ -413,14 +482,17 @@ class RandomizerWindow:
             widget.state(["!disabled"] if idle and self._settings().runtime == "bbhost"
                           else ["disabled"])
         for widget in self.mods_widgets:
-            widget.state(["!disabled"] if idle and self._settings().runtime == "shadps4"
+            widget.state(["!disabled"] if idle and self._settings().runtime != "bbhost"
                           else ["disabled"])
         bosses = idle and self.randomize_bosses.get()
         for widget in self.boss_widgets:
             widget.state(["!disabled"] if bosses else ["disabled"])
+        for widget in self.picker_widgets:
+            widget.state(["!disabled"] if bosses and self.boss_pool.get() == "custom"
+                         else ["disabled"])
         self.winter_widget.state(["!disabled"] if idle and self.randomize_enemies.get()
                                  else ["disabled"])
-        self.enemy_widget.state(["!disabled"] if idle and self._settings().runtime == "shadps4"
+        self.enemy_widget.state(["!disabled"] if idle and self._settings().runtime != "bbhost"
                                  else ["disabled"])
         self.dlc_widget.state(["!disabled"] if idle and self.randomize_items.get()
                               else ["disabled"])
@@ -457,7 +529,7 @@ class RandomizerWindow:
     def _check_game_folder(self) -> None:
         if not self.game_folder.get().strip():
             self.game_label.configure(
-                text="Choose the folder that contains dvdroot_ps4 (usually CUSA03173).",
+                text="Choose the folder that contains dvdroot_ps4 (usually CUSA03173 or CUSA00900).",
                 style="Note.TLabel")
             self.game_ok = False
         else:
@@ -466,6 +538,10 @@ class RandomizerWindow:
         self._sync_widgets()
 
     def _check_mods_folder(self) -> None:
+        manager = "BBPort" if self._settings().runtime == "bbport" else "BBLauncher"
+        selected = self._mods_variable()
+        self.mods_name.configure(text=f"{manager} Mods folder")
+        self.mods_entry.configure(textvariable=selected)
         if self._settings().runtime == "bbhost":
             self.mods_label.configure(
                 text="Offline bbhost uses an isolated profile built from the new overlay.",
@@ -482,16 +558,17 @@ class RandomizerWindow:
             return
         self.bbhost_label.configure(text="bbhost fields apply only to offline bbhost.",
                                     style="Note.TLabel")
-        if not self.mods_folder.get().strip():
+        if not selected.get().strip():
             self.mods_label.configure(
-                text="Choose the Mods folder inside your BBLauncher folder.",
+                text=("Choose the mods folder configured in BBPort's Mods & patches page."
+                      if manager == "BBPort" else "Choose the Mods folder inside your BBLauncher folder."),
                 style="Note.TLabel")
             self.mods_ok = False
         else:
             def check() -> str:
-                mods, message = describe_mods_folder(self.mods_folder.get())
-                if str(mods) != self.mods_folder.get().strip():
-                    self.mods_folder.set(str(mods))
+                mods, message = describe_mods_folder(selected.get(), self._settings().runtime)
+                if str(mods) != selected.get().strip():
+                    selected.set(str(mods))
                 return message
             self.mods_ok = self._report(self.mods_label, check)
         self._sync_widgets()
@@ -504,10 +581,12 @@ class RandomizerWindow:
             self._check_game_folder()
 
     def _browse_mods(self) -> None:
-        chosen = filedialog.askdirectory(title="Choose BBLauncher's Mods folder",
-                                         initialdir=self.mods_folder.get() or None)
+        manager = "BBPort" if self._settings().runtime == "bbport" else "BBLauncher"
+        selected = self._mods_variable()
+        chosen = filedialog.askdirectory(title=f"Choose {manager}'s Mods folder",
+                                         initialdir=selected.get() or None)
         if chosen:
-            self.mods_folder.set(os.path.normpath(chosen))
+            selected.set(os.path.normpath(chosen))
             self._check_mods_folder()
 
     def _browse_bbhost(self) -> None:
@@ -594,6 +673,9 @@ class RandomizerWindow:
             self._sync_widgets()
             if result.runtime == "bbhost":
                 self._set_status(f"Ready: {result.package_name}. Launch offline bbhost.",
+                                 "BarOk")
+            elif result.runtime == "bbport":
+                self._set_status(f"Ready: {result.package_name}. Check BBPort's Mods & patches.",
                                  "BarOk")
             else:
                 self._set_status(f"Ready: {result.package_name}. Activate it in BBLauncher's "

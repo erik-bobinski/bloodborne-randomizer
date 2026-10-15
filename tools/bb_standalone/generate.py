@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from random import Random
-from typing import Any, Iterable, Mapping
+from typing import Any, Mapping
 
 from .catalog import (
     CatalogEntry,
@@ -40,50 +40,28 @@ class StandaloneOptions:
 def _world(options: StandaloneOptions):
     import worlds.bloodborne as world
     from worlds.bloodborne.data import (
-        ALTERNATE_GAOL_ENTRANCE_NAMES,
-        ALTERNATE_GAOL_LOCATION_KEYS,
-        ALTERNATE_GAOL_REGIONS,
         ATTIRE_ITEM_KEYS,
         DLC_ATTIRE_ITEM_KEYS,
-        DLC_ENTRANCE_NAMES,
         DLC_ITEM_KEYS,
-        DLC_LOCATION_KEYS,
-        DLC_REGIONS,
         DLC_WEAPON_KEYS,
         HEMWICK_GATE_ITEM_KEYS,
-        ONE_TIME_ENEMY_LOCATION_KEYS,
         PHANTOM_ATTIRE_ITEM_KEYS,
         QUESTLINE_LOCATION_KEYS,
-        SLICE_ENTRANCES,
         SLICE_ITEM_KEYS,
-        SLICE_REGIONS,
         UNCANNY_WEAPONS,
     )
+    from worlds.bloodborne.logic_graph import GraphProfile, active_graph
 
-    locations = tuple(
-        location
-        for location in world.ALL_NETWORK_LOCATIONS
-        if options.include_dlc or location.key not in DLC_LOCATION_KEYS
-        if options.alternate_hypogean_gaol_routes
-        or location.key not in ALTERNATE_GAOL_LOCATION_KEYS
-        if options.one_time_enemy_checks
-        or location.key not in ONE_TIME_ENEMY_LOCATION_KEYS
-    )
-    entrances = list(
-        entrance
-        for entrance in SLICE_ENTRANCES
-        if options.include_dlc or entrance.name not in DLC_ENTRANCE_NAMES
-    )
-    regions = set(SLICE_REGIONS)
-    if not options.include_dlc:
-        regions -= set(DLC_REGIONS)
-    if options.alternate_hypogean_gaol_routes:
-        regions |= set(ALTERNATE_GAOL_REGIONS)
-        entrances.extend(
-            entrance
-            for entrance in world.MODEL.entrances
-            if entrance.name in ALTERNATE_GAOL_ENTRANCE_NAMES
+    graph = active_graph(
+        GraphProfile(
+            include_dlc=options.include_dlc,
+            alternate_gaol=options.alternate_hypogean_gaol_routes,
+            one_time_enemy_checks=options.one_time_enemy_checks,
+            # Original event 12401803 grants this logical capability after
+            # Amelia's altar memory. It stays out of the physical item pool.
+            native_password=True,
         )
+    )
     keys = set(world.FULL_POOL_ITEM_KEYS if options.full_item_pool else SLICE_ITEM_KEYS)
     # Standalone leaves native memory progression native. These are AP-created
     # event effects, not inventory rewards a static ItemLot writer can place.
@@ -105,60 +83,13 @@ def _world(options: StandaloneOptions):
         "refuse_gehrman": "boss_gehrman",
         "moon_presence": "boss_moon_presence",
     }[options.goal]
-    return (
-        world,
-        locations,
-        tuple(entrances),
-        frozenset(regions),
-        frozenset(keys),
-        goal_key,
-        QUESTLINE_LOCATION_KEYS,
-    )
+    return world, graph, frozenset(keys), goal_key, QUESTLINE_LOCATION_KEYS
 
 
-def _closure(
-    inventory: set[str], locations: Iterable, entrances: Iterable, regions: set[str]
-) -> tuple[set[str], set[str]]:
-    reached = {"Menu"}
-    items = set(inventory)
-    changed = True
-    while changed:
-        changed = False
-        for entrance in entrances:
-            if (
-                entrance.source in reached
-                and entrance.target in regions
-                and entrance.target not in reached
-                and entrance.rule.allows(items)
-            ):
-                reached.add(entrance.target)
-                changed = True
-        for location in locations:
-            if (
-                location.region in reached
-                and location.rule.allows(items)
-                and location.locked_item
-                and location.locked_item not in items
-            ):
-                items.add(location.locked_item)
-                changed = True
-        # Original event 12401803 grants this logical capability after Amelia's
-        # altar memory. It stays out of the physical item pool.
-        if "event_amelia_defeated" in items and "forbidden_woods_password" not in items:
-            items.add("forbidden_woods_password")
-            changed = True
-    return reached, items
+def _tracker_logic(graph) -> dict[str, Any]:
+    from worlds.bloodborne.logic_graph import tracker_logic
 
-
-def _reachable(
-    inventory: set[str], locations: Iterable, entrances: Iterable, regions: set[str]
-) -> tuple[set[str], set[str]]:
-    reached, items = _closure(inventory, locations, entrances, regions)
-    return {
-        location.key
-        for location in locations
-        if location.region in reached and location.rule.allows(items)
-    }, items
+    return tracker_logic(graph, standalone=True)
 
 
 def _reward(world, key: str, bonus: int) -> Reward:
@@ -196,9 +127,7 @@ def _place(
     seed: str,
     items: list[str],
     placeable: list,
-    locations: tuple,
-    entrances: tuple,
-    regions: set[str],
+    graph,
     quest_keys: frozenset[str],
     quest_progression: bool,
 ) -> dict[str, str]:
@@ -216,7 +145,7 @@ def _place(
     placements: dict[str, str] = {}
     inventory = set(world.STARTING_TOOL_KEYS)
     for item_key in progression:
-        reachable, inventory = _reachable(inventory, locations, entrances, regions)
+        reachable, inventory = graph.reachable(inventory)
         candidates = sorted(reachable & set(unfilled))
         if not quest_progression:
             candidates = [key for key in candidates if key not in quest_keys]
@@ -315,9 +244,8 @@ def generate_plan(
     if not seed.strip():
         raise ValueError("standalone seed must be non-empty")
     source_hashes = validate_source_hashes(source_hashes)
-    world, locations, entrances, regions, item_keys, goal_key, quest_keys = _world(
-        options
-    )
+    world, graph, item_keys, goal_key, quest_keys = _world(options)
+    locations = graph.locations
     catalog = build_catalog(locations)
     unsupported = [entry for entry in catalog if entry.status == "unsupported"]
     if unsupported:
@@ -334,9 +262,7 @@ def generate_plan(
         seed=seed,
         items=items,
         placeable=placeable,
-        locations=locations,
-        entrances=entrances,
-        regions=set(regions),
+        graph=graph,
         quest_keys=quest_keys,
         quest_progression=options.questlines_hold_progression,
     )
@@ -359,14 +285,14 @@ def generate_plan(
     inventory = set(world.STARTING_TOOL_KEYS)
     collected: set[str] = set()
     while True:
-        reachable, inventory = _reachable(inventory, locations, entrances, set(regions))
+        reachable, inventory = graph.reachable(inventory)
         newly = sorted((reachable & set(placed)) - collected)
         if not newly:
             break
         for key in newly:
             inventory.add(placed[key])
             collected.add(key)
-    reachable, inventory = _reachable(inventory, locations, entrances, set(regions))
+    reachable, inventory = graph.reachable(inventory)
     if collected != set(placed):
         missing = sorted(set(placed) - collected)
         raise ValueError(
@@ -384,6 +310,9 @@ def generate_plan(
         "catalog_sha256": catalog_sha256(),
         "placements": rows,
         "fixed_progression": fixed,
+        # docs/SPEC-in-game-tracker.md 7.2: the logic a standalone tracker
+        # evaluates. Writers ignore it; placements stay in `placements`.
+        "tracker_logic": _tracker_logic(graph),
         "unsupported": [],
         "verification": {
             "goal_location": goal_key,

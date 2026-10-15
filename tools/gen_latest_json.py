@@ -82,7 +82,7 @@ def render():
     payload = {
         "version": tag[1:],
         "contract": contract_hash(),
-        "url": "https://peliarch.ca/downloads#bb-qt",
+        "url": "https://github.com/%s/releases/tag/%s" % (REPO, tag),
     }
     return json.dumps(payload, separators=(", ", ": ")) + "\n"
 

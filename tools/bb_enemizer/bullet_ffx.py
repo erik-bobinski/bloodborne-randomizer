@@ -53,9 +53,17 @@ def apply_bullet_effect_delivery(plan: dict) -> list[dict]:
         if family is None:
             continue
         destination_file = 'frpg_sfxbnd_' + actor['destination_map'][:3] + '.ffxbnd.dcx'
-        if destination_file not in proof['banks']:
+        override = None
+        if plan.get('one_reborn_effect_delivery'):
+            from .one_reborn_character_ffx import bullet_destination
+            override = bullet_destination(plan, actor)
+            destination_file = override['file']
+        if override is None and destination_file not in proof['banks']:
             raise ValueError('NPC bullet effects lack a reviewed destination bank')
+        destination_sha256 = override['sha256'] if override else proof['banks'][destination_file]
         key = (source_file, destination_file)
+        if override and key not in merges:
+            raise ValueError('One Reborn projectile override lacks its pinned full-bank merge')
         isolation = _isolation(proof, npc, source_file, destination_file)
         # Preserve working routes when a complete owner bank cannot be unioned.
         # Selective copying requires a separate proof of recursive FXR resources.
@@ -100,12 +108,12 @@ def apply_bullet_effect_delivery(plan: dict) -> list[dict]:
             merges[key] = {
                 'source_file': source_file, 'source_sha256': proof['banks'][source_file],
                 'destination_file': destination_file,
-                'destination_sha256': proof['banks'][destination_file],
+                'destination_sha256': destination_sha256,
                 'required_effect_ids': [], 'policy': 'preserve_destination_union_source_v1',
             }
         row = merges[key]
         if (row['source_sha256'] != proof['banks'][source_file]
-                or row['destination_sha256'] != proof['banks'][destination_file]):
+                or row['destination_sha256'] != destination_sha256):
             raise ValueError('NPC bullet effect bank provenance disagrees with existing delivery')
         row['required_effect_ids'] = sorted(set(row['required_effect_ids']) | set(family['required_effect_ids']))
         if isolation is not None:

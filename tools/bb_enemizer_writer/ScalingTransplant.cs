@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using SoulsFormats;
+using BBFormats;
 
 // Experimental static normalization. The original 7401..7413 area ladder is
 // measured data; application at character construction still needs a live canary.
@@ -19,35 +19,33 @@ internal static class ScalingTransplant
     };
     static readonly string[] Attack = ["physicsAttackPowerRate", "magicAttackPowerRate", "fireAttackPowerRate", "thunderAttackPowerRate"];
     static readonly string[] Defense = ["physicsDiffenceRate", "magicDiffenceRate", "fireDiffenceRate", "thunderDiffenceRate"];
-    static readonly int[] NativeBossEffects = [..Enumerable.Range(7001, 29), ..Enumerable.Range(7480, 8)];
+    static readonly int[] NativeBossEffects = [..Enumerable.Range(7001, 29), ..Enumerable.Range(7480, 8), 7611];
     static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     static string HashFile(string path) => Hash(File.ReadAllBytes(path));
     static string Leaf(string path) => path.Replace('\\', '/').Split('/')[^1];
     static string Bare(string map) => map.EndsWith(".msb.dcx", StringComparison.OrdinalIgnoreCase) ? map[..^8]
         : map.EndsWith(".msb", StringComparison.OrdinalIgnoreCase) ? map[..^4] : map;
     static void Need(bool condition, string reason) { if (!condition) throw new InvalidDataException(reason); }
-    static PARAM.Cell Cell(PARAM.Row row, string field) => row[field]
-        ?? throw new InvalidDataException($"row {row.ID}: missing {field}");
-    static double Number(PARAM.Row row, string field) => Convert.ToDouble(Cell(row, field).Value);
-    static void Set(PARAM.Row row, string field, double value) {
-        var cell = Cell(row, field);
-        cell.Value = Convert.ChangeType(value, cell.Value.GetType());
-    }
-    static PARAM.Row Unique(PARAM table, int id) {
-        var rows = table.Rows.Where(r => r.ID == id).ToList();
+    static object Cell(ParamRow row, string field) => row.Has(field) ? row[field]
+        : throw new InvalidDataException($"row {row.Id}: missing {field}");
+    static double Number(ParamRow row, string field) => Convert.ToDouble(Cell(row, field));
+    static void Set(ParamRow row, string field, double value) =>
+        row[field] = Convert.ChangeType(value, Cell(row, field).GetType());
+    static ParamRow Unique(Param table, int id) {
+        var rows = table.Rows.Where(r => r.Id == id).ToList();
         Need(rows.Count == 1, $"{table.ParamType}: missing or ambiguous row {id}");
         return rows[0];
     }
-    static string RowState(PARAM.Row row) => JsonSerializer.Serialize(new {
-        row.ID, row.Name, cells = row.Cells.Select(c => new {c.Def.InternalName, c.Value})
+    static string RowState(ParamRow row) => JsonSerializer.Serialize(new {
+        row.Id, row.Name, cells = row.Values().Select(c => new {InternalName = c.Name, c.Value})
     }, Json);
-    static void InsertRow(PARAM table, PARAM.Row row) {
+    static void InsertRow(Param table, ParamRow row) {
         // Keep ordered tables ordered without rearranging any original rows
         // (some original SpEffect tables contain out-of-order entries).
-        int index = table.Rows.FindIndex(existing => existing.ID > row.ID);
+        int index = table.Rows.FindIndex(existing => existing.Id > row.Id);
         if (index < 0) table.Rows.Add(row); else table.Rows.Insert(index, row);
     }
-    internal static int NativeLevel(PARAM.Row row, bool bossTiers = false) {
+    internal static int NativeLevel(ParamRow row, bool bossTiers = false) {
         int id = (int)Number(row, "GameClearSpEffectID");
         if (id is >= 7401 and <= 7413) return id - 7400;
         return id switch {
@@ -74,7 +72,8 @@ internal static class ScalingTransplant
         int DestinationLevel, double HpMultiplier, double AttackMultiplier, double DefenseMultiplier,
         int? SourceNativeEffectId = null, int? DestinationNativeEffectId = null,
         int? ChaliceReferenceNpcParamId = null, int[]? ChaliceHealthOwnerNpcParamIds = null,
-        double[]? ChaliceAttackMultipliers = null, double[]? ChaliceDefenseMultipliers = null);
+        double[]? ChaliceAttackMultipliers = null, double[]? ChaliceDefenseMultipliers = null,
+        double[]? NativeAttackMultipliers = null, double[]? NativeDefenseMultipliers = null);
     static readonly int[] ChaliceSources = [10305006, 210305016, 10216090, 10501006, 10504006,
         10750090, 10313090, 10509006, 10509010];
     static readonly int[] ChaliceDestinations = [500241,209000,508000,502000,512000,251000,271000,
@@ -85,16 +84,16 @@ internal static class ScalingTransplant
         250080 => [251000],
         403000 => [403050], 212700 => [212700,212710,212720], 210020 => [210020,210020], _ => [npc],
     };
-    static double[] PersistentRates(PARAM.Row row, PARAM effects) {
+    static double[] PersistentRates(ParamRow row, Param effects) {
         string[] fields = ["maxHpRate", ..Attack, ..Defense];
         var rates = Enumerable.Repeat(1.0, fields.Length).ToArray();
         for (int slot = 0; slot < 8; slot++) {
             int id = (int)Number(row, $"spEffectID{slot}");
             if (id < 0) continue;
-            var matches = effects.Rows.Where(r => r.ID == id).ToArray();
+            var matches = effects.Rows.Where(r => r.Id == id).ToArray();
             // Original Moon Presence has a dangling effect marker; no row
             // exists, so there are no native stat rates for it to apply.
-            if (matches.Length == 0 && row.ID == 540000 && slot == 7 && id == 71100) continue;
+            if (matches.Length == 0 && row.Id == 540000 && slot == 7 && id == 71100) continue;
             Need(matches.Length == 1, "chalice native effect row missing or ambiguous");
             var effect = matches[0];
             var values = fields.Select(f => Number(effect,f)).ToArray();
@@ -106,9 +105,9 @@ internal static class ScalingTransplant
         }
         return rates;
     }
-    static double ChaliceBaseHp(PARAM.Row row, PARAM? chara, PARAM? graphs) {
+    static double ChaliceBaseHp(ParamRow row, Param? chara, Param? graphs) {
         double hp = Number(row,"hp");
-        if (row.ID == 6380) {
+        if (row.Id == 6380) {
             Need(hp == 0 && chara is not null && graphs is not null, "Micolash native HP provenance missing");
             var init = Unique(chara!,6380); var graph = Unique(graphs!,100);
             Need(Number(init,"baseHp") == 0 && Number(init,"baseVit") == 50
@@ -193,24 +192,24 @@ internal static class ScalingTransplant
             Need(addition!.SourceProvenance is not null && addition.SourceInitialization is not null,
                 "normalized helper requires source provenance and initialization pins");
         }
-        Need(helperScales.GroupBy(helper => (helper.SourceMap, helper.SourcePart, helper.SourceEntityId))
-            .All(group => group.Select(helper => helper.ParentLogicalKey).Distinct().Count() == 1),
-            "same source helper cannot use multiple parent scaling changes");
+        // A repeated boss places the same source helper several times, even in
+        // one map, each under its own parent. Each destination Part is unique
+        // (above) and receives its own helper's clone (BossActorTransplant).
 
-        var binder = BND4.Read(gamePath);
-        var defs = BND4.Read(defsPath).Files.Select(f => PARAMDEF.Read(f.Bytes)).ToList();
-        var originalFiles = binder.Files.Select(f => Hash(f.Bytes)).ToArray();
+        var binder = Bnd4.Read(gamePath);
+        var defs = Bnd4.Read(defsPath);
+        var originalFiles = binder.Files.Select(f => Hash(f.Data)).ToArray();
         var npcFile = binder.Files.Single(f => Leaf(f.Name) == "NpcParam.param");
         var effectFile = binder.Files.Single(f => Leaf(f.Name) == "SpEffectParam.param");
-        PARAM Read(BinderFile file) {
-            var table = PARAM.Read(file.Bytes);
-            table.ApplyParamdef(defs.Single(d => d.ParamType == table.ParamType));
+        Param Read(Bnd4File file) {
+            var table = Param.Read(file.Data);
+            table.Bind(Paramdef.FindFor(defs, table));
             return table;
         }
         var npcs = Read(npcFile);
         var effects = Read(effectFile);
-        Need(!npcs.Rows.Any(r => r.ID is >= 6000000 and <= 6099999), "NpcParam clone range collision");
-        Need(!effects.Rows.Any(r => r.ID is >= 60000 and <= 60497), "SpEffect clone range collision");
+        Need(!npcs.Rows.Any(r => r.Id is >= 6000000 and <= 6099999), "NpcParam clone range collision");
+        Need(!effects.Rows.Any(r => r.Id is >= 60000 and <= 60497), "SpEffect clone range collision");
         var npcStates = npcs.Rows.Select(RowState).ToArray();
         var effectStates = effects.Rows.Select(RowState).ToArray();
         var template = Unique(effects, 7401);
@@ -233,6 +232,9 @@ internal static class ScalingTransplant
             Need((nativeChalice ? change.SourceLevel == 0 : change.SourceLevel is >= 1 and <= 13)
                 && change.DestinationLevel is >= 1 and <= 13, "invalid scaling tier");
             bool nativeLaurence = change.SourceNativeEffectId is not null || change.DestinationNativeEffectId is not null;
+            bool elementalLaurence = nativeLaurence && change.DestinationNativeEffectId == 7611;
+            Need(elementalLaurence || (change.NativeAttackMultipliers is null && change.NativeDefenseMultipliers is null),
+                "native elemental scaling is restricted to Laurence at Micolash");
             if (!nativeLaurence && !nativeChalice)
                 Need(change.MintedSpEffectId == 60000 + (change.SourceLevel - 1) * 13 + change.DestinationLevel - 1, "effect ID does not match tier pair");
             Need(change.HaveSoulRate == 1, "scaling must be echo-neutral");
@@ -243,7 +245,7 @@ internal static class ScalingTransplant
             Need(map.Length >= 6 && DestinationLevel(map, bossPrepared) == change.DestinationLevel, "destination tier drift");
             Need(Enumerable.Range(0, 8).Select(i => $"spEffectID{i}").Contains(change.SpEffectSlot), "invalid effect slot");
             Need(Number(donor, change.SpEffectSlot) < 0, "scaling effect slot is occupied");
-            PARAM.Row source, dest;
+            ParamRow source, dest;
             if (nativeChalice) {
                 int reference = change.ChaliceReferenceNpcParamId!.Value;
                 int donorIndex = Array.IndexOf(ChaliceSources,change.SourceNpcParamId);
@@ -257,7 +259,7 @@ internal static class ScalingTransplant
                     && owners.SequenceEqual(change.ChaliceHealthOwnerNpcParamIds), "chalice native health-owner drift");
                 var sourceRates = PersistentRates(donor,effects);
                 var referenceRates = PersistentRates(Unique(npcs,owners[0]),effects);
-                PARAM? chara = null, graphs = null;
+                Param? chara = null, graphs = null;
                 if (reference == 6380) {
                     chara = Read(binder.Files.Single(f => Leaf(f.Name) == "CharaInitParam.param"));
                     graphs = Read(binder.Files.Single(f => Leaf(f.Name) == "CalcCorrectGraph.param"));
@@ -292,13 +294,29 @@ internal static class ScalingTransplant
                     "Laurence native scaling effect provenance drift");
                 source = Unique(effects, 7484);
                 dest = Unique(effects, targetEffect);
+                if (elementalLaurence) {
+                    Need(swap.Source.NpcParamId == 6380,
+                        "Laurence elemental reference is restricted to native Micolash");
+                    foreach (var (fields, multipliers) in new[] {
+                        (Attack, change.NativeAttackMultipliers), (Defense, change.NativeDefenseMultipliers) }) {
+                        Need(multipliers is not null && multipliers.Length == 4,
+                            "Laurence elemental scaling requires four native rates");
+                        for (int i = 0; i < 4; i++) {
+                            double a = Number(source, fields[i]), b = Number(dest, fields[i]);
+                            Need(double.IsFinite(a) && double.IsFinite(b) && a > 0 && b > 0
+                                && double.IsFinite(multipliers![i]) && multipliers[i] >= 0.05 && multipliers[i] <= 4
+                                && Math.Abs(Math.Round(b / a, 6) - multipliers[i]) < 0.000002,
+                                "Laurence elemental multiplier differs from native reference");
+                        }
+                    }
+                }
             } else {
                 source = Unique(effects, 7400 + change.SourceLevel);
                 dest = Unique(effects, 7400 + change.DestinationLevel);
             }
-            foreach (var rung in nativeChalice ? Array.Empty<PARAM.Row>() : new[] {source, dest}) {
+            foreach (var rung in nativeChalice ? Array.Empty<ParamRow>() : new[] {source, dest}) {
                 Need(Number(rung, "spCategory") == 0 && Number(rung, "effectEndurance") == -1, "unsafe native ladder category or duration");
-                foreach (var fields in new[] {Attack, Defense})
+                foreach (var fields in elementalLaurence && rung == dest ? Array.Empty<string[]>() : new[] {Attack, Defense})
                     Need(fields.All(f => Number(rung, f) == Number(rung, fields[0])), "inconsistent elemental native ladder");
             }
             foreach (var (field, multiplier) in new[] {("maxHpRate", change.HpMultiplier),
@@ -311,25 +329,27 @@ internal static class ScalingTransplant
                 Need(double.IsFinite(multiplier) && multiplier >= minimum && multiplier <= 4.0 && Math.Abs(expected - multiplier) < 0.000002,
                     $"scaling multiplier does not match native ladder: {field}");
             }
-            var effect = new PARAM.Row(template) {ID = change.MintedSpEffectId, Name = $"AP normalization {change.SourceLevel} to {change.DestinationLevel}"};
+            var effect = template.Clone(change.MintedSpEffectId, $"AP normalization {change.SourceLevel} to {change.DestinationLevel}");
             Set(effect, "maxHpRate", change.HpMultiplier);
-            for (int i=0;i<4;i++) Set(effect, Attack[i], nativeChalice ? change.ChaliceAttackMultipliers![i] : change.AttackMultiplier);
-            for (int i=0;i<4;i++) Set(effect, Defense[i], nativeChalice ? change.ChaliceDefenseMultipliers![i] : change.DefenseMultiplier);
+            for (int i=0;i<4;i++) Set(effect, Attack[i], nativeChalice ? change.ChaliceAttackMultipliers![i]
+                : elementalLaurence ? change.NativeAttackMultipliers![i] : change.AttackMultiplier);
+            for (int i=0;i<4;i++) Set(effect, Defense[i], nativeChalice ? change.ChaliceDefenseMultipliers![i]
+                : elementalLaurence ? change.NativeDefenseMultipliers![i] : change.DefenseMultiplier);
             Set(effect, "haveSoulRate", 1);
             Set(effect, "staminaAttackRate", 1);
             Set(effect, "bGameClearBonus", 0);
             Need(Number(effect, "haveSoulRate") == 1, "minted effect changes echoes");
             string state = RowState(effect);
-            if (minted.TryGetValue(effect.ID, out string? existing)) Need(existing == state, "conflicting effect ID");
-            else { minted.Add(effect.ID, state); InsertRow(effects, effect); }
-            var clone = new PARAM.Row(donor) {ID = change.ClonedNpcParamId, Name = $"AP normalized {donor.ID}"};
-            Set(clone, change.SpEffectSlot, effect.ID);
+            if (minted.TryGetValue(effect.Id, out string? existing)) Need(existing == state, "conflicting effect ID");
+            else { minted.Add(effect.Id, state); InsertRow(effects, effect); }
+            var clone = donor.Clone(change.ClonedNpcParamId, $"AP normalized {donor.Id}");
+            Set(clone, change.SpEffectSlot, effect.Id);
             if (nativeChalice) Set(clone,"GameClearSpEffectID",Number(Unique(npcs,
                 ChaliceHealthOwners(change.ChaliceReferenceNpcParamId!.Value)[0]),"GameClearSpEffectID"));
             InsertRow(npcs, clone);
             var node = plan["swaps"]!.AsArray().Single(n => n!["logical_key"]!.GetValue<string>() == change.LogicalKey)!;
             node["unscaled_target"] = node["target"]!.DeepClone();
-            node["target"]!["npc_param_id"] = clone.ID;
+            node["target"]!["npc_param_id"] = clone.Id;
         }
         var helperReports = new List<object>();
         var primaryCloneIds = scaling.Changes.Select(change => change.ClonedNpcParamId).ToHashSet();
@@ -355,23 +375,23 @@ internal static class ScalingTransplant
                 "same-NPC helper must be a distinct original actor");
             Need(Enumerable.Range(0, 8).Select(i => $"spEffectID{i}").Contains(helper.SpEffectSlot), "invalid helper scaling effect slot");
             var donor = Unique(npcs, helper.SourceArchetype.NpcParamId);
-            Need(donor.ID == helper.SourceArchetype.NpcParamId && NativeLevel(donor, bossTiers: true) == parentChange.SourceLevel,
+            Need(donor.Id == helper.SourceArchetype.NpcParamId && NativeLevel(donor, bossTiers: true) == parentChange.SourceLevel,
                 "helper source tier does not support parent normalization ratio");
             Need(Number(donor, helper.SpEffectSlot) < 0, "helper scaling effect slot is occupied");
             Need(minted.ContainsKey(parentChange.MintedSpEffectId), "helper parent effect was not minted");
-            var clone = new PARAM.Row(donor) { ID = helper.ClonedNpcParamId, Name = $"AP normalized helper {donor.ID}" };
+            var clone = donor.Clone(helper.ClonedNpcParamId, $"AP normalized helper {donor.Id}");
             Set(clone, helper.SpEffectSlot, parentChange.MintedSpEffectId);
             InsertRow(npcs, clone);
             helperReports.Add(new {
-                parent_logical_key = helper.ParentLogicalKey, source_npc_param_id = donor.ID,
-                cloned_npc_param_id = clone.ID, source_level = parentChange.SourceLevel,
+                parent_logical_key = helper.ParentLogicalKey, source_npc_param_id = donor.Id,
+                cloned_npc_param_id = clone.Id, source_level = parentChange.SourceLevel,
                 destination_level = parentChange.DestinationLevel, sp_effect_slot = helper.SpEffectSlot,
                 minted_sp_effect_id = parentChange.MintedSpEffectId,
             });
         }
         plan["scaling"]!["applied"] = true;
-        npcFile.Bytes = npcs.Write();
-        effectFile.Bytes = effects.Write();
+        npcFile.Data = npcs.Write();
+        effectFile.Data = effects.Write();
         string parent = Path.GetDirectoryName(output)!;
         Directory.CreateDirectory(parent);
         string staging = Path.Combine(parent, ".bb-scaled-" + Guid.NewGuid().ToString("N"));
@@ -380,17 +400,16 @@ internal static class ScalingTransplant
             string paramPath = Path.Combine(staging, "dvdroot_ps4", "param", "gameparam", "gameparam.parambnd.dcx");
             Directory.CreateDirectory(Path.GetDirectoryName(paramPath)!);
             binder.Write(paramPath);
-            var check = BND4.Read(paramPath);
+            var check = Bnd4.Read(paramPath);
             Need(check.Files.Count == binder.Files.Count, "binder file count changed");
             for (int i = 0; i < check.Files.Count; i++) {
                 var before = binder.Files[i]; var after = check.Files[i];
-                Need(before.Name == after.Name && before.ID == after.ID && before.Flags == after.Flags
-                    && Equals(before.CompressionInfo, after.CompressionInfo), "binder metadata changed");
-                if (before != npcFile && before != effectFile) Need(Hash(after.Bytes) == originalFiles[i], "unrelated parameter changed");
+                Need(before.Name == after.Name && before.Id == after.Id && before.Flags == after.Flags, "binder metadata changed");
+                if (before != npcFile && before != effectFile) Need(Hash(after.Data) == originalFiles[i], "unrelated parameter changed");
             }
-            void Verify(PARAM expected, PARAM actual, string[] originals, int firstNewId, int lastNewId) {
+            void Verify(Param expected, Param actual, string[] originals, int firstNewId, int lastNewId) {
                 Need(actual.Rows.Count == expected.Rows.Count, "parameter row count changed");
-                Need(actual.Rows.Where(r => r.ID < firstNewId || r.ID > lastNewId).Select(RowState).SequenceEqual(originals),
+                Need(actual.Rows.Where(r => r.Id < firstNewId || r.Id > lastNewId).Select(RowState).SequenceEqual(originals),
                     "original parameter rows or relative order changed");
                 Need(actual.Rows.Select(RowState).SequenceEqual(expected.Rows.Select(RowState)), "parameter round-trip differs");
             }

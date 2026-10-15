@@ -1,7 +1,7 @@
 # Private research tier. Restore verified ignored inputs before running.
 # Native writer integration additionally requires BB_STANDALONE_WRITER_INPUTS.
 # Exact legacy compiler/source-fixture allowances; missing corpus is never allowed.
-total	785
+total	818
 max_skips	0
 no_skip_module	integration_insight_writer	1
 
@@ -168,3 +168,22 @@ module	test_wet_nurse_donor	6
 module	test_wet_nurse_logarius_contract	5
 no_skip_module	test_witch_amygdala_contract	5
 no_skip_module	test_witch_one_reborn_contract	8
+
+# Boss placement, native scaling and complete startup dispatch regressions.
+no_skip_module	test_boss_orientation	2
+no_skip_module	test_living_failures_bridge_spawn	1
+no_skip_module	test_laurence_native_scaling	4
+no_skip_module	test_chalice_scaling	8
+no_skip_module	test_boss_startup_regressions	7
+
+# Original input dependencies previously misclassified as public.
+module	test_all_boss_effect_retarget	3
+module	test_all_boss_matrix	1
+module	test_ludwig_effects	1
+module	test_micolash_helpers	2
+module	test_standalone_inspection	4
+
+allow_skip	test_standalone_inspection.NativeInspectionTests.test_reference_archive_matches_without_granting_runtime_support
+allow_skip	test_standalone_inspection.NativeInspectionTests.test_all_catalog_options_match_reference
+allow_skip	test_standalone_inspection.NativeInspectionTests.test_changed_reward_reports_exact_field
+allow_skip	test_standalone_inspection.NativeInspectionTests.test_malformed_archive_has_sanitized_failure

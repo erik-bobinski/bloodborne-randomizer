@@ -205,6 +205,22 @@ class RngMigrationTests(unittest.TestCase):
         with self.assertRaises(ProtocolError):
             parse_enemizer_options({"enemizer": {"rng_version": "future-v3"}})
 
+    def test_integrated_ap_options_accept_vanilla_or_chosen_bosses(self):
+        from bb_launcher.integrated.enemizer import enemizer_options_record
+
+        vanilla = parse_enemizer_options({"enemizer": {"enabled": True, "boss_pool": "good"}})
+        self.assertEqual(("reviewed", ()), (vanilla.boss_pool, vanilla.boss_selection))
+        self.assertNotIn("boss_selection", enemizer_options_record(vanilla))
+        chosen = parse_enemizer_options({"enemizer": {
+            "enabled": True, "boss_pool": "custom", "boss_selection": ["rom", "ludwig"]}})
+        self.assertEqual(("custom", ("ludwig", "rom")), (chosen.boss_pool, chosen.boss_selection))
+        self.assertEqual(["ludwig", "rom"], enemizer_options_record(chosen)["boss_selection"])
+        self.assertIsNone(parse_enemizer_options({"enemizer": {"boss_pool": "custom"}}).boss_pool)
+        for bad in (["gehrman"], "ludwig", [1]):
+            with self.subTest(bad=bad), self.assertRaises(ProtocolError):
+                parse_enemizer_options({"enemizer": {
+                    "enabled": True, "boss_pool": "custom", "boss_selection": bad}})
+
     def test_old_saved_setup_retains_legacy_and_fresh_setup_uses_slot(self):
         self.assertEqual("slot-v2", AppSettings().enemy_rng_version)
         old = AppSettings.from_mapping({"randomize_enemies": True})
@@ -297,7 +313,7 @@ class RngMigrationTests(unittest.TestCase):
         toolchain = EnemizerToolchain(ROOT, runner=runner, app_root=self.root)
         arguments = dict(seed="seed", inventory=inventory, map_studio_source=maps,
                          gameparam=gameparam, paramdef=paramdef,
-                         soulsformats_next=None, output_root=self.root / "output",
+                         output_root=self.root / "output",
                          allow_tier_mixing=True, preserve_locomotion=False,
                          plan_only=True, progress=lambda _: None, rng_version="slot-v2")
         built = toolchain.build(**arguments)

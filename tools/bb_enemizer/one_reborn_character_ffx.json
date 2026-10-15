@@ -1,6 +1,6 @@
 {
   "format": "bb-one-reborn-character-effect-proof-v1",
-  "scope": "typed TAE 96/100/118 witnesses and pinned whole-bank delivery; other TAE types, recursive FXR closure, bank precedence and gameplay are not established",
+  "scope": "typed TAE 96/100/118 witnesses and pinned whole-bank delivery; other TAE types, recursive FXR closure, bank precedence and gameplay are not established; new story destinations use pinned conflict-free subarea banks; runtime precedence remains unvalidated",
   "source_bank": {
     "file": "frpg_sfxbnd_m28.ffxbnd.dcx",
     "sha256": "5bd699c3256482caa252964c553356e957ca0ec259480d090f0b0040bf3c0f6c"
@@ -29,6 +29,70 @@
     "ebrietas": {
       "file": "frpg_sfxbnd_m24_02.ffxbnd.dcx",
       "sha256": "6cab7031c5fafba95ed71c4ddb86e590b77b2d669988e8b53bed159e1dbc1015"
+    },
+    "lady-maria": {
+      "file": "frpg_sfxbnd_m35_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "orphan-of-kos": {
+      "file": "frpg_sfxbnd_m36_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "rom": {
+      "file": "frpg_sfxbnd_m32_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "the-one-reborn": {
+      "file": "frpg_sfxbnd_m28_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "gehrman": {
+      "file": "frpg_sfxbnd_m21_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "celestial-emissary": {
+      "file": "frpg_sfxbnd_m24_02.ffxbnd.dcx",
+      "sha256": "6cab7031c5fafba95ed71c4ddb86e590b77b2d669988e8b53bed159e1dbc1015"
+    },
+    "father-gascoigne": {
+      "file": "frpg_sfxbnd_m24_01.ffxbnd.dcx",
+      "sha256": "8f918aa398655957eff8b12fc079dc9a1423d6f605bfadb25fcb35423f1154ee"
+    },
+    "laurence": {
+      "file": "frpg_sfxbnd_m34_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "living-failures": {
+      "file": "frpg_sfxbnd_m35_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "ludwig": {
+      "file": "frpg_sfxbnd_m34_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "martyr-logarius": {
+      "file": "frpg_sfxbnd_m25_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "mergos-wet-nurse": {
+      "file": "frpg_sfxbnd_m26_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "micolash": {
+      "file": "frpg_sfxbnd_m26_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "moon-presence": {
+      "file": "frpg_sfxbnd_m21_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "shadows-of-yharnam": {
+      "file": "frpg_sfxbnd_m27_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "witch-of-hemwick": {
+      "file": "frpg_sfxbnd_m22_00.ffxbnd.dcx",
+      "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
     }
   },
   "characters": {

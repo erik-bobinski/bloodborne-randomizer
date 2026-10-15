@@ -72,7 +72,7 @@ class LogariusGascoigneCrossArenaTests(unittest.TestCase):
                 self.assertNotIn("PlayCutscene", after[arena.activation_event])
                 wake = after[PORT_LOGARIUS_ACTIVATION_EVENT]
                 self.assertIn(f"WaitFor(EventFlag({arena.start_flag}))", wake)
-                self.assertIn(f"ForceAnimationPlayback({arena.actor}, 7000", wake)
+                self.assertIn(f"ForceAnimationPlayback({arena.actor}, 0", wake)
                 health = after[arena.health_bar_event]
                 self.assertIn(f"CreateBulletOwner({ids.effect_owner_entity})", health)
                 self.assertIn(f"SetCharacterImmortality({ids.sword_entity}, Enabled)", health)

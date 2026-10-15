@@ -87,7 +87,6 @@ class LauncherPackageTests(unittest.TestCase):
             inventory=None,
             map_studio_source=self.maps,
             gameparam=self.gameparam, paramdef=self.paramdef,
-            soulsformats_next=None,
             output_root=self.root / "output",
             allow_tier_mixing=False,
             preserve_locomotion=False,
@@ -120,11 +119,11 @@ class LauncherPackageTests(unittest.TestCase):
         rows.write_text("{}", encoding="utf-8")
         toolchain.write_cathedral_event(
             source=source, output=self.root / "m24.out", manifest=self.root / "m24.json",
-            soulsformats_next=None, progress=lambda _message: None,
+            progress=lambda _message: None,
         )
         toolchain.write_common_event(
             request_path=rows, source=source, output=self.root / "common.out",
-            manifest=self.root / "common.json", soulsformats_next=None,
+            manifest=self.root / "common.json",
             progress=lambda _message: None,
         )
         self.assertEqual(
@@ -134,13 +133,27 @@ class LauncherPackageTests(unittest.TestCase):
         self.assertIn("--request", commands[1])
         self.assertNotIn("dotnet", " ".join(" ".join(command) for command in commands).lower())
 
-    def test_unbundled_event_writer_needs_soulsformats(self):
-        toolchain = EnemizerToolchain(self.repo, app_root=self.app)
-        with self.assertRaisesRegex(ValidationError, "SoulsFormatsNEXT is required"):
-            toolchain.write_cathedral_event(
-                source=self.root / "m24.dcx", output=self.root / "out", manifest=self.root / "m.json",
-                soulsformats_next=None, progress=lambda _message: None,
-            )
+    def test_unbundled_event_writer_runs_from_source_with_no_extra_checkout(self):
+        # The writers build from the repo alone (BBFormats is in-tree), so the
+        # source fallback is a plain dotnet run with no library path property.
+        commands: list[list[str]] = []
+
+        def runner(command, _cwd, _progress):
+            command = [str(item) for item in command]
+            commands.append(command)
+            Path(command[command.index("--output") + 1]).write_bytes(b"overlay")
+            Path(command[command.index("--manifest") + 1]).write_text("{}", encoding="utf-8")
+
+        toolchain = EnemizerToolchain(self.repo, app_root=self.app, runner=runner)
+        toolchain.write_cathedral_event(
+            source=self.root / "m24.dcx", output=self.root / "out", manifest=self.root / "m.json",
+            progress=lambda _message: None,
+        )
+        # Exact prefix up to "--": a library path property would sit before it.
+        self.assertEqual(commands[0][1:7], [
+            "run", "--project", str(self.repo / "tools" / "bb_event_writer" / "BBEventWriter.csproj"),
+            "-c", "Release", "--",
+        ])
 
     def test_every_world_resource_file_is_bundled_by_the_launcher_build(self):
         """The apworld opens its tables through importlib.resources; each one
@@ -381,9 +394,6 @@ class LauncherPackageTests(unittest.TestCase):
         import re
         pin = (self.repo / "packaging" / "client-ref.txt").read_text(encoding="utf-8").strip()
         self.assertRegex(pin, r"^[0-9a-f]{40}$")
-        source = json.loads((self.repo / "packaging" / "client-public-source.json").read_text(encoding="utf-8"))
-        self.assertEqual(pin, source["historical_client_revision"])
-        self.assertEqual("bb-release-source", source["public_source_branch"])
         workflows = next(
             candidate / ".github" / "workflows"
             for candidate in (self.repo, *self.repo.parents)
@@ -391,17 +401,12 @@ class LauncherPackageTests(unittest.TestCase):
         )
         for name in ("release.yaml", "tests.yaml"):
             workflow = (workflows / name).read_text(encoding="utf-8")
-            self.assertIn("packaging/client-public-source.json", workflow, name)
-            self.assertIn("inputs.client_repository", workflow, name)
+            self.assertIn("packaging/client-ref.txt", workflow, name)
             self.assertIn("steps.client-pin.outputs.ref", workflow, name)
             self.assertIn("-ClientRef", workflow, name)
-            self.assertIn(f'default: "{source["public_source_repository"]}"', workflow, name)
-            self.assertIn('"https://git.peliarch.ca/$env:CLIENT_REPOSITORY.git"', workflow, name)
-            self.assertIn("git -C _client checkout --detach $env:CLIENT_REF", workflow, name)
             # No workflow may quietly default the client to a moving branch.
             self.assertNotRegex(workflow, r"client_ref \|\| '(main|codex/[^']+)'", name)
         release = (workflows / "release.yaml").read_text(encoding="utf-8")
-        self.assertIn("https://git.peliarch.ca/${{ inputs.client_repository }}/src/commit/", release)
         self.assertIn("bb-ap-client.exe --version", release)
         script = (self.repo / "packaging" / "build_launcher.ps1").read_text(encoding="utf-8")
         self.assertIn("[string]$ClientRef", script)
@@ -419,7 +424,7 @@ class LauncherPackageTests(unittest.TestCase):
         release = (workflows / "release.yaml").read_text(encoding="utf-8")
         self.assertIn("The client pin is current", release)
         self.assertIn("allow_stale_client", release)
-        self.assertIn('git -C _client fetch --depth=1 origin "${{ steps.client-pin.outputs.branch }}"', release)
+        self.assertIn("git -C _client fetch --depth=1 origin main", release)
         # The escape hatches, and only those, skip the check.
         self.assertIn(
             "if: ${{ !inputs.allow_stale_client && !github.event.inputs.client_ref }}",
@@ -428,65 +433,53 @@ class LauncherPackageTests(unittest.TestCase):
         # The existing "checked-out SHA equals the pin" enforcement stays.
         self.assertIn("is not the pinned", release)
         # The failure has to tell the operator how to get out of it.
-        self.assertIn("packaging/client-public-source.json in its own pull request", release)
+        self.assertIn("packaging/client-ref.txt in its own pull request", release)
 
-    def test_binder_job_runs_on_pull_requests_that_touch_its_inputs(self):
-        # #391..#397 left main red because the binder job could not see a pull
-        # request move SUPPRESSION_PLAN_SHA256 away from EXPECTED_OUTPUT_SHA256.
-        workflows = next(
-            candidate / ".github" / "workflows"
-            for candidate in (self.repo, *self.repo.parents)
-            if (candidate / ".github" / "workflows" / "release.yaml").is_file()
-        )
-        tests_workflow = (workflows / "tests.yaml").read_text(encoding="utf-8")
-        self.assertIn("binder-inputs:", tests_workflow)
-        self.assertIn("needs.binder-inputs.outputs.changed == 'true'", tests_workflow)
-        # The dispatch and main-push paths are unchanged.
-        for unchanged in (
-            "github.ref == 'refs/heads/main'",
-            "github.event_name == 'workflow_dispatch'",
-            "github.event_name == 'repository_dispatch'",
-        ):
-            self.assertIn(unchanged, tests_workflow)
-        # Every file the binder build reads is in the filter.
-        for path in (
-            r"^worlds/bloodborne/__init__\.py$",
-            r"^tools/plan_vanilla_suppression\.py$",
-            r"^tools/check_suppression_plan_pin\.py$",
-            r"^tools/build_vanilla_suppression\.ps1$",
-            r"^tools/bb_inputs\.py$",
-            "^tools/bb_suppression_writer/",
-            "^tools/bb_objact_miner/",
-            r"^research/private-inputs-manifest\.json$",
-            r"^research/joined/objact_params\.tsv$",
-            r"^tests/fixtures/shop-seed-request\.json$",
-            r"^\.github/workflows/tests\.yaml$",
-        ):
-            self.assertIn(path, tests_workflow, path)
-            # A filter entry that names a file nobody ships is a filter that
-            # will quietly stop matching.
-            # Probe against the repository that owns the workflows: in the
-            # Archipelago tier self.repo is the _ap/ checkout tests were copied
-            # into, not this repository.
-            probe = path.strip("^$").replace("\\", "").rstrip("/")
-            self.assertTrue((workflows.parent.parent / probe).exists(), probe)
+    def test_binder_checks_require_explicit_private_inputs_and_trusted_dispatch(self):
+        import yaml
+        workflows = self.repo / ".github/workflows"
+        public = yaml.load((workflows / "tests.yaml").read_text(), Loader=yaml.BaseLoader)
+        private = yaml.load((workflows / "private-validation.yaml").read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual({"workflow_dispatch"}, set(private["on"]))
+        self.assertNotIn("suppression-binder", public["jobs"])
+        binder = private["jobs"]["suppression-binder"]
+        self.assertIn("self-hosted", binder["runs-on"])
+        commands = "\n".join(step.get("run", "") for step in binder["steps"])
+        self.assertIn("restore_private_inputs.py", commands)
+        self.assertIn("check_suppression_plan_pin.py", commands)
+        self.assertIn("binder output is not reproducible", commands)
+        self.assertLess(commands.index("restore_private_inputs.py"), commands.index("build_vanilla_suppression.ps1"))
 
     def test_partial_package_does_not_claim_to_be_bundled(self):
         (self.app / "tools" / "BBEnemizerWriter.exe").unlink()
-        toolchain = EnemizerToolchain(self.repo, app_root=self.app)
+        commands = []
+
+        class Stop(Exception):
+            pass
+
+        def runner(command, cwd, progress):
+            commands.append([str(part) for part in command])
+            raise Stop
+
+        toolchain = EnemizerToolchain(self.repo, app_root=self.app, runner=runner)
         self.assertFalse(toolchain.is_bundled)
-        with self.assertRaisesRegex(ValidationError, "enemy input reader is unavailable"):
+        # Without the packaged reader, a source checkout builds it from the
+        # repository (BBFormats is in-repo); no external format library is used.
+        with self.assertRaises(Stop):
             toolchain.build(
                 seed="seed",
                 inventory=None,
                 map_studio_source=self.maps,
                 gameparam=self.gameparam, paramdef=self.paramdef,
-                soulsformats_next=None,
                 output_root=self.root / "partial",
                 allow_tier_mixing=False,
                 preserve_locomotion=False,
                 progress=lambda _message: None,
             )
+        self.assertEqual(["run", "--project"], commands[0][1:3])
+        self.assertTrue(commands[0][3].endswith("BBEnemizerWriter.csproj"))
+        self.assertIn("--player-inputs", commands[0])
+        self.assertNotIn("SoulsFormats", " ".join(commands[0]))
 
     def test_package_contract_is_self_contained_and_excludes_game_files(self):
         script = (self.repo / "packaging" / "build_launcher.ps1").read_text(encoding="utf-8")

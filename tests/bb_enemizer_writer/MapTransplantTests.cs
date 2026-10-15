@@ -1,5 +1,5 @@
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 internal static class MapTransplantTests
 {
@@ -16,22 +16,12 @@ internal static class MapTransplantTests
         Directory.CreateDirectory(root);
         try {
             string maps = Path.Combine(root, "maps"); Directory.CreateDirectory(maps);
-            var map = new MSBB();
+            var map = new Msbb();
             foreach (string model in new[] { "c1000", "c2000", "c3000", "c4000" })
-                map.Models.Enemies.Add(new MSBB.Model.Enemy { Name = model, SibPath = "" });
-            map.Parts.Enemies.Add(new MSBB.Part.Enemy {
-                Name = "first", EntityID = 100, ModelName = "c1000", NPCParamID = 10,
-                ThinkParamID = 11, CharaInitID = 12,
-            });
-            map.Parts.Enemies.Add(new MSBB.Part.Enemy {
-                Name = "second", EntityID = 200, ModelName = "c1000", NPCParamID = 10,
-                ThinkParamID = 11, CharaInitID = 12,
-            });
-            map.Parts.Enemies.Add(new MSBB.Part.Enemy {
-                Name = "third", EntityID = 300, ModelName = "c1000", NPCParamID = 10,
-                ThinkParamID = 11, CharaInitID = 12,
-            });
-            map.Write(Path.Combine(maps, "m99_00_00_00.msb"));
+                Syn.Model(map, MsbPartType.Enemy, model);
+            foreach (var (name, entity) in new[] { ("first", 100), ("second", 200), ("third", 300) })
+                Syn.Enemy(map, name, entity, "c1000", npc: 10, think: 11, chara: 12);
+            MapAccess.Save(map, Path.Combine(maps, "m99_00_00_00.msb"));
 
             var source = new { model_name = "c1000", npc_param_id = 10, think_param_id = 11, chara_init_id = 12 };
             var firstTarget = new { model_name = "c2000", npc_param_id = 20, think_param_id = 21, chara_init_id = 22 };
@@ -55,16 +45,11 @@ internal static class MapTransplantTests
             }));
             string output = Path.Combine(root, "output");
             Need(MapTransplant.Run(plan, maps, output) == 0);
-            var written = MSBB.Read(Path.Combine(output, "m99_00_00_00.msb"));
-            var first = written.Parts.Enemies.Single(part => part.Name == "first");
-            var second = written.Parts.Enemies.Single(part => part.Name == "second");
-            var third = written.Parts.Enemies.Single(part => part.Name == "third");
-            Need(first.ModelName == "c2000" && first.NPCParamID == 20
-                && first.ThinkParamID == 21 && first.CharaInitID == 22);
-            Need(second.ModelName == "c3000" && second.NPCParamID == 30
-                && second.ThinkParamID == 31 && second.CharaInitID == 32);
-            Need(third.ModelName == "c4000" && third.NPCParamID == 40
-                && third.ThinkParamID == 41 && third.CharaInitID == 42);
+            var written = Msbb.Read(Path.Combine(output, "m99_00_00_00.msb"));
+            Archetype Of(string name) => MapAccess.Archetype(written, Syn.Part(written, name));
+            Need(Of("first") == new Archetype("c2000", 20, 21, 22));
+            Need(Of("second") == new Archetype("c3000", 30, 31, 32));
+            Need(Of("third") == new Archetype("c4000", 40, 41, 42));
 
             foreach (string alias in new[] { "m99_00_00_00.msb", "m99_00_00_00.msb.dcx", "M99_00_00_00" }) {
                 string label = alias.Replace('.', '-');

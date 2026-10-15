@@ -15,6 +15,7 @@ from tools.bb_inputs import read_blob, read_prefix
 from .boss_canary import event_blocks
 from .bosses import parse_events
 from .ludwig_contract import EVENTS, P1, P2, SOURCE_HASHES
+from .ludwig_handoff import fresh_health, fresh_transition
 from .model import Archetype, Slot, Swap
 from .scaling import plan_scaling
 
@@ -146,14 +147,13 @@ def _phase_graph(source):
     bodies = {e: source[e] for e in EVENTS}
     threshold = _once(bodies[13404824], "    SetEventFlag(9180, ON);\n", "",
                       "source cutscene flag")
-    # The parked Holy Blade body is the shared health pool. Phase one's own
-    # ratio alone may not open phase two; the pool must have lost half too.
+    # Retail triggers from Accursed's HP. The hidden body's HP is not
+    # an independent transition condition; require it loaded for the warp.
     threshold = _once(
         threshold, "    WaitFor(HPRatio(3400800) < 0.5 && HPRatio(3400800) > 0);",
         "    WaitFor(EventFlag(13404802));\n"
         "    WaitFor(CharacterBackreadStatus(3400800) && CharacterBackreadStatus(3400801) && "
-        "HPRatio(3400800) < 0.5 && HPRatio(3400800) > 0 && "
-        "HPRatio(3400801) < 0.5 && HPRatio(3400801) > 0);",
+        "HPRatio(3400800) < 0.5 && HPRatio(3400800) > 0);",
         "phase threshold",
     )
     # The cutscene and its regions exist only in m34. Copy the live Accursed's
@@ -176,7 +176,7 @@ def _phase_graph(source):
          "", "source arena warp"),
     ):
         transition = _once(transition, old, new, label)
-    bodies[13404824], bodies[13404825] = threshold, transition
+    bodies[13404824], bodies[13404825] = threshold, fresh_transition(transition)
     return bodies
 
 
@@ -261,7 +261,7 @@ def patch_ludwig_at_shadows(destination, donor, ids=DEFAULT_IDS):
         "    if (EventFlag(13400999)) {\n        SetSpEffect(3400800, 8040, false);\n        SetSpEffect(3400801, 8040, false);\n    }\n",
         "",
     )
-    health = _remap(source_health, m)
+    health = _remap(fresh_health(source_health), m)
     disabled = "\n".join(
         [
             f"    DeactivateGenerator({entity}, Disabled);"
@@ -282,20 +282,10 @@ def patch_ludwig_at_shadows(destination, donor, ids=DEFAULT_IDS):
             )
         ]
     )
-    health = health.replace(
+    health = _once(health,
         f"    SetCharacterAIState({ids.phase_entity}, Disabled);",
-        f"    SetCharacterAIState({ids.phase_entity}, Disabled);\n    ChangeCharacterEnableState({ids.phase_entity}, Enabled);\n"
-        f"    SetCharacterDefaultBackreadState({ids.phase_entity}, Enabled);\n"
-        f"    if (!EventFlag({phase_complete})) {{\n"
-        f"        SetCharacterGravity({ids.phase_entity}, Disabled);\n"
-        "    }\n"
-        + disabled,
-    )
-    link = f"    CreateReferredDamagePair(2700800, {ids.phase_entity});"
-    if health.count(link) != 1:
-        raise ValueError("Ludwig/Shadows linked-health witness drift")
-    health = health.replace(link,
-        f"    WaitFor(CharacterBackreadStatus({ids.phase_entity}));\n" + link, 1)
+        f"    SetCharacterAIState({ids.phase_entity}, Disabled);\n" + disabled,
+        "retained Shadows cleanup")
     health = health.replace(
         "    CreatePlaylog(46);\n    StartTimeMeasurement(2700010, 62, Enabled);",
         "    CreatePlaylog(82);\n    StartTimeMeasurement(2700010, 98, Enabled);",
@@ -462,6 +452,7 @@ def native_plan_ludwig_at_shadows(
                 "source_map": phase.map_name,
                 "source_part": phase.part_name,
                 "source_anchor_part": source.part_name,
+                "placement_policy": "destination-anchor",
                 "source_entity_id": LUDWIG_TWO,
                 "source_archetype": asdict(P2),
                 "source_part_kind": "enemy",

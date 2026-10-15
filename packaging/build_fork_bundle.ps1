@@ -8,6 +8,7 @@ param(
     [Parameter(Mandatory = $true)][string]$ClientRef,
     [string]$ClientPath,
     [string]$ForkSourceRoot,
+    [string]$ForkSourceArchive,
     [string]$PythonExecutable = 'python',
     [string]$OutputRoot,
     [string]$ReleaseVersion,
@@ -58,12 +59,6 @@ foreach ($tool in @('BBSuppressionWriter.exe', 'BBEventWriter.exe', 'BBToastWrit
 $clientMaterials = Join-Path $ToolsDirectory 'source-client'
 & $PythonExecutable (Join-Path $PSScriptRoot 'client_dependency_bundle.py') --verify $clientMaterials --binary $ClientPath --revision $ClientRef
 if ($LASTEXITCODE -ne 0) { throw 'Client source/notice evidence is missing or mismatched. Rebuild the launcher tools package.' }
-$nativeSource = Join-Path $ToolsDirectory 'source-native'
-foreach ($tool in @('BBSuppressionWriter.exe', 'BBEventWriter.exe', 'BBToastWriter.exe',
-                    'BBEnemizerWriter.exe', 'MSBBMiner.exe')) {
-    & $PythonExecutable (Join-Path $PSScriptRoot 'native_source.py') verify --source $nativeSource --binary (Join-Path $ToolsDirectory $tool)
-    if ($LASTEXITCODE -ne 0) { throw "Native source/binary evidence is missing or mismatched for $tool. Rebuild the launcher tools package." }
-}
 New-Item -ItemType Directory -Path $output | Out-Null
 $package = Join-Path $output 'BBLauncher-AP'
 $work = Join-Path $output 'package-work'
@@ -174,13 +169,24 @@ if (Test-Path -LiteralPath $qtSbom -PathType Container) {
 }
 $backendRevision = (& git -C $repo rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Cannot record backend source revision.' }
-$forkRevision = (& git -C $ForkSourceRoot rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0) { throw 'Cannot record fork source revision.' }
+if ($ForkSourceArchive) {
+    & $PythonExecutable (Join-Path $PSScriptRoot 'fork_source.py') check-snapshot --source $ForkSourceRoot --snapshot $ForkSourceArchive | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Fork source snapshot verification failed.' }
+    $forkLock = Get-Content (Join-Path $PSScriptRoot 'bblauncher-source-lock.json') -Raw | ConvertFrom-Json
+    $forkRevision = $forkLock.revision
+} else {
+    $forkRevision = (& git -C $ForkSourceRoot rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot record fork source revision.' }
+}
 $backendRemote = (& git -C $repo remote get-url origin).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Cannot record backend source remote.' }
-$forkRemote = (& git -C $ForkSourceRoot remote get-url fork 2>$null)
-if ($LASTEXITCODE -ne 0) { $forkRemote = (& git -C $ForkSourceRoot remote get-url origin).Trim() }
-if ($LASTEXITCODE -ne 0) { throw 'Cannot record fork source remote.' }
+if ($ForkSourceArchive) {
+    $forkRemote = $forkLock.remote
+} else {
+    $forkRemote = (& git -C $ForkSourceRoot remote get-url fork 2>$null)
+    if ($LASTEXITCODE -ne 0) { $forkRemote = (& git -C $ForkSourceRoot remote get-url origin).Trim() }
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot record fork source remote.' }
+}
 $sourceProvenance = [ordered]@{
     format = 'bb-ap-fork-source-provenance-v1'
     backend = [ordered]@{ remote = $backendRemote; revision = $backendRevision }
@@ -206,7 +212,10 @@ if (Test-Path -LiteralPath $copiedIcu) {
     }
     Remove-Item -LiteralPath $copiedIcu
 }
-& $PythonExecutable (Join-Path $PSScriptRoot 'fork_source.py') export --source $ForkSourceRoot --binary $exe --output (Join-Path $package 'source-fork')
+$snapshotArgument = @()
+if ($ForkSourceArchive) { $snapshotArgument = @('--snapshot', $ForkSourceArchive) }
+# Export verifies the original build receipt before it is copied into the package.
+& $PythonExecutable (Join-Path $PSScriptRoot 'fork_source.py') export --source $ForkSourceRoot --binary $ForkExecutable --output (Join-Path $package 'source-fork') @snapshotArgument
 if ($LASTEXITCODE -ne 0) { throw 'Fork corresponding source collection failed.' }
 & $PythonExecutable (Join-Path $PSScriptRoot 'qt_source.py') --sdk (Split-Path $QtBin -Parent) --archives $QtSourceArchives --package $package
 if ($LASTEXITCODE -ne 0) { throw 'Qt source/notice/runtime verification failed.' }
@@ -232,7 +241,11 @@ $manifest = [ordered]@{
 }
 if ($ForkSourceRoot) {
     $manifest.fork_revision = $forkRevision
-    $manifest.fork_dirty = [bool](Test-GitTrackedDirty $ForkSourceRoot)
+    $manifest.fork_dirty = if ($ForkSourceArchive) { $false } else { [bool](Test-GitTrackedDirty $ForkSourceRoot) }
+    if ($ForkSourceArchive) {
+        $manifest.fork_source_origin = 'reviewed-source-snapshot'
+        $manifest.fork_source_archive_sha256 = $forkLock.sha256
+    }
 }
 $manifest.tools = @(Get-ChildItem -LiteralPath (Join-Path $backend 'tools') -File -Recurse |
     Sort-Object FullName | ForEach-Object {
@@ -254,5 +267,7 @@ $manifest.files = @(Get-ChildItem -LiteralPath $package -File -Recurse |
         }
     })
 $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $package 'candidate-manifest.json') -Encoding utf8
+& $PythonExecutable (Join-Path $PSScriptRoot 'release_guard.py') $package
+if ($LASTEXITCODE -ne 0) { throw 'Public release blocked: prohibited or uninspectable package content.' }
 Write-Host "Created local candidate: $package"
 Write-Host 'Backend package smoke passed. This does not claim gameplay acceptance.'

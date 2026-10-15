@@ -162,7 +162,7 @@ class LogariusDonorTests(unittest.TestCase):
         host = laurence[13401851]
         client = laurence[13401853]
         self.assertNotIn("ForceAnimationPlayback(3400850, 7002", pre)
-        self.assertIn("ForceAnimationPlayback(3400850, 7000, false, false, false)", pre)
+        self.assertIn("ForceAnimationPlayback(3400850, 0, false, false, false)", pre)
         reset = f"SetEventFlag({IDS.readiness_flag}, OFF)"
         self.assertEqual(1, zero.count(reset))
         self.assertLess(zero.index(reset), zero.index("$InitializeEvent("))

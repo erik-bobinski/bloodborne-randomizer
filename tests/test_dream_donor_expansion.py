@@ -30,7 +30,7 @@ class DreamDonorExpansionTests(unittest.TestCase):
     def test_both_donors_cover_every_nonidentity_story_slot(self):
         routes = good_boss_routes()
         self.assertEqual(26, len(self.recipes))
-        self.assertEqual(368, len(routes))
+        self.assertEqual(660, len(routes))
         for donor in DONORS:
             self.assertEqual(set(GOOD_ARENAS) - {donor}, {a for a, d in routes if d == donor})
 

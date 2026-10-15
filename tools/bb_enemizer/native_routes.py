@@ -5,6 +5,7 @@ import copy
 
 from .native_event_deltas import NativeEventDeltas
 from .native_events import compose_override, fingerprint, _apply_edits
+from .repeat_placements import remap_event, remap_instruction, remap_route_record
 
 
 def matches_original_layer(data: dict, originals: dict) -> bool:
@@ -93,12 +94,18 @@ class NativeRoutes:
             raise ValueError('unsupported installed event file layer')
         self.deltas = NativeEventDeltas(data, originals)
 
-    def compose(self, routes: list[str]) -> dict[str, dict]:
+    def compose(self, routes: list[str], remaps: dict[str, dict[int, int]] | None = None
+                ) -> dict[str, dict]:
         """Return native recipes, protection lists and terminal bridge metadata.
 
         Each route was exported against the same original layer. Constructor
         insertions are merged against that original; conflicting edits abort.
+        ``remaps`` gives a repeated placement's identifiers by route key
+        (repeat_placements.py); its resolved instructions are rewritten.
         """
+        remaps = remaps or {}
+        if set(remaps) - set(routes):
+            raise ValueError('identifier remap for an unselected route')
         if len(routes) != len(set(routes)):
             raise ValueError('duplicate boss route')
         grouped = {}
@@ -109,6 +116,15 @@ class NativeRoutes:
                 raise ValueError('multiple donors for one arena')
             arenas.add(arena)
             metadata = self.data['routes'][route]
+            ints = remaps.get(route)
+            if ints:
+                metadata = remap_route_record(metadata, ints)
+                for operation in metadata['constructor_operations']:
+                    operation['instructions'] = [
+                        {'authored': remap_instruction(self.deltas.instruction(ins), ints)}
+                        for ins in operation['instructions']]
+                metadata['remapped_events'] = [remap_event(self.deltas.event(key), ints)
+                                               for key in metadata['events']]
             grouped.setdefault(metadata['file'], []).append(metadata)
         result = {}
         for filename, records in grouped.items():
@@ -123,7 +139,7 @@ class NativeRoutes:
                       'events': [], 'fingerprints': {},
                       'protected_events': [eid for eid in protected if eid not in terminal_ids]}
             for record in records:
-                edits = [self.deltas.event(key) for key in record['events']]
+                edits = record.get('remapped_events') or [self.deltas.event(key) for key in record['events']]
                 if len({event['id'] for event in edits}) != len(edits):
                     raise ValueError('duplicate route event identity')
                 owned_terminals = {row['event_id'] for row in record['terminals']}

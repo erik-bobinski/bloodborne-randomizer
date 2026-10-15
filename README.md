@@ -1,19 +1,12 @@
 # bb-archipelago
 
-This source snapshot excludes the owner's extracted Bloodborne research inputs
-and disables automatic release triggers. Public checks use the explicit
-public test tier; private research reproduction needs separately supplied,
-hash-verified owner inputs. See [Forgejo CI](docs/FORGEJO-CI.md) and
-[input provenance](docs/INPUTS-BUNDLE.md). Historical release instructions and
-manual GitHub workflows in this repository do not constitute a validated
-publication pipeline for this snapshot.
-
 Bloodborne support for Archipelago: an apworld, a deterministic enemy randomizer, and the
 runtime research that has to exist before either can report checks automatically.
 
-Supported target: `CUSA03173`, AppVer `01.09`, running under shadPS4.
-`CUSA00900` support is still an evidence-gathering task tracked in issue #115;
-the launcher intentionally refuses it today.
+Supported target: `CUSA03173` or `CUSA00900`, AppVer `01.09`, running under shadPS4.
+Both releases ship the byte-identical 01.09 executable the native client targets;
+`CUSA00900` has not been gameplay-tested yet (issue #115), and the "good" boss pool's
+Chalice Dungeon donors support both releases using their available original donor maps.
 
 Original project code and documentation are [MIT-licensed](LICENSE).
 See [licensing scope](LICENSING.md) for third-party dependencies and game material.
@@ -33,7 +26,7 @@ Player-visible changes and known release limitations are recorded in `CHANGELOG.
 | `bb_launcher/` | Hash-addressed seed cache, transactional shadPS4 overlay activation/recovery, vanilla bypass, and coordinated launch core. |
 | `docs/` | Research baseline, logic model, progression DAG, event-flag lanes, enemizer, vertical slice. |
 | `research/` | Mined and joined game data plus the catalogs the enemizer and validation run against. |
-| `tools/` | Python miners and planners; `msbb_miner` and `bb_enemizer_writer` are C# over SoulsFormatsNEXT. |
+| `tools/` | Python miners and planners; `msbb_miner` and `bb_enemizer_writer` are C# over BBFormats (`tools/bb_formats`). |
 | `tables/` | Cheat Engine tables, including the validated native item-grant harness. |
 | `tests/` | `python -m unittest discover -s tests`. |
 

@@ -239,7 +239,7 @@ def referenced_csvs() -> set[str]:
     for path in sorted((REPO / "tools").rglob("*.py")):
         if path.name == Path(__file__).name:
             continue
-        names |= set(re.findall(r"([A-Za-z_]+\.csv)", path.read_text(encoding="utf-8")))
+        names |= set(re.findall(r"([A-Za-z_]+\.csv)(?![A-Za-z0-9_])", path.read_text(encoding="utf-8")))
     return names - NON_PARAM_CSVS
 
 

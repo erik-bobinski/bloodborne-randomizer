@@ -2,18 +2,53 @@ Bloodborne Standalone Randomizer
 ================================
 
 This package independently randomizes item locations, ordinary enemies and
-bosses, for an existing Bloodborne installation (CUSA03173, version 1.09,
-played on shadPS4).
+bosses, for an existing Bloodborne installation (CUSA03173 or CUSA00900, version 1.09,
+played on shadPS4 or BBPort).
 It does not need Python or .NET. It does not install or replace BBLauncher,
-activate BBLauncher mods or connect to a server. Supported release use is shadPS4 through BBLauncher. Existing game files and
+activate BBLauncher mods or connect to a server. BBPort exports are experimental;
+upstream Linux gameplay validation is pending. Existing game files and
 saves stay untouched. bbhost integration remains experimental and unverified.
 
 You need:
-- Bloodborne CUSA03173 updated to 1.09, installed for shadPS4.
-- BBLauncher, started at least once so it has a Mods folder.
+- Bloodborne CUSA03173 or CUSA00900 updated to 1.09, installed for your runtime.
+  CUSA00900 supports Chalice Dungeon bosses too, and has not yet
+  been gameplay tested; see "Other regions" below.
+- BBLauncher, started at least once so it has a Mods folder, or BBPort with
+  a merged 1.09 game folder and its mods folder already created.
 
 Extract this whole folder somewhere of its own (not inside the game or
 BBLauncher folders) and keep all of its files together.
+
+
+BBPort
+------
+
+Close BBPort and Bloodborne before generating or exporting a seed. Choose
+BBPort in Runtime and the same merged 1.09 game folder used by BBPort. A
+separate shadPS4 -UPDATE/-patch folder is refused: apply the update to your
+BBPort installation first. CUSA03173 and CUSA00900 keep their existing region
+restrictions; this target does not add support for other game serials.
+
+Choose the exact mods folder configured on BBPort's Mods & patches page
+(normally <BBPort folder>\mods; custom names are supported). This is remembered
+separately from BBLauncher's Mods folder. The export contains only native
+dvdroot_ps4 paths, while verification receipts stay in the randomizer's data
+folder. BBPort's settings, mod order, game files and saves are not changed.
+
+IMPORTANT: BBPort enables new mod folders automatically. Before playing, open
+Mods & patches, enable Load mods and disable older randomizer seeds and any
+conflicting mods. Keep only the intended seed enabled. Lower entries in the
+list load later and win conflicts.
+
+CLI: add --runtime bbport to the build command, then export that overlay with
+--mods-root "D:\BBPort\mods" (or create an extraction-ready ZIP with --zip-root).
+The export receipt records BBPort as the target and verifies the same bytes.
+Items, ordinary enemies and bosses are available. The exported files are
+verified. A limited Windows playtest used Awakenchan/BloodBorneButPc v0.9.23:
+vanilla Cleric Beast combat worked, and the player confirmed the randomized
+Living Failures encounter loaded. That encounter ended before its shared
+health bar emptied; the completion bug is under investigation. This is not a
+full playthrough or validation of canonical Linux BBPort.
 
 
 Quick start (desktop app)
@@ -25,17 +60,18 @@ Quick start (desktop app)
    (BloodborneRandomizerGUI.exe is the same window without the brief
    console flash; either works.)
 
-2. Game folder: choose your Bloodborne folder, usually named CUSA03173 (the
+2. Game folder: choose your Bloodborne folder, usually named CUSA03173 or CUSA00900 (the
    one containing dvdroot_ps4 and sce_sys). Choosing dvdroot_ps4 itself also
    works. If shadPS4 keeps the 1.09 update in a separate folder next to the
-   game (CUSA03173-UPDATE or CUSA03173-patch), the app finds and uses it
+   game (for example CUSA03173-UPDATE or CUSA00900-patch), the app finds and uses it
    automatically; update files take priority over the base game, as in
    shadPS4. The app checks the game version and the files it needs before it
    starts.
 
-3. BBLauncher Mods folder: choose the folder named Mods inside your BBLauncher
+3. Runtime: choose shadPS4 or BBPort. For shadPS4, choose the folder named Mods inside your BBLauncher
    folder (choosing the BBLauncher folder itself also works). Never choose
    "Mods-Active (DO NOT DELETE)".
+   For BBPort, see "BBPort" above and choose its configured mods folder.
 
 4. Seed: keep the rolled seed, press Roll for another, or type your own. The
    same seed and options always produce the same randomization.
@@ -50,8 +86,8 @@ Quick start (desktop app)
      The Bosses only preset leaves items and ordinary enemies to the game
      or an external randomizer. See the release exclusions below.
    - Advanced boss options (used with bosses on):
-       Boss pool: Reviewed (default) or Only the good bosses (experimental),
-       No Winter Lanterns (default: off).
+       Boss pool: Vanilla bosses (default) or Choose bosses (experimental),
+       No Winter Lanterns (default: off). See "Boss shuffle" below.
    Randomizing enemies reads more of your game files (maps, AI scripts,
    events, effects and animations) and needs a few GB of free space while it
    works. Boss shuffle is EXPERIMENTAL: some shuffled fights may still be
@@ -61,11 +97,11 @@ Quick start (desktop app)
    several minutes. When it finishes, the app tells you the name of the new
    package, for example Bloodborne-Standalone-K7QF2-M9XRA-1a2b3c4d5e6f.
 
-7. Close Bloodborne if it is running. Open BBLauncher, go to its Mod Manager,
+7. For shadPS4: close Bloodborne if it is running. Open BBLauncher, go to its Mod Manager,
    deactivate any other randomizer package, and activate the new package.
    Start the game from BBLauncher.
 
-The app writes only to BBLauncher's Mods folder (one new, inactive package)
+The app writes only to the selected mods folder (one new package)
 and to its own data folder:
 
   %LOCALAPPDATA%\BloodborneRandomizer
@@ -91,9 +127,9 @@ Advanced: command line
 
 BloodborneRandomizer.exe is also a console program for scripted use. The
 examples below use PowerShell. Replace paths with your own paths. --game-root
-accepts the same folders as the desktop app (CUSA03173, its dvdroot_ps4, or
-a folder containing CUSA03173) and, like the app, reads a separate
-CUSA03173-UPDATE or CUSA03173-patch folder over the base game. It copies the
+accepts the same folders as the desktop app (the game folder, its dvdroot_ps4,
+or a folder containing one game) and, like the app, reads a separate
+<game>-UPDATE or <game>-patch folder over the base game. It copies the
 original files it needs into a temporary folder next to --output while it
 works, so the same seed and options give the same package as the app.
 
@@ -171,19 +207,86 @@ Running BloodborneRandomizer.exe with no command, or with "gui", opens the
 desktop app.
 
 
+Tracker
+-------
+
+  .\BloodborneRandomizer.exe track
+  .\BloodborneRandomizer.exe track --dock
+  .\BloodborneRandomizer.exe track --plan "D:\Path\To\Mods\Bloodborne-Standalone-..."
+
+The tracker shows which areas you can reach and which checks are in logic,
+area by area, for the seed you randomized most recently (or the package or
+build folder you name). It only reads the running game; it never changes it,
+and it shows where checks are, never what they hold.
+
+It follows the first character the game saves after it starts. Start it
+before or after the game; start it again to follow a different character.
+--dock lays it over the right edge of the game window: F6 hides it, then
+shows areas, then the checks in logic; F7 and F8 page that list;
+Ctrl+Shift+F10 undocks it. Docking needs windowed or borderless mode.
+
+If nothing but questline checks is left in logic, the tracker offers a Hint
+button. Each press names one check that would open the way, and the count of
+hints used is shown. Hints are saved under %LOCALAPPDATA%\BloodborneRandomizer
+\tracker, never in the package. Turn the button off in the tracker's settings
+if you want no help at all.
+
+Seeds randomized before this release cannot be tracked; randomize again.
+
+
+Other regions and compatibility inspection
+------------------------------------------
+
+CUSA03173 1.09 is the tested release. CUSA00900 1.09 is supported because
+every game file the item, DLC, enemy and reviewed boss options read is
+byte-identical to CUSA03173: the same seed gives the same package. Its
+Chalice Dungeon bosses use available donor maps from the installed region.
+CUSA00900 has not been gameplay tested.
+
+"inspect" reads an installation and writes a JSON compatibility report:
+
+  .\BloodborneRandomizer.exe inspect `
+    --game-root "D:\Games\CUSA00900\dvdroot_ps4" > compatibility-report.json
+
+--game-root accepts the same folders as build (the game folder, its
+dvdroot_ps4, or a folder containing one game); a separate update folder is
+read over the base game. Inspection only reads files. The report lists the
+title ID and version, SHA-256 hashes of the parameter, map and event files,
+and a comparison of every catalogued item award with the bundled item writer.
+It contains no game file contents and no absolute paths. Review it before
+sharing. Matching item fields alone do not prove that events, enemies, DLC
+or gameplay work.
+
 Boss shuffle
 ------------
 
 Boss shuffle swaps which boss fights in which boss arena, using the same
 reviewed encounter builder as the Archipelago launcher. It has its own
-"Randomize bosses" control. The "Reviewed" pool is the default. "Only the
-good bosses" is experimental and also uses Chalice Dungeon bosses.
+"Randomize bosses" control and two pools:
 
-Gehrman stays unchanged and is excluded as a donor. The One Reborn is
-excluded as a donor everywhere. Reviewed mode leaves his native encounter
-unchanged and randomizes 20 arenas; Only the good bosses still replaces his
-arena and randomizes 21 families and arenas. Oversized bosses cannot replace
-Micolash; Blood-starved Beast remains eligible.
+- Vanilla bosses (default): the main game's own bosses trade arenas, each
+  boss once. The One Reborn's encounter stays unchanged, so 20 arenas change.
+- Choose bosses (experimental): tick the bosses you want, from the main game
+  and the Chalice Dungeons, or use a preset (Main game, Good bosses, Chalice
+  Dungeon, All). All 21 arenas, including The One Reborn's, are filled from
+  your choice. With fewer than 21 bosses they repeat, as evenly as possible;
+  with more, 21 of them are picked by the seed. "Good bosses" is the former
+  "Only the good bosses" pool.
+
+Any boss can fill every arena, so a single boss is a valid choice (for
+example, Orphan of Kos everywhere). A chosen boss's own arena keeps its
+vanilla fight when the seed puts it there, which happens only when there is
+no other way to fill every arena. Gehrman stays unchanged and is not offered;
+neither is The One Reborn. Oversized bosses cannot replace Micolash
+(Blood-starved Beast still can); when no chosen boss fits there, Micolash
+keeps his vanilla fight. Chalice Dungeon bosses support both CUSA03173 and
+CUSA00900 1.09.
+
+From the command line, use --boss-pool vanilla (the default) or
+--boss-pool custom --bosses with comma-separated names and presets, for
+example:
+
+  --boss-pool custom --bosses father-gascoigne,lady-maria,preset:chalice
 
 Status: experimental. Every build passes the builder's file and receipt checks,
 and boss shuffle is still being play-tested, so a shuffled fight may be broken

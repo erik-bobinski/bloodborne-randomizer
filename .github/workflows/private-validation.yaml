@@ -1,0 +1,233 @@
+name: private research validation
+
+# Trusted maintainers dispatch a reviewed revision explicitly. Never run fork or
+# pull-request code automatically on runners holding the owner-provided corpus.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PIP_DEPS: >-
+    pathspec pyyaml schema jellyfish websockets platformdirs typing_extensions
+    orjson colorama certifi bsdiff4 jinja2 pytest
+
+jobs:
+  research:
+    name: private research and regression tier
+    environment: bloodborne-private-linux
+    runs-on: [self-hosted, linux, bloodborne-research]
+    env:
+      BB_PRIVATE_INPUTS_ROOT: ${{ vars.BB_PRIVATE_INPUTS_ROOT }}
+      AP_NONINTERACTIVE: "1"
+      SKIP_REQUIREMENTS_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Restore and verify the preprovisioned private corpus
+        run: |
+          set -euo pipefail
+          test -n "$BB_PRIVATE_INPUTS_ROOT" || { echo 'BB_PRIVATE_INPUTS_ROOT is required' >&2; exit 1; }
+          python tools/restore_private_inputs.py --source "$BB_PRIVATE_INPUTS_ROOT"
+      - name: Verify bundle integrity and tool coverage
+        run: |
+          set -euo pipefail
+          python tools/bb_inputs.py --verify
+          python tools/bb_inputs.py --check-coverage
+      - name: Verify lossless param writer and slice-3 corpus witnesses
+        run: |
+          set -euo pipefail
+          python tools/apply_vanilla_suppression.py --check
+          python tools/audit_slice3_witnesses.py --check
+      - name: Regenerate param joins and require identical research
+        run: |
+          set -euo pipefail
+          python tools/bb_inputs.py --extract work/inputs
+          python tools/mine_param_joins.py work/inputs/params work/inputs/mined research/joined
+          git diff --exit-code -- research/joined
+      - name: Verify standalone enemy data regeneration
+        run: python tools/build_standalone_enemy_data.py --check
+      - name: Build the native writer and prepare verified integration inputs
+        run: |
+          set -euo pipefail
+          dotnet build tools/bb_suppression_writer/BBSuppressionWriter.csproj -c Release -v:minimal
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path.cwd()
+          inputs = {
+              "writer": str(root / "tools/bb_suppression_writer/bin/Release/net9.0/BBSuppressionWriter.dll"),
+              "gameparam": str(root / "work/inputs/parambnd/gameparam.parambnd.dcx"),
+              "paramdef": str(root / "work/inputs/parambnd/paramdef.paramdefbnd.dcx"),
+          }
+          for path in inputs.values():
+              if not Path(path).is_file():
+                  raise SystemExit("Required private writer input is missing")
+          (root / "work/writer-inputs.json").write_text(json.dumps(inputs), encoding="utf-8")
+          PY
+      - name: Clone pinned Archipelago and overlay this reviewed source revision
+        run: |
+          set -euo pipefail
+          PIN="$(cat .ap-version)"
+          git clone --depth 1 --branch "$PIN" https://github.com/ArchipelagoMW/Archipelago.git _ap
+          grep -q "__version__ = \"$PIN\"" _ap/Utils.py || { echo "checkout is not $PIN" >&2; exit 1; }
+          # git archive copies committed source only, never restored ignored data.
+          git archive HEAD | tar -x -C _ap
+          python _ap/tools/restore_private_inputs.py --source "$BB_PRIVATE_INPUTS_ROOT"
+      - name: Install headless Archipelago dependencies
+        run: python -m pip install --no-cache-dir $PIP_DEPS
+      - name: Execute private tests with the pinned Archipelago and native writer
+        working-directory: _ap
+        env:
+          BB_STANDALONE_WRITER_INPUTS: ${{ github.workspace }}/work/writer-inputs.json
+        run: python tools/run_tests.py --tier private --expect-file tests/expected_counts_private.tsv
+      - name: Execute registered private pytest corpus checks
+        working-directory: _ap
+        run: python tools/run_pytest_checks.py --tier private
+      # All restored inputs and regenerated game files stay on the trusted runner.
+      # No artifact upload, release attachment, cache or source bundle is created.
+
+  suppression-binder:
+    name: private suppression binder regressions
+    environment: bloodborne-private-windows
+    runs-on: [self-hosted, Windows, X64, bloodborne-validation]
+    env:
+      BB_PRIVATE_INPUTS_ROOT: ${{ vars.BB_PRIVATE_INPUTS_ROOT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Restore and verify the preprovisioned private corpus
+        shell: pwsh
+        run: |
+          if (-not $env:BB_PRIVATE_INPUTS_ROOT) { throw 'BB_PRIVATE_INPUTS_ROOT is required' }
+          python tools/restore_private_inputs.py --source "$env:BB_PRIVATE_INPUTS_ROOT"
+          if ($LASTEXITCODE -ne 0) { throw 'Private input verification failed' }
+      - name: Extract the inputs bundle
+        shell: pwsh
+        run: |
+          python tools/bb_inputs.py --verify
+          python tools/bb_inputs.py --extract work/inputs
+      - name: The ObjActParam mine reproduces from the bundle
+        shell: pwsh
+        run: |
+          dotnet run --project tools/bb_objact_miner/BBObjActMiner.csproj -c Release `
+            -- `
+            work/inputs/parambnd/gameparam.parambnd.dcx `
+            work/inputs/parambnd/paramdef.paramdefbnd.dcx `
+            work/objact_params.tsv
+          if ((Get-FileHash work/objact_params.tsv).Hash -ne `
+              (Get-FileHash research/joined/objact_params.tsv).Hash) {
+            Write-Error "research/joined/objact_params.tsv is stale"
+            exit 1
+          }
+      - name: Build the binder from bundled inputs, twice
+        shell: pwsh
+        run: |
+          foreach ($n in 1, 2) {
+            ./tools/build_vanilla_suppression.ps1 `
+              -GameParam work/inputs/parambnd/gameparam.parambnd.dcx `
+              -Paramdef work/inputs/parambnd/paramdef.paramdefbnd.dcx `
+              -OutputRoot "work/binder$n" `
+              -Apply
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+      - name: The plan matches the pin the world ships
+        shell: pwsh
+        run: python tools/check_suppression_plan_pin.py --manifest work/binder1/build-manifest.json
+      - name: The two builds agree byte-for-byte
+        shell: pwsh
+        run: |
+          $a = (Get-Content work/binder1/build-manifest.json | ConvertFrom-Json).output_gameparam_sha256
+          $b = (Get-Content work/binder2/build-manifest.json | ConvertFrom-Json).output_gameparam_sha256
+          if ($a -ne $b) { Write-Error "binder output is not reproducible: $a vs $b"; exit 1 }
+          Write-Host "binder $a reproduced"
+      - name: Compose and verify a seed-specific Bath shop permutation
+        shell: pwsh
+        run: |
+          dotnet run --project tools/bb_suppression_writer/BBSuppressionWriter.csproj `
+            --no-build -- `
+            --seed-weapons tests/fixtures/shop-seed-request.json `
+            work/binder1/gameparam.parambnd.dcx `
+            work/inputs/parambnd/paramdef.paramdefbnd.dcx `
+            work/shop-seed-gameparam.parambnd.dcx --apply
+          if ($LASTEXITCODE -ne 0 -or `
+              -not (Test-Path work/shop-seed-gameparam.parambnd.dcx -PathType Leaf)) {
+            Write-Error "seed-specific Bath shop composition failed"
+            exit 1
+          }
+      - name: Compose and verify a v1 enemy drop permutation
+        shell: pwsh
+        run: |
+          dotnet run --project tools/bb_suppression_writer/BBSuppressionWriter.csproj `
+            --no-build -- `
+            --seed-weapons tests/fixtures/enemy-drop-request.json `
+            work/binder1/gameparam.parambnd.dcx `
+            work/inputs/parambnd/paramdef.paramdefbnd.dcx `
+            work/enemy-drop-v1-gameparam.parambnd.dcx --apply
+          if ($LASTEXITCODE -ne 0 -or `
+              -not (Test-Path work/enemy-drop-v1-gameparam.parambnd.dcx -PathType Leaf)) {
+            Write-Error "v1 enemy drop permutation composition failed"
+            exit 1
+          }
+      # The only place the v2 rewrite path compiles and runs. The fixture is
+      # generated from the world by tests/test_enemy_drops.py, so a generator
+      # change that the native writer would reject fails here rather than in a
+      # player's seed.
+      - name: Compose and verify a v2 enemy drop rewrite
+        shell: pwsh
+        run: |
+          dotnet run --project tools/bb_suppression_writer/BBSuppressionWriter.csproj `
+            --no-build -- `
+            --seed-weapons tests/fixtures/enemy-drop-request-v2.json `
+            work/binder1/gameparam.parambnd.dcx `
+            work/inputs/parambnd/paramdef.paramdefbnd.dcx `
+            work/enemy-drop-v2-gameparam.parambnd.dcx --apply
+          if ($LASTEXITCODE -ne 0 -or `
+              -not (Test-Path work/enemy-drop-v2-gameparam.parambnd.dcx -PathType Leaf)) {
+            Write-Error "v2 enemy drop rewrite composition failed"
+            exit 1
+          }
+      - name: Forge a v2 rewrite that overstacks a good
+        shell: bash
+        run: |
+          python - <<'PYEOF'
+          import json
+          from pathlib import Path
+          plan = json.loads(Path("tests/fixtures/enemy-drop-request-v2.json").read_text())
+          for row in plan["enemy_drop_assignments"]:
+              for slot in row["lot"]["slots"]:
+                  if slot["category"] == 4:
+                      slot["quantity"] = 250
+          Path("work/forged-enemy-drop-v2.json").write_text(json.dumps(plan, indent=2))
+          PYEOF
+      - name: The forged v2 rewrite is refused
+        shell: pwsh
+        run: |
+          dotnet run --project tools/bb_suppression_writer/BBSuppressionWriter.csproj `
+            --no-build -- `
+            --seed-weapons work/forged-enemy-drop-v2.json `
+            work/binder1/gameparam.parambnd.dcx `
+            work/inputs/parambnd/paramdef.paramdefbnd.dcx `
+            work/forged-gameparam.parambnd.dcx --apply
+          if ($LASTEXITCODE -eq 0) {
+            Write-Error "the writer accepted a quantity past the good's maxNum"
+            exit 1
+          }
+          # The writer exits non-zero on purpose here; pwsh would otherwise
+          # inherit $LASTEXITCODE and fail the step for the expected refusal.
+          Write-Host "forged v2 rewrite refused as expected"
+          exit 0
+      # Private regression outputs remain local to this job. Never upload the
+      # binder, restored game inputs, or the reconstructed suppression plan.
+

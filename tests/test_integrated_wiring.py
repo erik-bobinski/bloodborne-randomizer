@@ -321,7 +321,7 @@ class ProductionPrepareOptionsTests(unittest.TestCase):
                 return built
 
             def write_wakeup_fallback(self, *, plan_path, source_event, output_event,
-                                      report_path, expected_fallbacks, soulsformats_next=None,
+                                      report_path, expected_fallbacks,
                                       progress=lambda _message: None):
                 self.wakeup_calls += 1
                 output_event.parent.mkdir(parents=True, exist_ok=True)

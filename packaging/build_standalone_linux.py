@@ -25,46 +25,24 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(native_input, output, version):
+def build(native_input, output, version, revision=None):
     if sys.platform != 'linux' or output.exists():
         raise ValueError('Build on Linux into a new output directory')
     output.mkdir(parents=True)
     native = output / 'native-source'
-    shutil.copytree(native_input, native)
-    # Keep the reviewed library sources; remove Windows-specific build outputs
-    # and receipts. The Linux build creates fresh receipts below.
-    for name in ('source-manifest.json', 'dependency-builds'):
-        p = native / name
-        if p.is_dir(): shutil.rmtree(p)
-        elif p.exists(): p.unlink()
-    for p in list(native.rglob('*')):
-        if p.is_file() and p.suffix.lower() in ('.dll', '.exe', '.pdb'):
-            p.unlink()
-    project = native/'dependencies/ZstdNet/ZstdNet/ZstdNet.csproj'
-    tree = ET.parse(project)
-    for group in tree.getroot().findall('ItemGroup'):
-        for child in list(group):
-            if child.tag == 'None' and 'build' in child.get('Include', ''):
-                group.remove(child)
-    tree.write(project, encoding='utf-8')
-    (native/'LINUX-PROFILE.txt').write_text(
-        'Modified 2026-10-10: removed Windows binary-copy rules from ZstdNet.\n'
-        'Unchanged ZstdNet C# sources dynamically load the bundled source-built libzstd.so.\n'
-        'Native tools target linux-x64 with .NET runtime 9.0.20.\n'
-        'Windows build provenance is historical; LINUX-BUILD-RECEIPT.json describes this package.\n')
-    zstdzip = native/'dependency-sources/zstd-1.4.5.zip'
-    with zipfile.ZipFile(zstdzip) as z:
-        z.extractall(output/'zstd')
-    zstd = output/'zstd/lib'
-    if not zstd.is_dir():
-        zstd = next((output/'zstd').glob('*/lib'))
-    sources = sorted(p for group in ('common','compress','decompress','deprecated','dictBuilder')
-                     for p in (zstd/group).glob('*.c'))
-    zstdout = output/'libzstd.so'
-    zstd_command = ['gcc','-shared','-fPIC','-O2','-pthread','-DZSTD_MULTITHREAD',
-                    '-I'+str(zstd), '-I'+str(zstd/'common'), *map(str,sources), '-o',str(zstdout)]
-    run(*zstd_command)
-    # Runtime source remains the exact shared revision used by runtime 9.0.20.
+    native.mkdir()
+    for folder in ('bb_formats', 'bb_suppression_writer', 'bb_enemizer_writer', 'bb_event_writer'):
+        shutil.copytree(ROOT/'tools'/folder, native/'tools'/folder,
+                        ignore=shutil.ignore_patterns('bin', 'obj'))
+    shutil.copy2(ROOT/'LICENSE', native/'LICENSE')
+    (native/'docs').mkdir()
+    for spec in (ROOT/'docs').glob('SPEC-cleanroom-*.md'):
+        shutil.copy2(spec, native/'docs'/spec.name)
+    # Preserve the exact runtime source/notices from the reviewed prior source
+    # materials. No old game-format library or binary is used by this build.
+    for folder in ('runtime-source',):
+        if (native_input/folder).is_dir():
+            shutil.copytree(native_input/folder, native/folder)
     commands = []
     for folder, name, delivered in (
         ('bb_suppression_writer','BBSuppressionWriter','BBStandaloneItemWriter'),
@@ -74,8 +52,7 @@ def build(native_input, output, version):
                    '-c','Release','-r','linux-x64','--self-contained','true',
                    '-p:RuntimeFrameworkVersion=9.0.20','-p:PublishSingleFile=true',
                    '-p:IncludeNativeLibrariesForSelfExtract=true','-p:DebugType=None',
-                   '-p:DebugSymbols=false','-p:SoulsFormatsNextRoot='+str(native/'SoulsFormatsNEXT'),
-                   '-o',str(target),'-v:minimal']
+                   '-p:DebugSymbols=false','-o',str(target),'-v:minimal']
         run(*command)
         commands.append(command)
     data = [(ROOT/'tools/bb_standalone/award_targets.json','tools/bb_standalone')]
@@ -107,7 +84,6 @@ def build(native_input, output, version):
     for name, delivered in (('BBSuppressionWriter','BBStandaloneItemWriter'),
                             ('BBEnemizerWriter','BBStandaloneEnemyWriter')):
         shutil.copy2(output/'published'/delivered/name,tools/delivered)
-    shutil.copy2(zstdout,tools/'libzstd.so')
     for p in list(native.rglob('*')):
         if p.is_dir() and p.name in ('bin','obj'):
             shutil.rmtree(p)
@@ -126,7 +102,8 @@ def build(native_input, output, version):
             shutil.copy2(p,dest)
     shutil.copy2(ROOT/'LICENSE',appsrc/'LICENSE')
     receipt = {'format':'bb-linux-native-build-v1','version':version,'commands':commands,
-               'zstd_command':zstd_command,'runtime_version':'9.0.20',
+               'format_library':'MIT BBFormats','runtime_version':'9.0.20',
+               'revision':revision or subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip(),
                'source_files':{p.relative_to(tools/'source-native').as_posix():digest(p)
                                for p in (tools/'source-native').rglob('*') if p.is_file()},
                'binaries':{p.name:digest(p) for p in tools.iterdir() if p.is_file()}}
@@ -139,5 +116,9 @@ if __name__ == '__main__':
     parser.add_argument('--native-source',required=True,type=Path)
     parser.add_argument('--output',required=True,type=Path)
     parser.add_argument('--version',default='1.0.1-rc.1')
+    parser.add_argument('--revision',help='Immutable source revision when building an exported source tree')
     args=parser.parse_args()
-    build(args.native_source.resolve(),args.output.resolve(),args.version)
+    if args.revision:
+        import re
+        if not re.fullmatch(r'[0-9a-f]{40}',args.revision):parser.error('--revision must be a full Git SHA')
+    build(args.native_source.resolve(),args.output.resolve(),args.version,args.revision)

@@ -54,13 +54,13 @@ World repository — one command builds everything a player machine needs
 the launcher package):
 
 ```powershell
-.\build.ps1 -Package -SoulsFormatsNextRoot C:\path\to\SoulsFormatsNEXT `
+.\build.ps1 -Package `
   -ClientRepo C:\path\to\from-software-archipelago-clients
 ```
 
 `-ClientPath C:\path\to\bb-ap-client.exe` skips the cargo build. An existing
-`work\vanilla-suppression-build` is kept (remove it to rebuild the binder);
-`SOULSFORMATS_NEXT` works instead of the switch. Outputs land in `build\`:
+`work\vanilla-suppression-build` is kept (remove it to rebuild the binder).
+Outputs land in `build\`:
 `bloodborne.apworld` and `BloodborneAPLauncher-win-x64.zip`. For development
 iteration, the individual stages remain available:
 

@@ -7,7 +7,7 @@
 #   .\build.ps1 -Apworld       # package worlds\bloodborne -> build\bloodborne.apworld
 #   .\build.ps1 -All           # Data + Test + Preflight + Apworld
 #   .\build.ps1 -Clean         # remove only build\ outputs
-#   .\build.ps1 -Package -SoulsFormatsNextRoot C:\path\to\SoulsFormatsNEXT [-ClientRepo C:\path\to\from-software-archipelago-clients] [-GameRoot D:\shadPS4\games]
+#   .\build.ps1 -Package [-ClientRepo C:\path\to\from-software-archipelago-clients] [-GameRoot D:\shadPS4\games]
 #                              # full player build: AP client + apworld + launcher package
 #                              # -ClientRepo auto-discovers the sibling er-archipelago checkout.
 #                              # Players' parameter archives are read locally at first preparation.
@@ -27,7 +27,6 @@ param(
     [switch]$Package,
     [switch]$Doctor,
     [string]$LauncherSettings,
-    [string]$SoulsFormatsNextRoot = $env:SOULSFORMATS_NEXT,
     [string]$ClientRepo,
     [string]$ClientPath,
     [string]$ClientMaterials,
@@ -37,9 +36,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Repo = $PSScriptRoot
-# The suppression writer's round-trip verification depends on SoulsFormatsNEXT
-# behavior; keep this in sync with the pin in .github/workflows/tests.yaml.
-$SoulsFormatsNextPin = "f2192ec0de9ec81b975cc5e622481daad0945d67"
 $WorldDir = Join-Path $Repo "worlds\bloodborne"
 $BuildDir = Join-Path $Repo "build"
 $ArtifactRoot = Join-Path $Repo "Bloodborne.Game.of.the.Year.Edition.PS4-PRELUDE"
@@ -144,25 +140,6 @@ if ($Doctor) {
         Write-Host "  [$Status] ${Name}: $Detail" -ForegroundColor $color
         if ($Remedy) { Write-Host "         -> $Remedy" -ForegroundColor $color }
         if ($Status -eq "FAIL") { $script:DoctorFailures++ }
-    }
-
-    if (-not $SoulsFormatsNextRoot) {
-        Doctor-Line FAIL "SoulsFormatsNEXT" "not provided" "pass -SoulsFormatsNextRoot or set SOULSFORMATS_NEXT"
-    } elseif (-not (Test-Path -LiteralPath (Join-Path $SoulsFormatsNextRoot "SoulsFormats\SoulsFormats.csproj") -PathType Leaf)) {
-        Doctor-Line FAIL "SoulsFormatsNEXT" "no SoulsFormats csproj under $SoulsFormatsNextRoot" "check out JKAnderson/SoulsFormatsNEXT and pass its root"
-    } else {
-        $sfnHead = $null
-        try {
-            $sfnHead = (& git -C $SoulsFormatsNextRoot rev-parse HEAD 2>$null)
-            if ($LASTEXITCODE -ne 0) { $sfnHead = $null }
-        } catch { $sfnHead = $null }
-        if ($null -eq $sfnHead) {
-            Doctor-Line WARN "SoulsFormatsNEXT" "not a git checkout; pinned $SoulsFormatsNextPin unverifiable"
-        } elseif ($sfnHead.Trim() -ne $SoulsFormatsNextPin) {
-            Doctor-Line FAIL "SoulsFormatsNEXT" "at $($sfnHead.Trim()), not the pinned $SoulsFormatsNextPin" "git -C $SoulsFormatsNextRoot fetch; git -C $SoulsFormatsNextRoot checkout $SoulsFormatsNextPin"
-        } else {
-            Doctor-Line PASS "SoulsFormatsNEXT" "checkout at the pinned $SoulsFormatsNextPin"
-        }
     }
 
     if ($ClientPath) {
@@ -362,25 +339,7 @@ if ($Apworld) {
 
 if ($Package) {
     Step "Player package: resolving inputs"
-    if (-not $SoulsFormatsNextRoot) {
-        throw "Pass -SoulsFormatsNextRoot or set SOULSFORMATS_NEXT."
-    }
-    Require-File (Join-Path $SoulsFormatsNextRoot "SoulsFormats\SoulsFormats.csproj") "SoulsFormatsNEXT checkout"
 
-    # The suppression writer verifies a byte-faithful round-trip through
-    # SoulsFormatsNEXT; an unpinned checkout can change that behavior.
-    $sfnHead = $null
-    try {
-        $sfnHead = (& git -C $SoulsFormatsNextRoot rev-parse HEAD 2>$null)
-        if ($LASTEXITCODE -ne 0) { $sfnHead = $null }
-    } catch { $sfnHead = $null }
-    if ($null -eq $sfnHead) {
-        Write-Host "  WARNING: $SoulsFormatsNextRoot is not a git checkout; cannot verify the pinned SoulsFormatsNEXT $SoulsFormatsNextPin" -ForegroundColor Yellow
-    } elseif ($sfnHead.Trim() -ne $SoulsFormatsNextPin) {
-        throw "SoulsFormatsNEXT is at $($sfnHead.Trim()), not the pinned $SoulsFormatsNextPin -- run: git -C $SoulsFormatsNextRoot fetch; git -C $SoulsFormatsNextRoot checkout $SoulsFormatsNextPin"
-    }
-
-    $builtClientRef = $null
     if (-not $ClientPath -and -not $ClientRepo) {
         $ClientRepo = Resolve-ClientRepo
         if ($ClientRepo) {
@@ -392,11 +351,6 @@ if ($Package) {
             throw "Pass -ClientRepo (a from-software-archipelago-clients checkout) or -ClientPath (a built bb-ap-client.exe)."
         }
         Require-File (Join-Path $ClientRepo "Cargo.toml") "from-software-archipelago-clients checkout"
-        $resolvedClientRef = & git -C $ClientRepo rev-parse HEAD
-        $builtClientRef = if ($LASTEXITCODE -eq 0) { "$resolvedClientRef".Trim() } else { $null }
-        if ($LASTEXITCODE -ne 0 -or $builtClientRef -notmatch '^[0-9a-f]{40}$') {
-            throw 'ClientRepo must be a committed client source checkout.'
-        }
         Step "Player package: building the AP client (cargo release)"
         $clientRun = [Guid]::NewGuid().ToString('N')
         $ClientMaterials = Join-Path $BuildDir "client-materials-$clientRun"
@@ -416,8 +370,8 @@ if ($Package) {
     # -Package implies -Apworld above, so build\bloodborne.apworld already
     # exists and goes into the package the launcher installs from.
     & (Join-Path $Repo "packaging\build_launcher.ps1") `
-        -SoulsFormatsNextRoot $SoulsFormatsNextRoot -ClientPath $ClientPath `
-        -PythonExecutable $Python -ClientMaterials $ClientMaterials -ClientRef $(if ($builtClientRef) { $builtClientRef } else { (Get-Content (Join-Path $Repo 'packaging/client-ref.txt') -Raw).Trim() }) `
+        -ClientPath $ClientPath `
+        -PythonExecutable $Python -ClientMaterials $ClientMaterials -ClientRef ((Get-Content (Join-Path $Repo 'packaging/client-ref.txt') -Raw).Trim()) `
         -ApworldPath (Join-Path $BuildDir "bloodborne.apworld")
     Write-Host "  player build complete: $BuildDir" -ForegroundColor Green
 }

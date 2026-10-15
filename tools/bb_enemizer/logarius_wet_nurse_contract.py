@@ -248,6 +248,13 @@ def patch_logarius_at_wet_nurse(
     remap = _mapping(ids)
     health = _remap(donor[12504802], remap)
     health = _replace_once(
+        health, "    SetCharacterAIState(2600800, Enabled);",
+        "    WaitFor(CharacterBackreadStatus(2600800));\n"
+        "    ForceAnimationPlayback(2600800, 0, false, false, false);\n"
+        "    SetCharacterAIState(2600800, Enabled);",
+        "native loaded post-cutscene pose reset",
+    )
+    health = _replace_once(
         health, "CreatePlaylog(82);", "CreatePlaylog(88);", "destination playlog"
     )
     health = _replace_once(

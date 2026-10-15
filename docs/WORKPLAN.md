@@ -203,7 +203,7 @@ grant — read the item's acquisition flag before and after — with no debugger
 ## Phase 2 — make the randomiser a randomiser
 
 **#14 first.** Suppressing the vanilla award is what makes a shuffled item matter. It is offline
-file work through the same SoulsFormatsNEXT path the enemizer writer already proves out, needs no
+file work through the same BBFormats path the enemizer writer already proves out, needs no
 live game, and is the largest contributor-shaped task in the project.
 
 One constraint to design in: lot edits must preserve the acquisition-flag IDs in

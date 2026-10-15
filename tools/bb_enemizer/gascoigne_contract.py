@@ -19,6 +19,7 @@ from .bosses import parse_events
 from .inventory import load_slots
 from .model import Archetype, Slot, Swap
 from .scaling import plan_scaling
+from .phase_health import loaded_phase_health
 from tools.bb_inputs import read_blob, read_prefix
 
 BUNDLE = Path(__file__).resolve().parents[2] / "research" / "bb_inputs.db"
@@ -422,13 +423,7 @@ def patch_gascoigne_at_cleric(destination: str, allocation: ProjectOwnedIds) -> 
                            "Gascoigne notification flag")
     health = _replace_once(health, "    SetEventFlag(12414223, ON);\n", "",
                            "Gascoigne start notification flag")
-    health = _replace_once(
-        health,
-        f"L4:\n    CreateReferredDamagePair({CLERIC_ENTITY}, {allocation.beast_entity_id});",
-        f"L4:\n    SetCharacterInvincibility({allocation.beast_entity_id}, Disabled);\n"
-        f"    CreateReferredDamagePair({CLERIC_ENTITY}, {allocation.beast_entity_id});",
-        "pre-link beast vulnerability",
-    )
+    health = loaded_phase_health(health, CLERIC_ENTITY, allocation.beast_entity_id)
     edits[12414702] = health
     # Keep Cleric's arena-owned music regions/sounds; its phase trigger becomes
     # the declared Gascoigne transformation event.

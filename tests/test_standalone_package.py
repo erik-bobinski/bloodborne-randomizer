@@ -114,7 +114,10 @@ class CommandLineBuildTests(unittest.TestCase):
         config, staged, _printed = self.run_cli(
             "--randomize-enemies", "--randomize-bosses", "--boss-pool", "good",
             "--no-winter-lanterns", game=base)
-        self.assertEqual(BossOptions(True, "good", True), config.boss_options)
+        # The former good pool is now the Good preset of a custom selection.
+        from tools.bb_enemizer.boss_selection import normalize_selection
+        self.assertEqual(BossOptions(True, "custom", True, normalize_selection(["preset:good"])),
+                         config.boss_options)
         self.assertIsNone(config.wakeup_event)
         self.assertEqual(b"patched event 21", staged["events"]["m21_00_00_00.emevd.dcx"])
         self.assertNotIn("notes.emevd.dcx", staged["events"])
@@ -265,10 +268,14 @@ class SharedSeedIdentityTests(unittest.TestCase):
                 randomize_enemies=True), lambda _line: None)
         output = self.root / "cli" / "overlay"
         frozen, executable, build = self.frozen_as(self.console)
-        with frozen, executable, build, redirect_stdout(StringIO()):
+        with frozen, executable, build as build_call, redirect_stdout(StringIO()), patch(
+            "tools.bb_standalone_app.pipeline.subprocess_runner"
+        ) as runner_factory:
             self.assertEqual(0, standalone_entry.main(
                 ["build", "--game-root", str(self.base / "dvdroot_ps4"), "--seed", self.seed,
                  "--output", str(output), "--randomize-enemies"], package_root=self.package))
+            runner_factory.assert_called_once_with(print)
+            self.assertIs(build_call.call_args.kwargs["runner"], runner_factory.return_value)
         identity = "standalone-build-identity.json"
         gui_identity = json.loads((gui.overlay_path / identity).read_text(encoding="utf-8"))
         self.assertEqual((gui.overlay_path / identity).read_bytes(),
@@ -310,9 +317,10 @@ class StandalonePackageTests(unittest.TestCase):
 
     def test_package_script_is_self_contained_pinned_and_network_runtime_free(self):
         script = (ROOT / "packaging/build_standalone.ps1").read_text(encoding="utf-8")
-        self.assertIn("f2192ec0de9ec81b975cc5e622481daad0945d67", script)
+        # The writers build from the repo alone; no external format library is pinned or fetched.
+        self.assertNotIn("SoulsFormats", script)
         self.assertIn('pythonVersion.Trim() -ne "3.12"', script)
-        self.assertIn("'--self-contained', 'true'", script)
+        self.assertIn("--self-contained true", script)
         self.assertIn("-p:PublishSingleFile=true", script)
         self.assertIn('PackageName = "BBStandaloneItemWriter.exe"', script)
         self.assertIn('PackageName = "BBStandaloneEnemyWriter.exe"', script)
@@ -338,7 +346,8 @@ class StandalonePackageTests(unittest.TestCase):
         for name in ('native_routes_base.json', 'native_routes_update.json', 'native_plan_templates.json'):
             self.assertIn(name, script)
         self.assertIn('distribution_audit.py', script)
-        self.assertIn('source-native', script)
+        # Writers link only in-repo MIT code (BBFormats): no native source snapshot ships.
+        self.assertNotIn('source-native', script)
 
     def test_package_script_adds_windowed_twin_and_expanded_release_data(self):
         script = (ROOT / "packaging/build_standalone.ps1").read_text(encoding="utf-8")

@@ -41,9 +41,9 @@ cannot emit an apparently complete boss build without its event adapter.
 
 ## Building
 
-Build `tools/bb_enemizer_writer` against the pinned SoulsFormatsNEXT release
-used by the regular enemizer. Supply DarkScript 3.6.3 (the builder checks its
-executable hash), the managed writer DLL and SDK, original effective maps and
+Build `tools/bb_enemizer_writer` as for the regular enemizer; it needs only
+the .NET SDK and this repository. Supply DarkScript 3.6.3 (the builder checks
+its executable hash), the managed writer DLL and SDK, original effective maps and
 scripts, original paramdefs, and the already-built AP suppression gameparam.
 The event directory must contain original `m24_01_00_00.emevd.dcx` (patch),
 `m23_00_00_00.emevd.dcx` (base), and `common.emevd.dcx` (patch).

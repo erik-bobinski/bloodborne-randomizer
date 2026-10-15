@@ -21,6 +21,8 @@ from .model import Slot, Swap
 NPC_CLONE_START = 6_000_000
 NPC_CLONE_END = 6_099_999
 SPEFFECT_START = 60_000
+LAURENCE_EFFECT_START = 60_169
+NATIVE_BOSS_EFFECTS = (*range(7001, 7030), *range(7480, 7488), 7611)
 SPEFFECT_END = 60_497
 MIN_MULTIPLIER = 0.25
 MAX_MULTIPLIER = 4.0
@@ -75,10 +77,14 @@ class ScalingChange:
     hp_multiplier: float
     attack_multiplier: float
     defense_multiplier: float
+    source_native_effect_id: int | None = None
+    destination_native_effect_id: int | None = None
     chalice_reference_npc_param_id: int | None = None
     chalice_health_owner_npc_param_ids: tuple[int, ...] | None = None
     chalice_attack_multipliers: tuple[float, ...] | None = None
     chalice_defense_multipliers: tuple[float, ...] | None = None
+    native_attack_multipliers: tuple[float, ...] | None = None
+    native_defense_multipliers: tuple[float, ...] | None = None
 
     def json(self) -> dict:
         return {key: value for key, value in asdict(self).items() if value is not None}
@@ -209,7 +215,7 @@ def plan_scaling(
             destination_level = 11
         target_row = npcs.get(swap.target.npc_param_id)
         from .chalice_scaling import SOURCE_NPCS, normalization
-        if boss_tiers and swap.target.npc_param_id == 10750090:
+        if boss_tiers and swap.target.npc_param_id in SOURCE_NPCS:
             if destination_level is None or target_row is None:
                 raise ValueError('chalice scaling lacks original destination map tier or source NPC')
             effect_slot = free_effect_slot(target_row)
@@ -240,12 +246,56 @@ def plan_scaling(
         index = len(changes)
         clone_id = NPC_CLONE_START + index
         effect_id = SPEFFECT_START + (source_level - 1) * 13 + destination_level - 1
+        multipliers = tuple(_clamp(d / s) for s, d in zip(source, dest))
+        source_native_effect = destination_native_effect = None
+        native_attack = native_defense = None
+        if boss_tiers and swap.target.npc_param_id == 450000:
+            # Laurence's native DLC boost is 7484. Inverting the NG+ tier
+            # ladder and flooring HP at 25% retains too much of that boost.
+            # Normalize its actual persistent NG rates to the original actor
+            # in this arena, with a separate effect identity for each target.
+            original = npcs.get(destination.archetype.npc_param_id)
+            source_native_effect = int(target_row["spEffectID6"])
+            destination_native_effect = int(original["spEffectID6"]) if original else -1
+            if source_native_effect != 7484 or destination_native_effect not in NATIVE_BOSS_EFFECTS:
+                raise ValueError("Laurence requires reviewed native source/destination scaling effects")
+            elemental_reference = destination_native_effect == 7611
+            if elemental_reference and destination.archetype.npc_param_id != 6380:
+                raise ValueError("Laurence elemental reference is restricted to native Micolash")
+            source_effect, destination_effect = effects[source_native_effect], effects[destination_native_effect]
+            fields = ("maxHpRate", "physicsAttackPowerRate", "physicsDiffenceRate")
+            for row in (source_effect, destination_effect):
+                if int(row["spCategory"]) != 0 or float(row["effectEndurance"]) != -1:
+                    raise ValueError("Laurence native scaling effect is not persistent category 0")
+                hp_rate = float(row["maxHpRate"])
+                if not math.isfinite(hp_rate) or hp_rate <= 0:
+                    raise ValueError("Laurence native scaling effect has invalid HP rate")
+                for suffix in ("AttackPowerRate", "DiffenceRate"):
+                    values = [float(row[f"{element}{suffix}"]) for element in ("physics", "magic", "fire", "thunder")]
+                    allow_elemental = elemental_reference and row is destination_effect
+                    if not all(math.isfinite(value) and value > 0
+                               and (allow_elemental or value == values[0]) for value in values):
+                        raise ValueError("Laurence native scaling effect has inconsistent elemental rates")
+            if elemental_reference:
+                native_attack, native_defense = tuple(
+                    tuple(round(float(destination_effect[f'{element}{suffix}']) /
+                                float(source_effect[f'{element}{suffix}']), 6)
+                          for element in ('physics', 'magic', 'fire', 'thunder'))
+                    for suffix in ('AttackPowerRate', 'DiffenceRate'))
+                if not all(math.isfinite(value) and 0.05 <= value <= 4
+                           for value in (*native_attack, *native_defense)):
+                    raise ValueError("Laurence native elemental ratio is outside the reviewed bounds")
+            ratios = [float(destination_effect[field]) / float(source_effect[field]) for field in fields]
+            if not all(math.isfinite(value) and 0.05 <= value <= 4 for value in ratios):
+                raise ValueError("Laurence native scaling ratio is outside the reviewed bounds")
+            multipliers = tuple(round(value, 6) for value in ratios)
+            effect_id = LAURENCE_EFFECT_START + NATIVE_BOSS_EFFECTS.index(destination_native_effect)
         if clone_id > NPC_CLONE_END:
             raise ValueError("NpcParam clone range exhausted")
         changes.append(ScalingChange(
             swap.logical_key, swap.target.npc_param_id, clone_id, slot_name,
             effect_id, 1.0, source_level, destination_level,
-            _clamp(dest[0] / source[0]), _clamp(dest[1] / source[1]),
-            _clamp(dest[2] / source[2]),
+            *multipliers, source_native_effect, destination_native_effect,
+            native_attack_multipliers=native_attack, native_defense_multipliers=native_defense,
         ))
     return changes, skipped

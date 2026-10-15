@@ -13,7 +13,8 @@ class PrivateArtifactBoundaryTests(unittest.TestCase):
     def test_binder_regression_retained_without_artifact_publication(self):
         jobs = yaml.safe_load((ROOT / ".github/workflows/tests.yaml").read_text(
             encoding="utf-8"))["jobs"]
-        steps = jobs["suppression-binder"]["steps"]
+        private = yaml.safe_load((ROOT / ".github/workflows/private-validation.yaml").read_text(encoding="utf-8"))["jobs"]
+        steps = private["suppression-binder"]["steps"]
         commands = "\n".join(step.get("run", "") for step in steps)
         self.assertIn("foreach ($n in 1, 2)", commands)
         self.assertIn("binder output is not reproducible", commands)
@@ -23,7 +24,8 @@ class PrivateArtifactBoundaryTests(unittest.TestCase):
             self.assertNotIn("upload-artifact", step.get("uses", ""))
         for job_name in ("launcher-package", "standalone-package"):
             self.assertIn("source-compliance", jobs[job_name]["needs"])
-        self.assertIn("suppression-binder", jobs["launcher-package"]["needs"])
+        self.assertNotIn("suppression-binder", jobs)
+        self.assertIn("self-hosted", private["suppression-binder"]["runs-on"])
 
     def test_player_package_does_not_consume_a_regression_binder(self):
         jobs = yaml.safe_load((ROOT / ".github/workflows/tests.yaml").read_text(

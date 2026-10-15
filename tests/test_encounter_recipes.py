@@ -96,7 +96,13 @@ class EncounterRecipeTests(unittest.TestCase):
                   ludwig_arena_keys, final_boss_donor_keys, final_arena_keys,
                   micolash_arena_keys, wet_nurse_keys, micolash_donor_keys,
                   celestial_donor_keys, one_reborn_donor_keys, group_donor_keys)
-        self.assertEqual(set.union(*groups), set(self.recipes))
+        legacy = set.union(*groups)
+        self.assertTrue(legacy <= set(self.recipes))
+        from tools.bb_enemizer.good_boss_pool import GOOD_ARENAS
+        from tools.bb_enemizer.encounter_recipes import LEGACY_SPECIAL_ROUTES
+        expected = {(arena, donor) for arena in GOOD_ARENAS for donor in GOOD_ARENAS
+                    if arena != donor} - LEGACY_SPECIAL_ROUTES
+        self.assertEqual(expected, set(self.recipes))
         self.assertEqual(
             sum(len(donors) for donors in COMPATIBILITY.values()), len(base_keys)
         )
@@ -120,7 +126,7 @@ class EncounterRecipeTests(unittest.TestCase):
         self.assertEqual(6, len(one_reborn_donor_keys))
         self.assertEqual(
             sum(map(len, groups)),
-            len(self.recipes),
+            len(legacy),
         )
         self.assertFalse({key for key in self.recipes if key[0] == key[1]})
         self.assertEqual(

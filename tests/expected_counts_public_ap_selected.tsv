@@ -1,0 +1,11 @@
+# Public ap execution partition; reviewed explicit AP dependencies in tools/ap_test_selection.txt.
+total	46
+max_skips	0
+no_skip_module	test_armor_pool_safety	1
+no_skip_module	test_bloodborne_client	16
+no_skip_module	test_bloodborne_model	16
+no_skip_module	test_bloodborne_questlines	4
+no_skip_module	test_consumable_quantity_bonus	1
+no_skip_module	test_hemwick_access_gate	5
+no_skip_module	test_logic_graph	1
+no_skip_module	test_one_time_enemy_checks	2

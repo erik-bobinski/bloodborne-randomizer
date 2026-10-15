@@ -99,12 +99,10 @@ the existing BBLauncher's `Mods` directory and activate it there with the game
 stopped. `build --help`, `export --help`, and `verify --help` describe the options.
 
 To build the Windows distribution from source, use Python 3.12 with
-`packaging/requirements-build.txt`, the .NET SDK, and the pinned SoulsFormatsNEXT
-checkout:
+`packaging/requirements-build.txt` and the .NET SDK:
 
 ```powershell
 .\packaging\build_standalone.ps1 `
-  -SoulsFormatsNextRoot "D:\Source\SoulsFormatsNEXT" `
   -PythonExecutable "D:\Python312\python.exe"
 ```
 
@@ -208,7 +206,7 @@ not establish gameplay behavior. Runtime acceptance remains separate.
 
 ## Native static reward writer
 
-Build the native writer with the pinned SoulsFormatsNEXT dependency, then run:
+Build the native writer (it needs only the .NET SDK), then run:
 
 ```powershell
 dotnet BBSuppressionWriter.dll --standalone-items `

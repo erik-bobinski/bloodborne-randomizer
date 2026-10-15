@@ -19,7 +19,8 @@ def guard_paarl_readiness(arena, original: str, patched: str) -> str:
         if arena.key == 'vicar-amelia' and eid == ACTIVATION_POLICIES[arena.key].health_event:
             # Amelia's original post-entry animation would override Paarl's wake.
             motion = f"    ForceAnimationPlayback({actor}, 7002, false, false, false);"
-            if body.count(motion) != 1 or motion not in before[eid]:
+            already_guarded = f"    SetCharacterDefaultBackreadState({actor}, Enabled);" in body
+            if motion not in before[eid] or body.count(motion) not in (0, 1) or (motion not in body and not already_guarded):
                 raise ValueError('Amelia post-entry animation witness drift')
             body = body.replace(motion + '\n', '', 1)
         if arena.key == 'mergos-wet-nurse' and f'ForceAnimationPlayback({actor}, 7001,' in body:
@@ -27,21 +28,27 @@ def guard_paarl_readiness(arena, original: str, patched: str) -> str:
             wake = f"    ForceAnimationPlayback({actor}, 7001, false, false, false);"
             if body.count(enable_actor) != 1 or body.count(wake) != 1:
                 raise ValueError('Paarl Wet Nurse activation witness drift')
-            body = body.replace(enable_actor + '\n', '', 1).replace(wake, enable_actor + '\n' + wake, 1)
+            loaded_wake = f"    WaitFor(CharacterBackreadStatus({actor}));\n" + wake
+            if (enable_actor + '\n' + wake not in body
+                    and enable_actor + '\n' + loaded_wake not in body):
+                body = body.replace(enable_actor + '\n', '', 1).replace(wake, enable_actor + '\n' + wake, 1)
         disable = f"    SetCharacterAIState({actor}, Disabled);"
         enable = f"    SetCharacterAIState({actor}, Enabled);"
         if disable in body and enable in body:
             if body.count(disable) != 1 or body.count(enable) != 1:
                 raise ValueError('Paarl health controller initialization drift')
             health_count += 1
-            body = body.replace(disable, disable + '\n' +
+            initialization = disable + '\n' + (
                 f"    SetCharacterBackreadState({actor}, false);\n"
                 f"    SetCharacterDefaultBackreadState({actor}, Enabled);\n"
                 f"    SetNetworkUpdateRate({actor}, true, CharacterUpdateFrequency.AlwaysUpdate);\n"
                 f"    SetCharacterGravity({actor}, Enabled);\n"
-                f"    SetCharacterMaphits({actor}, false);", 1)
-            body = body.replace(enable,
-                f"    WaitFor(CharacterBackreadStatus({actor}));\n" + enable, 1)
+                f"    SetCharacterMaphits({actor}, false);")
+            if initialization not in body:
+                body = body.replace(disable, initialization, 1)
+            loaded_enable = f"    WaitFor(CharacterBackreadStatus({actor}));\n" + enable
+            if loaded_enable not in body:
+                body = body.replace(enable, loaded_enable, 1)
         lines = body.splitlines()
         output = []
         guarded_limb = False
@@ -53,7 +60,9 @@ def guard_paarl_readiness(arena, original: str, patched: str) -> str:
             # scaling order. A combat-start gate here would change that order.
             if phase or limb or intro:
                 indent = line[:len(line)-len(line.lstrip())]
-                output.append(f"{indent}WaitFor(CharacterBackreadStatus({actor}));")
+                wait = f"{indent}WaitFor(CharacterBackreadStatus({actor}));"
+                if not output or output[-1] != wait:
+                    output.append(wait)
                 phase_count += int(phase)
                 limb_count += int(limb)
                 guarded_limb = guarded_limb or limb

@@ -77,6 +77,18 @@ def _suppression_file(params: Mapping[str, Any], state_root: Path, kind: str) ->
     return binder if kind == 'binder' else manifest
 
 
+def _overlay_layer_dir(params: Mapping[str, Any]) -> Path | None:
+    """The packaged overlay layer when the backend was asked for it. BBLauncher
+    starts shadPS4 itself in this mode, so the layer only takes effect where the
+    launcher's own plan starts the game."""
+    if params.get("tracker_overlay") is not True:
+        return None
+    from ..plan import OVERLAY_DIR_NAME
+    from ..resources import application_root
+
+    return application_root() / "tools" / OVERLAY_DIR_NAME
+
+
 def _process_plan(params: Mapping[str, Any], state_root: Path) -> Path:
     """Reuse an explicit plan, else generate a hash-pinned one from the
     fork-reported executables and the seed request identity -- the same
@@ -120,6 +132,8 @@ def _process_plan(params: Mapping[str, Any], state_root: Path) -> Path:
         client_executable=material["ap_client"],
         shad_build=material["shad_build"],
         server=material["server"],
+        dock_tracker=params.get("dock_tracker") is True,
+        overlay_layer_dir=_overlay_layer_dir(params),
     )
     # Include executable content pins: updates at the same path need a new plan.
     key = hashlib.sha256(canonical_json(document)).hexdigest()[:16]

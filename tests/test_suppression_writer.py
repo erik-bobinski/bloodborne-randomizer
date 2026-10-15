@@ -98,7 +98,7 @@ class RoundTripTests(unittest.TestCase):
         source = NATIVE_WRITER.read_text(encoding="utf-8")
         self.assertIn('args[0] == "--inspect-shops"', source)
         self.assertIn('RequireSingleFile(game, "ShopLineupParam.param")', source)
-        self.assertIn('cell.Def.InternalName', source)
+        self.assertIn('cell => $"{cell.Name}={cell.Value}"', source)
 
     def test_native_writer_can_verify_the_committed_shop_gate_witnesses(self):
         source = NATIVE_WRITER.read_text(encoding="utf-8")
@@ -141,7 +141,7 @@ class RoundTripTests(unittest.TestCase):
         source = NATIVE_WRITER.read_text(encoding="utf-8")
         self.assertIn('shop_gate_permutation', source)
         self.assertIn('bijection over the ten ordinary Bath gates', source)
-        self.assertIn('Convert.ToInt32(RequireCell(row, "shopType").Value) == 0', source)
+        self.assertIn('Convert.ToInt32(RequireCell(row, "shopType")) == 0', source)
         self.assertIn('allowed.Add("qwcId")', source)
 
     def test_starting_attire_canary_is_explicit_and_refusal_safe(self):
@@ -150,7 +150,7 @@ class RoundTripTests(unittest.TestCase):
         self.assertIn('args[8] == "--apply"', source)
         self.assertIn('input and output paths must differ', source)
         self.assertIn('refusing to overwrite existing output', source)
-        self.assertIn('row.ID is >= 2000 and <= 2009', source)
+        self.assertIn('row.Id is >= 2000 and <= 2009', source)
         self.assertIn('round-trip changed unrelated binder file', source)
 
     def test_starting_attire_canary_validates_literal_protector_slots(self):

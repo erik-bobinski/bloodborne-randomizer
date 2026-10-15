@@ -14,8 +14,8 @@ DATA_DIR_OVERRIDE = "BB_RANDOMIZER_DATA_DIR"
 SETTINGS_FORMAT = "bb-standalone-app-settings-v2"
 LEGACY_SETTINGS_FORMAT = "bb-standalone-app-settings-v1"
 GOALS = ("moon_presence", "refuse_gehrman", "submit_to_gehrman")
-BOSS_POOLS = ("reviewed", "good")
-RUNTIMES = ("shadps4", "bbhost")
+BOSS_POOLS = ("reviewed", "good", "custom")
+RUNTIMES = ("shadps4", "bbport", "bbhost")
 
 
 @dataclass(frozen=True)
@@ -74,6 +74,7 @@ class AppSettings:
 
     game_folder: str = ""
     mods_folder: str = ""
+    bbport_mods_folder: str = ""
     runtime: str = "shadps4"
     bbhost_executable: str = ""
     bbhost_game_root: str = ""
@@ -86,6 +87,8 @@ class AppSettings:
     boss_pool: str = "reviewed"
     no_winter_lanterns: bool = False
     enemy_rng_version: str = "slot-v2"
+    # Boss families for the custom pool; see tools.bb_enemizer.boss_selection.
+    boss_selection: tuple[str, ...] = ()
 
     @classmethod
     def from_mapping(cls, value: Any, *, legacy: bool = False) -> "AppSettings":
@@ -102,6 +105,15 @@ class AppSettings:
             accepted.pop("goal", None)
         if accepted.get("boss_pool", defaults.boss_pool) not in BOSS_POOLS:
             accepted.pop("boss_pool", None)
+        from tools.bb_enemizer.boss_selection import PRESETS, SELECTABLE_FAMILIES
+        saved = value.get("boss_selection")
+        if isinstance(saved, list):
+            accepted["boss_selection"] = tuple(sorted(
+                {item for item in saved if isinstance(item, str) and item in SELECTABLE_FAMILIES}))
+        if accepted.get("boss_pool") == "good":
+            # "Only the good bosses" is now the Good preset of a custom selection.
+            accepted["boss_pool"] = "custom"
+            accepted["boss_selection"] = tuple(sorted(PRESETS["good"]))
         if accepted.get("runtime", defaults.runtime) not in RUNTIMES:
             accepted.pop("runtime", None)
         if legacy:

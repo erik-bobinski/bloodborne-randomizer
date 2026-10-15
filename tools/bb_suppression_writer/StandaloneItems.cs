@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 // Static native rewards: no AP placeholders, client, or unrelated parameter edits.
 internal static class StandaloneItems
@@ -21,32 +21,28 @@ internal static class StandaloneItems
     sealed record CatalogEntry(string LocationKey, string Status, List<Target> Targets,
         Dictionary<string, bool> When);
     sealed record CatalogItem(string ItemKey, Reward Reward);
-    sealed record Edit(PARAM.Row Row, int Slot, Reward Reward);
+    sealed record Edit(ParamRow Row, int Slot, Reward Reward);
 
     static void Need([DoesNotReturnIf(false)] bool condition, string message) {
         if (!condition) throw new InvalidDataException(message);
     }
     static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-    static BinderFile FileIn(BND4 binder, string suffix) {
+    static Bnd4File FileIn(Bnd4 binder, string suffix) {
         var files = binder.Files.Where(file => file.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).ToList();
         Need(files.Count == 1, $"expected one {suffix}, found {files.Count}");
         return files[0];
     }
-    static PARAM.Cell Cell(PARAM.Row row, string name) => row[name]
-        ?? throw new InvalidDataException($"row {row.ID} lacks {name}");
-    static long Number(PARAM.Row row, string name) => Convert.ToInt64(Cell(row, name).Value);
-    static void Put(PARAM.Row row, string name, long value) {
-        var cell = Cell(row, name);
-        // Checked conversion prevents category/quantity truncation at the PARAMDEF boundary.
-        cell.Value = Convert.ChangeType(value, cell.Value.GetType(), System.Globalization.CultureInfo.InvariantCulture);
+    static object Cell(ParamRow row, string name) => row.Has(name)
+        ? row[name] : throw new InvalidDataException($"row {row.Id} lacks {name}");
+    static long Number(ParamRow row, string name) => Convert.ToInt64(Cell(row, name));
+    static void Put(ParamRow row, string name, long value) {
+        var current = Cell(row, name);
+        // Checked conversion prevents category/quantity truncation at the Paramdef boundary.
+        row[name] = Convert.ChangeType(value, current.GetType(), System.Globalization.CultureInfo.InvariantCulture);
     }
-    static PARAMDEF Definition(BND4 defs, PARAM param) {
-        var matches = defs.Files.Where(file => file.Name.EndsWith(".paramdef", StringComparison.OrdinalIgnoreCase))
-            .Select(file => PARAMDEF.Read(file.Bytes))
-            .Where(def => def.ParamType == param.ParamType && def.DataVersion == param.ParamdefDataVersion
-                && (param.DetectedSize == -1 || def.GetRowSize() == param.DetectedSize)).ToList();
-        Need(matches.Count == 1, "missing or ambiguous ItemLotParam definition");
-        return matches[0];
+    static Paramdef Definition(Bnd4 defs, Param param) {
+        try { return Paramdef.FindFor(defs, param); }
+        catch (InvalidDataException) { throw new InvalidDataException("missing or ambiguous ItemLotParam definition"); }
     }
 
     internal static void Write(string planPath, string catalogPath, string inputPath, string defsPath, string outputPath) {
@@ -98,25 +94,24 @@ internal static class StandaloneItems
         byte[] definitionBytes = System.IO.File.ReadAllBytes(defsPath);
         Need(plan.SourceHashes.TryGetValue("dvdroot_ps4/paramdef/paramdef.paramdefbnd.dcx", out string? defsHash)
             && defsHash == Hash(definitionBytes), "standalone source paramdef hash mismatch");
-        var binder = BND4.Read(original);
+        var binder = Bnd4.ReadFile(original);
         var lotFile = FileIn(binder, "ItemLotParam.param");
-        var lots = PARAM.Read(lotFile.Bytes);
-        var definition = Definition(BND4.Read(definitionBytes), lots);
-        lots.ApplyParamdef(definition);
-        var originals = binder.Files.Select(file => (file.ID, file.Name, file.Flags,
-            file.CompressionInfo, Bytes: file.Bytes.ToArray())).ToList();
-        var originalHeader = (binder.Version, binder.Format, binder.Unk04, binder.Unk05, binder.BigEndian,
-            binder.BitBigEndian, binder.Unicode, binder.Extended, binder.Compression);
-        var originalRows = lots.Rows.Select(row => (row.ID, row.Name, Cells: row.Cells.Select(cell =>
-            (cell.Def.InternalName, Value: cell.Value is byte[] bytes ? bytes.ToArray() : cell.Value)).ToList())).ToList();
-        var rows = lots.Rows.GroupBy(row => row.ID).ToDictionary(group => group.Key, group => group.ToList());
+        var lots = Param.Read(lotFile.Data);
+        var definition = Definition(Bnd4.ReadFile(definitionBytes), lots);
+        lots.Bind(definition);
+        var originals = binder.Files.Select(file => (file.Id, file.Name, file.Flags,
+            Data: file.Data.ToArray())).ToList();
+        var originalHeader = (binder.Version, binder.Format, Convert.ToHexString(binder.Reserved04), binder.DcxTemplate);
+        var originalRows = lots.Rows.Select(row => (row.Id, row.Name, Cells: row.Values().Select(cell =>
+            (InternalName: cell.Name, Value: cell.Value is byte[] bytes ? bytes.ToArray() : cell.Value)).ToList())).ToList();
+        var rows = lots.Rows.GroupBy(row => row.Id).ToDictionary(group => group.Key, group => group.ToList());
         // Equipment/goods may be shop-only or starting gear, so bind them to their
         // native parameter row IDs. Category 8 additionally needs an original
         // ItemLot recipe witness; it is not a runtime inventory descriptor.
         var inventoryIds = new Dictionary<long, HashSet<long>> {
-            [0] = PARAM.Read(FileIn(binder, "EquipParamWeapon.param").Bytes).Rows.Select(row => (long)row.ID).ToHashSet(),
-            [1] = PARAM.Read(FileIn(binder, "EquipParamProtector.param").Bytes).Rows.Select(row => (long)row.ID).ToHashSet(),
-            [4] = PARAM.Read(FileIn(binder, "EquipParamGoods.param").Bytes).Rows.Select(row => (long)row.ID).ToHashSet(),
+            [0] = Param.Read(FileIn(binder, "EquipParamWeapon.param").Data).Rows.Select(row => (long)row.Id).ToHashSet(),
+            [1] = Param.Read(FileIn(binder, "EquipParamProtector.param").Data).Rows.Select(row => (long)row.Id).ToHashSet(),
+            [4] = Param.Read(FileIn(binder, "EquipParamGoods.param").Data).Rows.Select(row => (long)row.Id).ToHashSet(),
         };
         var witnessed = lots.Rows.SelectMany(row => Enumerable.Range(1, 8).Select(slot => (
             Category: Number(row, $"lotItemCategory{slot:00}"), Id: Number(row, $"lotItemId{slot:00}"))))
@@ -163,47 +158,46 @@ internal static class StandaloneItems
             Put(edit.Row, $"lotItemId{edit.Slot:00}", edit.Reward.ItemId);
             Put(edit.Row, $"lotItemNum{edit.Slot:00}", edit.Reward.Quantity);
         }
-        lotFile.Bytes = lots.Write();
+        lotFile.Data = lots.Write();
         string parent = Path.GetDirectoryName(outputPath)!;
         Directory.CreateDirectory(parent);
         string stage = Path.Combine(parent, ".standalone-items-" + Guid.NewGuid().ToString("N") + ".tmp");
         try {
             binder.Write(stage);
-            var reread = BND4.Read(stage);
-            // Compression descriptors are boxed values; compare metadata by value.
-            Need(originalHeader.Equals((reread.Version, reread.Format, reread.Unk04, reread.Unk05,
-                reread.BigEndian, reread.BitBigEndian, reread.Unicode, reread.Extended, reread.Compression)),
+            var reread = Bnd4.Read(stage);
+            Need(originalHeader == (reread.Version, reread.Format, Convert.ToHexString(reread.Reserved04), reread.DcxTemplate),
                 "round-trip binder metadata changed");
             Need(reread.Files.Count == originals.Count, "round-trip binder file count changed");
             for (int index = 0; index < originals.Count; index++) {
                 var before = originals[index]; var after = reread.Files[index];
-                Need(before.ID == after.ID && before.Name == after.Name && before.Flags == after.Flags
-                    && Equals(before.CompressionInfo, after.CompressionInfo), "round-trip binder identity changed");
+                Need(before.Id == after.Id && before.Name == after.Name && before.Flags == after.Flags,
+                    "round-trip binder identity changed");
                 if (after.Name != lotFile.Name)
-                    Need(before.Bytes.SequenceEqual(after.Bytes), $"round-trip unrelated file changed: {after.Name}");
+                    Need(before.Data.SequenceEqual(after.Data), $"round-trip unrelated file changed: {after.Name}");
             }
-            var verified = PARAM.Read(FileIn(reread, "ItemLotParam.param").Bytes);
-            verified.ApplyParamdef(definition);
+            var verified = Param.Read(FileIn(reread, "ItemLotParam.param").Data);
+            verified.Bind(definition);
             Need(verified.Rows.Count == lots.Rows.Count, "round-trip ItemLot row count changed");
             for (int index = 0; index < lots.Rows.Count; index++) {
                 var before = originalRows[index]; var actual = verified.Rows[index];
-                Need(before.ID == actual.ID && before.Name == actual.Name, "round-trip ItemLot identity changed");
-                Need(before.Cells.Count == actual.Cells.Count, "round-trip ItemLot cell count changed");
-                var allowed = edits.Where(edit => edit.Row.ID == before.ID).SelectMany(edit => new[] {
+                Need(before.Id == actual.Id && before.Name == actual.Name, "round-trip ItemLot identity changed");
+                var actualCells = actual.Values().ToList();
+                Need(before.Cells.Count == actualCells.Count, "round-trip ItemLot cell count changed");
+                var allowed = edits.Where(edit => edit.Row.Id == before.Id).SelectMany(edit => new[] {
                     ($"lotItemCategory{edit.Slot:00}", edit.Reward.ItemCategory),
                     ($"lotItemId{edit.Slot:00}", edit.Reward.ItemId),
                     ($"lotItemNum{edit.Slot:00}", edit.Reward.Quantity),
                 }).ToDictionary(item => item.Item1, item => item.Item2);
                 for (int cell = 0; cell < before.Cells.Count; cell++) {
-                    var left = before.Cells[cell]; var right = actual.Cells[cell];
-                    Need(left.InternalName == right.Def.InternalName, "round-trip cell layout changed");
+                    var left = before.Cells[cell]; var right = actualCells[cell];
+                    Need(left.InternalName == right.Name, "round-trip cell layout changed");
                     if (allowed.TryGetValue(left.InternalName, out long changed)) {
                         Need(Convert.ToInt64(right.Value) == changed, "planned standalone reward was not written");
                         continue;
                     }
                     bool equal = left.Value is byte[] a && right.Value is byte[] b
                         ? a.SequenceEqual(b) : Equals(left.Value, right.Value);
-                    Need(equal, $"unplanned cell changed: {before.ID}/{left.InternalName}");
+                    Need(equal, $"unplanned cell changed: {before.Id}/{left.InternalName}");
                 }
             }
             // File.Move without overwrite also refuses a destination created during validation.

@@ -125,6 +125,29 @@ class CompanionImportTests(unittest.TestCase):
             record = import_companion_state(state_root=state, game_root=str(root / "game"))
             self.assertTrue(record["requires_standalone_transition"])
 
+    def test_cusa00900_standalone_owner_requires_explicit_transition(self) -> None:
+        with tempfile.TemporaryDirectory() as state:
+            root = Path(state)
+            (root / "game" / "CUSA00900").mkdir(parents=True)
+            clean = import_companion_state(state_root=state, game_root=str(root / "game"))
+            self.assertFalse(clean["requires_standalone_transition"])
+            overlay = root / "game" / "CUSA00900-mods"
+            overlay.mkdir()
+            (overlay / ".bb-ap-owner.json").write_text("{}", encoding="utf-8")
+            for game_root in (root / "game", root / "game" / "CUSA00900"):
+                with self.subTest(game_root=game_root):
+                    record = import_companion_state(state_root=state, game_root=str(game_root))
+                    self.assertTrue(record["requires_standalone_transition"])
+
+    def test_capabilities_list_both_supported_serials(self) -> None:
+        with tempfile.TemporaryDirectory() as state:
+            response = Backend(Path(state)).handle(request("capabilities"))
+            self.assertTrue(response["ok"], response)
+            games = {(game["serial"], game["app_version"])
+                     for game in response["result"]["games"]}
+            self.assertEqual(games, {("CUSA03173", "01.09"), ("CUSA00900", "01.09")})
+            self.assertEqual(response["result"]["serials"], ["CUSA03173", "CUSA00900"])
+
 
 if __name__ == "__main__":
     unittest.main()

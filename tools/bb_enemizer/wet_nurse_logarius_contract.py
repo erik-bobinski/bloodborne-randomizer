@@ -10,6 +10,8 @@ construction evidence only; runtime behaviour remains unobserved.
 
 from __future__ import annotations
 
+from .phase_health import loaded_proxy_health
+
 import hashlib
 import re
 from dataclasses import asdict, dataclass
@@ -225,6 +227,7 @@ def patch_wet_nurse_at_logarius(
     _validate_ids(ids, destination)
     remap = _mapping(ids)
     health = _remap(donor[12604802], remap)
+    health = loaded_proxy_health(health, ids.proxy_entity)
     health = _replace_once(
         health, "CreatePlaylog(88);", "CreatePlaylog(82);", "Cainhurst playlog"
     )

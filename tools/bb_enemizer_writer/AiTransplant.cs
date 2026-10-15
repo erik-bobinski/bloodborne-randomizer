@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using SoulsFormats;
+using BBFormats;
 
 internal static class AiTransplant
 {
@@ -11,12 +11,12 @@ internal static class AiTransplant
     };
     static string Leaf(string name) => name.Replace('\\', '/').Split('/')[^1];
     static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-    static string GoalKey(LUAINFO.Goal goal) => $"{goal.ID}:{goal.Name}";
-    static string GoalState(LUAINFO.Goal goal) => JsonSerializer.Serialize(goal, Json);
-    static bool Exports(Script script, LUAINFO.Goal goal) =>
+    static string GoalKey(LuaGoal goal) => $"{goal.Id}:{goal.Name}";
+    static string GoalState(LuaGoal goal) => JsonSerializer.Serialize(goal, Json);
+    static bool Exports(Script script, LuaGoal goal) =>
         script.Symbols.Writes.Contains(goal.Name) || script.Symbols.Writes.Contains(goal.Name + "_Activate");
 
-    sealed record Script(string Archive, BinderFile File, LuaSymbols Symbols)
+    sealed record Script(string Archive, Bnd4File File, LuaSymbols Symbols)
     {
         public string Name => Leaf(File.Name);
     }
@@ -24,26 +24,26 @@ internal static class AiTransplant
     sealed class Archive
     {
         public string Name { get; }
-        public BND4 Binder { get; }
-        public BinderFile InfoFile { get; }
-        public BinderFile GlobalsFile { get; }
-        public LUAINFO Info { get; }
-        public LUAGNL Globals { get; }
+        public Bnd4 Binder { get; }
+        public Bnd4File InfoFile { get; }
+        public Bnd4File GlobalsFile { get; }
+        public LuaInfo Info { get; }
+        public LuaGnl Globals { get; }
         public List<Script> Scripts { get; }
 
         public Archive(string path)
         {
             Name = Path.GetFileName(path);
-            Binder = BND4.Read(path);
+            Binder = Bnd4.Read(path);
             InfoFile = Binder.Files.Single(f => f.Name.EndsWith(".luainfo", StringComparison.Ordinal));
             GlobalsFile = Binder.Files.Single(f => f.Name.EndsWith(".luagnl", StringComparison.Ordinal));
-            Info = LUAINFO.Read(InfoFile.Bytes);
-            Globals = LUAGNL.Read(GlobalsFile.Bytes);
+            Info = LuaInfo.Read(InfoFile.Data);
+            Globals = LuaGnl.Read(GlobalsFile.Data);
             if (Binder.Files.Select(f => Leaf(f.Name)).Distinct().Count() != Binder.Files.Count
-                || Binder.Files.Select(f => f.ID).Distinct().Count() != Binder.Files.Count)
+                || Binder.Files.Select(f => f.Id).Distinct().Count() != Binder.Files.Count)
                 throw new InvalidDataException($"{Name}: duplicate binder names or IDs");
             Scripts = Binder.Files.Where(f => f.Name.EndsWith(".lua", StringComparison.Ordinal))
-                .Select(f => new Script(Name, f, Lua50.Read(f.Bytes))).ToList();
+                .Select(f => new Script(Name, f, Lua50.Read(f.Data))).ToList();
         }
     }
 
@@ -231,11 +231,11 @@ internal static class AiTransplant
             .GroupBy(p => p.g).ToDictionary(g => g.Key, g => g.Select(p => p.s).ToList());
         var goalProviders = archives.Values.SelectMany(a => a.Info.Goals.Select(g => (a, g)))
             .GroupBy(p => "GOAL_" + p.g.Name).ToDictionary(g => g.Key, g => g.ToList());
-        var game = BND4.Read(gamePath);
-        var think = PARAM.Read(game.Files.Single(f => Leaf(f.Name) == "NpcThinkParam.param").Bytes);
-        var definitions = BND4.Read(defsPath).Files.Select(f => PARAMDEF.Read(f.Bytes)).ToList();
-        think.ApplyParamdef(definitions.Single(d => d.ParamType == think.ParamType));
-        var thinkRows = think.Rows.GroupBy(r => r.ID).ToDictionary(g => g.Key, g => g.ToList());
+        var game = Bnd4.Read(gamePath);
+        var definitions = Bnd4.Read(defsPath);
+        var think = Param.Read(game.Files.Single(f => Leaf(f.Name) == "NpcThinkParam.param").Data);
+        think.Bind(Paramdef.FindFor(definitions, think));
+        var thinkRows = think.Rows.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.ToList());
         var requirements = new SortedDictionary<string, HashSet<Requirement>>(StringComparer.Ordinal);
         var thinkRequirements = new SortedDictionary<int, List<Requirement>>();
         var noAiExemptions = new List<NoAiExemption>();
@@ -257,15 +257,14 @@ internal static class AiTransplant
             var goals = new List<Requirement>();
             foreach (string field in new[] { "logicId", "battleGoalID", "goalID_ToCaution", "goalID_ToFind", "goalID_ToInterest" })
             {
-                var ids = rows.Select(r => Convert.ToInt32(r.Cells.Single(c => c.Def.InternalName == field).Value))
-                    .Distinct().ToList();
+                var ids = rows.Select(r => Convert.ToInt32(r[field])).Distinct().ToList();
                 if (ids.Count != 1)
-                    throw new InvalidDataException($"ambiguous NpcThinkParam {row.ID} field {field}");
+                    throw new InvalidDataException($"ambiguous NpcThinkParam {row.Id} field {field}");
                 int id = ids[0];
                 if (id > 0) goals.Add(new Requirement(id, field == "logicId"));
             }
-            if (goals.Count == 0) throw new InvalidDataException($"NpcThinkParam {row.ID} has no AI goals");
-            thinkRequirements[row.ID] = goals.Distinct().OrderBy(g => g.Id).ThenBy(g => g.Logic).ToList();
+            if (goals.Count == 0) throw new InvalidDataException($"NpcThinkParam {row.Id} has no AI goals");
+            thinkRequirements[row.Id] = goals.Distinct().OrderBy(g => g.Id).ThenBy(g => g.Logic).ToList();
             foreach (string destination in swap.DestinationKeys)
             {
                 string map = destination.Split(':')[0].Split('.')[0];
@@ -296,7 +295,7 @@ internal static class AiTransplant
                 var goals = new List<Requirement>();
                 foreach (string field in new[] { "logicId", "battleGoalID", "goalID_ToCaution", "goalID_ToFind", "goalID_ToInterest" })
                 {
-                    var ids = rows.Select(r => Convert.ToInt32(r.Cells.Single(c => c.Def.InternalName == field).Value)).Distinct().ToList();
+                    var ids = rows.Select(r => Convert.ToInt32(r[field])).Distinct().ToList();
                     if (ids.Count != 1) throw new InvalidDataException($"ambiguous NpcThinkParam {thinkId} field {field}");
                     if (ids[0] > 0) goals.Add(new Requirement(ids[0], field == "logicId"));
                 }
@@ -316,7 +315,7 @@ internal static class AiTransplant
                 throw new InvalidDataException($"missing destination AI binder {name}");
             // Re-read to keep the global donor index immutable across destinations.
             destination = new Archive(Path.Combine(inputRoot, name));
-            var originals = destination.Binder.Files.ToDictionary(f => Leaf(f.Name), f => (byte[])f.Bytes.Clone());
+            var originals = destination.Binder.Files.ToDictionary(f => Leaf(f.Name), f => (byte[])f.Data.Clone());
             var existing = destination.Scripts.Concat(common.Scripts).ToList();
             var available = existing.SelectMany(s => s.Symbols.Definitions).ToHashSet(StringComparer.Ordinal);
             var selected = new Dictionary<string, Script>(StringComparer.Ordinal);
@@ -331,7 +330,7 @@ internal static class AiTransplant
                 var current = existing.Concat(selected.Values).FirstOrDefault(s => s.Name == script.Name);
                 if (current != null)
                 {
-                    if (!current.File.Bytes.SequenceEqual(script.File.Bytes))
+                    if (!current.File.Data.SequenceEqual(script.File.Data))
                         throw new InvalidDataException($"{name}: conflicting AI script {script.Name}");
                 }
                 else
@@ -366,7 +365,7 @@ internal static class AiTransplant
                 var choices = candidates.OrderBy(s => s.Archive, StringComparer.Ordinal)
                     .ThenBy(s => s.Name, StringComparer.Ordinal).ToList();
                 if (choices.Count == 0) throw new InvalidDataException($"{name}: no script for {label}");
-                if (choices.Select(s => Hash(s.File.Bytes)).Distinct().Count() != 1)
+                if (choices.Select(s => Hash(s.File.Data)).Distinct().Count() != 1)
                     throw new InvalidDataException($"{name}: ambiguous script versions for {label}");
                 return choices[0];
             }
@@ -383,13 +382,13 @@ internal static class AiTransplant
                     var retained = destination.Scripts.FirstOrDefault(s => s.Name == file);
                     if (retained != null)
                         foreach (var context in allScripts.Where(s => s.Name == file
-                            && s.File.Bytes.SequenceEqual(retained.File.Bytes))) Add(context);
+                            && s.File.Data.SequenceEqual(retained.File.Data))) Add(context);
                     continue;
                 }
                 // Require the matching registration as well as the filename. A
                 // Think row ID is NOT a Lua goal ID; both are read from the param.
                 Add(Choose(allScripts.Where(s => s.Name == file
-                    && archives[s.Archive].Info.Goals.Any(g => g.ID == requirement.Id && Exports(s, g))), file));
+                    && archives[s.Archive].Info.Goals.Any(g => g.Id == requirement.Id && Exports(s, g))), file));
             }
             while (pending.TryDequeue(out Script? script))
             {
@@ -407,7 +406,7 @@ internal static class AiTransplant
                                 .Where(s => registered.Any(g => Exports(s, g))).ToList();
                             if (retained.Count == 0) Add(Choose(candidates, global));
                             else foreach (var context in candidates.Where(p => retained.Any(s => s.Name == p.Name
-                                && s.File.Bytes.SequenceEqual(p.File.Bytes)))) Add(context);
+                                && s.File.Data.SequenceEqual(p.File.Data)))) Add(context);
                         }
                     }
                     if (!providers.TryGetValue(global, out var choices)) continue;
@@ -424,10 +423,10 @@ internal static class AiTransplant
                         // helper is installed. Refuse a same-file version
                         // conflict; other chunks may legitimately share globals.
                         if (local.Any(provider => active.Any(s => s.Name == provider.Name
-                            && !s.File.Bytes.SequenceEqual(provider.File.Bytes))))
+                            && !s.File.Data.SequenceEqual(provider.File.Data))))
                             throw new InvalidDataException($"{name}: conflicting AI helper {global}");
                         if (available.Contains(global) && !local.Any(provider => active.Any(s =>
-                            s.File.Bytes.SequenceEqual(provider.File.Bytes))))
+                            s.File.Data.SequenceEqual(provider.File.Data))))
                             helperSubstitutions.Add(new {
                                 global, consumer = script.Name, donor = script.Archive,
                                 expected_providers = local.Select(DescribeScript),
@@ -435,26 +434,24 @@ internal static class AiTransplant
                                 status = "different_chunks_runtime_equivalence_unknown",
                             });
                         if (!available.Contains(global)) Add(Choose(local, global));
-                        else foreach (var provider in local.Where(p => active.Any(s => s.File.Bytes.SequenceEqual(p.File.Bytes))))
+                        else foreach (var provider in local.Where(p => active.Any(s => s.File.Data.SequenceEqual(p.File.Data))))
                             Add(provider);
                     }
                 }
             }
-            var usedIds = destination.Binder.Files.Select(f => f.ID).ToHashSet();
+            var usedIds = destination.Binder.Files.Select(f => f.Id).ToHashSet();
             // Observed in original CUSA03173 01.09 common/map AI binders:
             // Lua chunks occupy IDs >= 1000, metadata starts at 1000000.
             // Do not allocate in the unrelated event-script range below 1000.
             // Continue after authored scripts, preserving their ordering/IDs.
             int nextId = Math.Max(1000, checked(destination.Scripts
-                .Select(s => s.File.ID).DefaultIfEmpty(999).Max() + 1));
+                .Select(s => s.File.Id).DefaultIfEmpty(999).Max() + 1));
             foreach (var script in selected.Values)
             {
                 while (usedIds.Contains(nextId)) nextId++;
                 if (nextId >= 1000000)
                     throw new InvalidDataException($"{name}: no free AI script ID below metadata range");
-                var file = new BinderFile(script.File.Flags, nextId, script.File.Name, script.File.Bytes) {
-                    CompressionInfo = script.File.CompressionInfo,
-                };
+                var file = new Bnd4File(nextId, script.File.Name, script.File.Data) { Flags = script.File.Flags };
                 usedIds.Add(nextId++);
                 // Keep metadata last, as in the authored binders.
                 int index = destination.Binder.Files.FindIndex(f => f == destination.GlobalsFile || f == destination.InfoFile);
@@ -464,15 +461,15 @@ internal static class AiTransplant
             foreach (var requirement in needed)
                 if (!Satisfied(requirement))
                     throw new InvalidDataException($"{name}: unsatisfied {(requirement.Logic ? "logic" : "battle")} goal {requirement.Id}");
-            destination.InfoFile.Bytes = destination.Info.Write();
-            destination.GlobalsFile.Bytes = destination.Globals.Write();
+            destination.InfoFile.Data = destination.Info.Write();
+            destination.GlobalsFile.Data = destination.Globals.Write();
             prepared.Add(new Prepared(destination, originals, selected.Values.ToList(), needed.ToList(), missing,
                 destination.Globals.Globals.Count - globalsBefore, destination.Info.Goals.Count - goalsBefore, helperSubstitutions));
         }
 
         // Materialize diagnostics before output too: optional parameter parsing
         // and lazy candidate enumeration must not fail after writing an overlay.
-        var dependencyAudit = JsonSerializer.SerializeToElement(AiDependencyAudit.Build(planRoot, game, definitions,
+        var dependencyAudit = JsonSerializer.SerializeToElement(AiDependencyAudit.Build(planRoot, game, definitions.Files.Select(f => Paramdef.Read(f.Data)).ToList(),
                 (map, id, logic, after) => {
                     string binder = map[..^2] + "00.luabnd.dcx";
                     Archive? destination = after ? prepared.FirstOrDefault(p => p.Archive.Name == binder)?.Archive : null;
@@ -482,10 +479,10 @@ internal static class AiTransplant
                     return HasGoal(destination ?? common, common, new Requirement(id, logic));
                 },
                 (id, logic) => allScripts.Where(s => s.Name == $"{id:D6}_{(logic ? "logic" : "battle")}.lua"
-                    || archives[s.Archive].Info.Goals.Any(g => g.ID == id
+                    || archives[s.Archive].Info.Goals.Any(g => g.Id == id
                         && (logic ? g.Name.EndsWith("_Logic") : !g.Name.EndsWith("_Logic")) && Exports(s, g)))
-                    .Select(s => new AiDependencyAudit.Candidate(s.Archive, s.Name, Hash(s.File.Bytes),
-                        archives[s.Archive].Info.Goals.Any(g => g.ID == id
+                    .Select(s => new AiDependencyAudit.Candidate(s.Archive, s.Name, Hash(s.File.Data),
+                        archives[s.Archive].Info.Goals.Any(g => g.Id == id
                             && (logic ? g.Name.EndsWith("_Logic") : !g.Name.EndsWith("_Logic")) && Exports(s, g)))).ToList()), Json);
         var mapAudits = prepared.ToDictionary(p => p.Archive.Name, p => JsonSerializer.SerializeToElement(new {
             collisions = DefinitionCollisions(p, archives[p.Archive.Name], common, archives),
@@ -520,7 +517,7 @@ internal static class AiTransplant
                 required_goals = p.Required.OrderBy(g => g.Id).ThenBy(g => g.Logic),
                 top_level_definition_collisions = mapAudits[p.Archive.Name].GetProperty("collisions"),
                 helper_substitutions = mapAudits[p.Archive.Name].GetProperty("substitutions"),
-                scripts_added = p.Added.Select(s => new {file = s.Name, source = s.Archive, sha256 = Hash(s.File.Bytes)}),
+                scripts_added = p.Added.Select(s => new {file = s.Name, source = s.Archive, sha256 = Hash(s.File.Data)}),
                 output_sha256 = apply ? Hash(File.ReadAllBytes(Path.Combine(outputPath, p.Archive.Name))) : null,
             }),
         };
@@ -533,7 +530,7 @@ internal static class AiTransplant
     }
 
     static object DescribeScript(Script script) => new {
-        source = script.Archive, file = script.Name, sha256 = Hash(script.File.Bytes),
+        source = script.Archive, file = script.Name, sha256 = Hash(script.File.Data),
     };
 
     static IEnumerable<object> DefinitionCollisions(Prepared prepared, Archive original, Archive common, Dictionary<string, Archive> archives)
@@ -551,17 +548,17 @@ internal static class AiTransplant
             var providers = group.Select(p => p.c).ToList();
             yield return new {
                 symbol = group.Key,
-                classification = providers.Select(p => Hash(p.Script.File.Bytes)).Distinct().Count() == 1
+                classification = providers.Select(p => Hash(p.Script.File.Data)).Distinct().Count() == 1
                     ? "byte_identical_chunks" : "differing_chunks_runtime_equivalence_unknown",
                 present_before = providers.Count(p => !p.Imported) > 1,
                 includes_import = providers.Any(p => p.Imported),
                 providers = providers.Select(p => {
                     var source = p.Imported ? prepared.Added.Single(a => a.Name == p.Script.Name) : p.Script;
                     return new {
-                        context = p.Context, file = p.Script.Name, sha256 = Hash(p.Script.File.Bytes),
-                        binder_file_index = p.Position, binder_file_id = p.Script.File.ID, imported = p.Imported,
+                        context = p.Context, file = p.Script.Name, sha256 = Hash(p.Script.File.Data),
+                        binder_file_index = p.Position, binder_file_id = p.Script.File.Id, imported = p.Imported,
                         source = source.Archive,
-                        source_binder_file_id = source.File.ID,
+                        source_binder_file_id = source.File.Id,
                         source_binder_file_index = archives[source.Archive].Binder.Files.FindIndex(f => Leaf(f.Name) == source.Name),
                         original_binder_file_index = p.Imported ? (int?)null :
                             (p.Context == "common" ? common : original).Binder.Files.FindIndex(f => Leaf(f.Name) == p.Script.Name),
@@ -576,10 +573,10 @@ internal static class AiTransplant
         string file = $"{requirement.Id:D6}_{(requirement.Logic ? "logic" : "battle")}.lua";
         // Common engine goals have descriptive filenames. Shared registrations
         // are the authority for those; map-specific goals need their actual chunk.
-        if (common.Info.Goals.Any(g => g.ID == requirement.Id
+        if (common.Info.Goals.Any(g => g.Id == requirement.Id
             && (requirement.Logic ? g.Name.EndsWith("_Logic") : !g.Name.EndsWith("_Logic")))) return true;
         return destination.Scripts.Any(s => s.Name == file && destination.Info.Goals.Any(g =>
-            g.ID == requirement.Id && Exports(s, g)));
+            g.Id == requirement.Id && Exports(s, g)));
     }
 
     static void Verify(Prepared expected, Archive actual, Archive common)
@@ -590,12 +587,12 @@ internal static class AiTransplant
         for (int i = 0; i < wanted.Files.Count; i++)
         {
             var a = actual.Binder.Files[i]; var b = wanted.Files[i];
-            if (a.ID != b.ID || a.Name != b.Name || a.Flags != b.Flags || !a.Bytes.SequenceEqual(b.Bytes))
+            if (a.Id != b.Id || a.Name != b.Name || a.Flags != b.Flags || !a.Data.SequenceEqual(b.Data))
                 throw new InvalidDataException($"{actual.Name}: persisted AI file differs: {b.Name}");
         }
         foreach (var (name, bytes) in expected.Originals)
             if (!name.EndsWith(".luainfo") && !name.EndsWith(".luagnl")
-                && !actual.Binder.Files.Single(f => Leaf(f.Name) == name).Bytes.SequenceEqual(bytes))
+                && !actual.Binder.Files.Single(f => Leaf(f.Name) == name).Data.SequenceEqual(bytes))
                 throw new InvalidDataException($"{actual.Name}: changed original AI script {name}");
         if (!actual.Info.Goals.Select(GoalState).SequenceEqual(expected.Archive.Info.Goals.Select(GoalState))
             || !actual.Globals.Globals.SequenceEqual(expected.Archive.Globals.Globals)

@@ -128,7 +128,8 @@ def _cmd_verify(args: argparse.Namespace) -> int:
             failed += not result.ok
             print(f"  [{mark}] {result.name:16} +{result.rva:#09x} {result.actual.hex(' ').upper()}")
         if failed:
-            print("\nREFUSING: this is not the validated CUSA03173 01.09 image.")
+            print("\nREFUSING: this is not the validated Bloodborne 01.09 executable "
+                  "(CUSA03173/CUSA00900).")
         return 1 if failed else 0
 
 

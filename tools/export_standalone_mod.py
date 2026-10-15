@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Export a verified standalone randomizer overlay for BBLauncher.
+"""Export a verified standalone randomizer overlay for BBLauncher or BBPort.
 
-Directory exports write one data-only package into BBLauncher's inactive
-``Mods`` library.  ZIP exports contain that same package as their single
-top-level directory.  Verification receipts stay outside the package so
-BBLauncher only sees native Bloodborne paths.  This command never activates a
-mod, writes to a game installation, launches the game, or touches saves.
+Directory exports write one data-only package into the selected runtime's
+library. BBLauncher packages are inactive; BBPort enables new folders
+automatically. Close BBPort before exporting and review Mods & patches before
+playing. ZIP exports contain the same package as one top-level directory.
+Verification receipts stay outside the package. This command never changes
+the launcher's settings, launches the game or touches saves.
 """
 from __future__ import annotations
 
@@ -39,7 +40,7 @@ STANDALONE_RECORD_NAMES = frozenset({
     BUILD_IDENTITY_NAME, "standalone-item-plan.json", "standalone-enemy-plan.json",
     "item-writer-receipt.json",
 })
-BOSS_POOLS = ("reviewed", "good")
+BOSS_POOLS = ("reviewed", "good", "custom")
 _BOSS_EVENT = re.compile(r"m\d{2}_\d{2}_\d{2}_\d{2}\.emevd\.dcx\Z")
 _BOSS_SFX = re.compile(r"frpg_sfxbnd_(?:m\d{2}(?:_\d{2})?|m29[a-d])\.ffxbnd\.dcx\Z")
 ACTIVE_MODS_DIR_NAME = "Mods-Active (DO NOT DELETE)"
@@ -253,7 +254,7 @@ def validate_overlay(path: Path | str) -> ValidatedOverlay:
         raise ValueError("standalone build receipt is not an applied v1 build")
     if identity.get("format") != BUILD_IDENTITY_FORMAT:
         raise ValueError("standalone build identity has the wrong format")
-    if identity.get("runtime", "shadps4") not in ("shadps4", "bbhost"):
+    if identity.get("runtime", "shadps4") not in ("shadps4", "bbport", "bbhost"):
         raise ValueError("standalone build identity has an invalid runtime")
     seed = identity.get("seed")
     options = identity.get("options")
@@ -393,14 +394,28 @@ def validate_overlay(path: Path | str) -> ValidatedOverlay:
     )
 
 
+def _valid_boss_selection(value: Any) -> bool:
+    from tools.bb_enemizer.boss_selection import normalize_selection
+
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        return False
+    try:
+        return list(normalize_selection(value)) == value
+    except ValueError:
+        return False
+
+
 def _boss_options(options: Mapping[str, Any]) -> Mapping[str, Any] | None:
     bosses = options.get("bosses")
     if bosses is None:
         return None
-    if (set(bosses) != {"enabled", "pool", "no_winter_lanterns"}
+    custom = bosses.get("pool") == "custom" if isinstance(bosses, dict) else False
+    expected = {"enabled", "pool", "no_winter_lanterns"} | ({"bosses"} if custom else set())
+    if (not isinstance(bosses, dict) or set(bosses) != expected
             or bosses.get("enabled") is not True
             or bosses.get("pool") not in BOSS_POOLS
             or not isinstance(bosses.get("no_winter_lanterns"), bool)
+            or (custom and not _valid_boss_selection(bosses.get("bosses")))
             ):
         raise ValueError("standalone boss options are invalid")
     if bosses["no_winter_lanterns"] and options["enemies"].get("enabled") is not True:
@@ -423,7 +438,8 @@ def _validate_boss_records(
         raise ValueError("standalone boss report provenance does not match the build identity")
     writer = receipt.get("boss_writer")
     if (not isinstance(writer, dict) or writer.get("report_sha256") != report_record.sha256
-            or writer.get("pool") != bosses["pool"]):
+            or writer.get("pool") != bosses["pool"]
+            or writer.get("bosses") != bosses.get("bosses")):
         raise ValueError("standalone boss writer receipt does not match its report")
     report = _read_object(root / BOSS_REPORT_NAME, "standalone boss encounter report")
     rows = report.get("files")
@@ -480,6 +496,21 @@ def _refuse_active(path: Path, label: str) -> None:
         raise ValueError(f"{label} cannot be inside BBLauncher's active Mods directory")
 
 
+def _installation(runtime: str) -> dict[str, str]:
+    if runtime == "bbport":
+        return {
+            "manager": "BBPort",
+            "library_directory": "configured mods folder",
+            "activation": "New mods enable automatically. In BBPort's Mods & patches, "
+                          "enable Load mods and disable other randomizer packages.",
+        }
+    return {
+        "manager": "BBLauncher",
+        "library_directory": "Mods",
+        "activation": "Activate this package with BBLauncher's Mod Manager.",
+    }
+
+
 def _receipt_document(
     overlay: ValidatedOverlay,
     *,
@@ -504,11 +535,7 @@ def _receipt_document(
         },
         "files": [record.as_dict() for record in overlay.payload],
         "archive_sha256": archive_sha256,
-        "installation": {
-            "manager": "BBLauncher",
-            "library_directory": "Mods",
-            "activation": "Activate this package with BBLauncher's Mod Manager.",
-        },
+        "installation": _installation(overlay.identity.get("runtime", "shadps4")),
         "validation": {
             "build_receipt_verified": True,
             "gameplay_tested": False,
@@ -568,22 +595,26 @@ def _verify_directory_files(root: Path, records: tuple[FileRecord, ...]) -> None
 def export_directory(
     overlay_root: Path | str, *, mods_root: Path | str, receipt_root: Path | str
 ) -> ExportResult:
-    """Publish one verified package into an existing inactive ``Mods`` library."""
+    """Publish into the library for the overlay's runtime (BBPort auto-enables new mods)."""
     overlay = validate_overlay(overlay_root)
     mods, receipts = _ensure_roots(overlay, mods_root, receipt_root)
-    if mods.name.casefold() != "mods":
+    bbport = overlay.identity.get("runtime") == "bbport"
+    manager = "BBPort" if bbport else "BBLauncher"
+    if bbport and any((mods / name).exists() for name in ("dvdroot_ps4", "eboot.bin", "sce_sys")):
+        raise ValueError("Choose BBPort's mods library, separate from the game files")
+    if not bbport and mods.name.casefold() != "mods":
         raise ValueError("directory export requires BBLauncher's inactive directory named Mods")
-    if _overlap(receipts, mods.parent):
-        raise ValueError("export receipts must stay outside BBLauncher's managed directory")
+    if _overlap(receipts, mods if bbport else mods.parent):
+        raise ValueError(f"export receipts must stay outside {manager}'s managed directory")
     name = package_name(overlay)
     target = mods / name
     receipt_path = _receipt_path(receipts, name)
     if target.exists() or target.is_symlink():
-        raise ValueError(f"refusing to overwrite existing BBLauncher package: {target}")
+        raise ValueError(f"refusing to overwrite existing {manager} package: {target}")
     if receipt_path.exists() or receipt_path.is_symlink():
         raise ValueError(f"refusing to overwrite existing export receipt: {receipt_path}")
     active_root = mods.with_name(ACTIVE_MODS_DIR_NAME)
-    if active_root.exists() or active_root.is_symlink():
+    if not bbport and (active_root.exists() or active_root.is_symlink()):
         active = _regular_directory(active_root, "BBLauncher active Mods directory")
         if any(child.name.casefold() == name.casefold() for child in active.iterdir()):
             raise ValueError(
@@ -605,7 +636,7 @@ def export_directory(
         )
         _write_receipt(receipt_path, receipt)
         if target.exists() or target.is_symlink():
-            raise ValueError(f"refusing to overwrite existing BBLauncher package: {target}")
+            raise ValueError(f"refusing to overwrite existing {manager} package: {target}")
         os.rename(stage, target)
     finally:
         if stage.exists() and not _is_reparse(stage):
@@ -701,7 +732,7 @@ def load_export_receipt(path: Path | str) -> dict[str, Any]:
     }
     if set(receipt) not in (expected_keys, expected_keys | {"runtime"}) or receipt.get("format") != EXPORT_RECEIPT_FORMAT:
         raise ValueError("standalone BBLauncher export receipt has the wrong format or fields")
-    if receipt.get("runtime", "shadps4") not in ("shadps4", "bbhost"):
+    if receipt.get("runtime", "shadps4") not in ("shadps4", "bbport", "bbhost"):
         raise ValueError("standalone BBLauncher export receipt has an invalid runtime")
     raw_build = receipt.get("build")
     identity_digest = (
@@ -748,11 +779,7 @@ def load_export_receipt(path: Path | str) -> dict[str, Any]:
         _require_sha256(archive_digest, "export archive sha256")
     elif archive_digest is not None:
         raise ValueError("directory export receipt unexpectedly records an archive hash")
-    if receipt.get("installation") != {
-        "manager": "BBLauncher",
-        "library_directory": "Mods",
-        "activation": "Activate this package with BBLauncher's Mod Manager.",
-    }:
+    if receipt.get("installation") != _installation(receipt.get("runtime", "shadps4")):
         raise ValueError("standalone BBLauncher export receipt has invalid installation metadata")
     if receipt.get("validation") != {
         "build_receipt_verified": True,
@@ -808,7 +835,7 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--overlay", type=Path, required=True)
     destination = export.add_mutually_exclusive_group(required=True)
     destination.add_argument(
-        "--mods-root", type=Path, help="existing inactive BBLauncher Mods directory"
+        "--mods-root", type=Path, help="existing BBLauncher Mods or BBPort configured mods directory"
     )
     destination.add_argument(
         "--zip-root", type=Path, help="existing directory for an extraction-ready ZIP"
@@ -833,11 +860,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = export_zip(
                 args.overlay, zip_root=args.zip_root, receipt_root=args.receipt_root
             )
-        print(f"Verified BBLauncher package: {result.package_path}")
+        print(f"Verified {result.receipt['installation']['manager']} package: {result.package_path}")
         print(f"Verification receipt: {result.receipt_path}")
         return 0
     receipt = verify_export(args.package, args.receipt, overlay_root=args.overlay)
-    print(f"Verified BBLauncher export: {receipt['package_name']}")
+    print(f"Verified {receipt['installation']['manager']} export: {receipt['package_name']}")
     return 0
 
 

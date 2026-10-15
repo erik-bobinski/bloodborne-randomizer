@@ -21,5 +21,5 @@ class ToastWriterContractTests(unittest.TestCase):
 
     def test_writer_round_trips_both_outputs_before_success(self):
         self.assertIn("Verify(plan, outputGameparam", SOURCE)
-        self.assertIn("BND4.Read(msgbndPath)", SOURCE)
+        self.assertIn("Bnd4.Read(msgbndPath)", SOURCE)
         self.assertIn("FMG omitted or changed", SOURCE)

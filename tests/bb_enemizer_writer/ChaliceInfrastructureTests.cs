@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 internal static class ChaliceInfrastructureTests
 {
@@ -29,10 +29,9 @@ internal static class ChaliceInfrastructureTests
             string originals = Path.Combine(root, "sfx"), output = Path.Combine(root, "sfx-output");
             Directory.CreateDirectory(originals);
             void Bank(string name, int effect, byte[] bytes) {
-                var binder = new BND4 { Compression = new DCX.DcxDfltCompressionInfo(DCX.DfltCompressionPreset.DCX_DFLT_10000_44_9),
-                    Version = "CHALICETEST" };
-                binder.Files.Add(new BinderFile(Binder.FileFlags.Flag1, effect,
-                    $"N:\\sfx\\effect\\f{effect:D9}.fxr", bytes) { CompressionInfo = new DCX.ZlibCompressionInfo() });
+                var binder = new Bnd4 { Version = "CHALICET" };
+                binder.Files.Add(new Bnd4File(effect,
+                    $"N:\\sfx\\effect\\f{effect:D9}.fxr", bytes));
                 binder.Write(Path.Combine(originals, name));
             }
             Bank(bankA, 111, [1, 1]); Bank(bankC, 222, [2, 2]); Bank(targetBank, 900, [9]);
@@ -84,7 +83,7 @@ internal static class ChaliceInfrastructureTests
             var applied = FfxBundleTransplant.Apply(plan, originals, output);
             Need(applied.Count == 2 && applied.Select(item => item.OutputSha256).Distinct().Count() == 1,
                 "two m29 banks share one pinned destination output");
-            var merged = BND4.Read(Path.Combine(output, targetBank));
+            var merged = Bnd4.Read(Path.Combine(output, targetBank));
             Need(merged.Files.Count == 3 && merged.Files.Any(file => file.Name.EndsWith("f000000111.fxr"))
                 && merged.Files.Any(file => file.Name.EndsWith("f000000222.fxr")),
                 "m29a and m29c whole-bank union reaches the subarea bank");
@@ -136,24 +135,15 @@ internal static class ChaliceInfrastructureTests
             output = Path.Combine(root, "map-output");
         Directory.CreateDirectory(Path.Combine(source, sourceMap));
         Directory.CreateDirectory(destination); Directory.CreateDirectory(output);
-        var sourceFile = new MSBB();
-        sourceFile.Models.Enemies.Add(new MSBB.Model.Enemy { Name = "c3050", SibPath = "" });
-        sourceFile.Parts.Enemies.Add(new MSBB.Part.Enemy {
-            Name = "c3050_0000", EntityID = 2900109, ModelName = "c3050",
-            NPCParamID = 210305016, ThinkParamID = 305010, CharaInitID = 0,
-            TalkID = 0, UnkT18 = 0, InitAnimID = -1, DamageAnimID = -1,
-        });
-        sourceFile.Write(Path.Combine(source, sourceMap, sourceMap + ".msb"));
-        var donor = MSBB.Read(Path.Combine(source, sourceMap, sourceMap + ".msb"))
-            .Parts.Enemies.Single();
-        var destinationFile = new MSBB();
-        destinationFile.Models.Enemies.Add(new MSBB.Model.Enemy { Name = "c3050", SibPath = "" });
-        destinationFile.Parts.Enemies.Add(new MSBB.Part.Enemy {
-            Name = "c5000_0000", EntityID = 2410800, ModelName = "c3050",
-            NPCParamID = 210305016, ThinkParamID = 305010, CharaInitID = 0,
-            TalkID = 77, UnkT18 = 78, InitAnimID = 79, DamageAnimID = 80,
-        });
-        destinationFile.Write(Path.Combine(destination, destinationMap + ".msb"));
+        var sourceFile = new Msbb();
+        Syn.Enemy(sourceFile, "c3050_0000", 2900109, "c3050", npc: 210305016, think: 305010, chara: 0,
+            talk: 0, unkT18: 0, initAnim: -1, damageAnim: -1);
+        MapAccess.Save(sourceFile, Path.Combine(source, sourceMap, sourceMap + ".msb"));
+        var donorMap = Msbb.Read(Path.Combine(source, sourceMap, sourceMap + ".msb"));
+        var destinationFile = new Msbb();
+        Syn.Enemy(destinationFile, "c5000_0000", 2410800, "c3050", npc: 210305016, think: 305010, chara: 0,
+            talk: 77, unkT18: 78, initAnim: 79, damageAnim: 80);
+        MapAccess.Save(destinationFile, Path.Combine(destination, destinationMap + ".msb"));
         File.Copy(Path.Combine(destination, destinationMap + ".msb"),
             Path.Combine(output, destinationMap + ".msb"));
         var primary = new {
@@ -161,7 +151,7 @@ internal static class ChaliceInfrastructureTests
             source_archetype = new { model_name = "c3050", npc_param_id = 210305016,
                 think_param_id = 305010, chara_init_id = 0 },
             source_provenance = new { format = "bb-boss-actor-pin-v1",
-                part_sha256 = BossActorTransplant.Fingerprint(sourceMap, donor) },
+                part_sha256 = BossActorTransplant.Fingerprint(sourceMap, donorMap, 0) },
             source_initialization = new { talk_id = 0, unk_t18 = 0,
                 init_anim_id = -1, damage_anim_id = -1 },
             destination_map = destinationMap, destination_part = "c5000_0000",
@@ -170,10 +160,9 @@ internal static class ChaliceInfrastructureTests
         File.WriteAllText(plan, JsonSerializer.Serialize(new { boss_actor_initializations = new[] { primary } }));
         Need(BossActorTransplant.Apply(plan, source, destination, output, false) == 1,
             "nested m29 original source map resolved for primary initialization");
-        var initialized = MSBB.Read(Path.Combine(output, destinationMap + ".msb"))
-            .Parts.Enemies.Single();
-        Need(initialized.TalkID == 0 && initialized.UnkT18 == 0
-            && initialized.InitAnimID == -1 && initialized.DamageAnimID == -1,
+        var initialized = Syn.EnemyOf(Msbb.Read(Path.Combine(output, destinationMap + ".msb")), "c5000_0000");
+        Need(initialized.TalkId == 0 && initialized.UnkT18 == 0
+            && initialized.InitAnimId == -1 && initialized.DamageAnimId == -1,
             "nested m29 source initialization tuple copied exactly");
     }
 }

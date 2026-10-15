@@ -291,7 +291,8 @@ def skip_replacement_entrance(arena_key: str, original: str, patched: str) -> st
     return result
 
 
-def strip_destination_entrance_animations(arena_key: str, original: str, patched: str) -> str:
+def strip_destination_entrance_animations(arena_key: str, original: str, patched: str,
+                                         *, donor_motions: tuple[str, ...] = ()) -> str:
     """Remove only source-boss entrance motions, never donor combat phases.
 
     Required ground/player relocations, actor state restoration, flags and
@@ -313,5 +314,8 @@ def strip_destination_entrance_animations(arena_key: str, original: str, patched
         if match and int(match[1]) in actors:
             motions.add(line.strip())
     body = event_blocks(patched)[entrance.event_id]
+    # Some donors require the same instruction text as a destination entrance
+    # motion. The caller must explicitly declare those donor-owned instructions.
+    motions.difference_update(donor_motions)
     changed = "\n".join(line for line in body.splitlines() if line.strip() not in motions)
     return _replace_event(patched, entrance.event_id, changed)

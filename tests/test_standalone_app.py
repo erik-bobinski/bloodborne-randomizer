@@ -185,8 +185,8 @@ class GameFolderTests(TempCase):
             install.resolve_game_folder("  ")
 
     def _foreign(self) -> Path:
-        base = make_game(self.root / "eu", split=False)
-        write_sfo(base / "sce_sys/param.sfo", {"TITLE_ID": "CUSA00900", "APP_VER": "01.09"})
+        base = make_game(self.root / "jp", split=False)
+        write_sfo(base / "sce_sys/param.sfo", {"TITLE_ID": "CUSA00207", "APP_VER": "01.09"})
         return base
 
     def _two_updates(self) -> Path:
@@ -227,6 +227,30 @@ class GameFolderTests(TempCase):
         self.assertIn("dvdroot_ps4/chr/c*.anibnd.dcx", message)
         self.assertIn("dvdroot_ps4/map/MapStudio/" + chalice_requirements()[1][0], message)
         self.assertIn("Boss shuffle also reads", message)
+
+    def test_chalice_alternate_map_is_staged_under_its_real_name(self):
+        base = make_game(self.root / "regional")
+        add_boss_files(base)
+        canonical = [f"m29_01_13_00/m29_01_13_{variant}.msb.dcx"
+                     for variant in ("08", "09")]
+        for relative in canonical:
+            (base / "dvdroot_ps4/map/MapStudio" / relative).unlink()
+        alternate = "m29_01_20_00/m29_01_20_42.msb.dcx"
+        write(base / "dvdroot_ps4/map/MapStudio" / alternate, b"base alternate")
+        folders = install.resolve_game_folder(base)
+        write(folders.patch / "dvdroot_ps4/map/MapStudio" / alternate, b"patched alternate")
+        inputs = install.check_game_inputs(
+            folders, randomize_enemies=True, expanded_coverage=False,
+            shuffle_bosses=True, boss_pool="custom", boss_selection=("undead-giant", "beast-possessed-soul"))
+        self.assertIn(alternate, inputs.chalice_maps)
+        self.assertTrue(set(canonical).isdisjoint(inputs.chalice_maps))
+        self.assertEqual(8, len(inputs.chalice_maps))
+        sources = pipeline.stage_sources(
+            RandomizerRequest(str(base), "", "regional", randomize_bosses=True),
+            inputs, self.root / "regional-stage", lambda _line: None)
+        self.assertEqual(b"patched alternate", (sources["maps"] / alternate).read_bytes())
+        self.assertTrue(set(canonical).isdisjoint(
+            path.relative_to(sources["maps"]).as_posix() for path in sources["maps"].rglob("*.msb.dcx")))
 
     def test_supplied_inputs_are_neither_resolved_nor_required(self):
         base = make_game(self.root / "items-only", split=False, enemies=False)
@@ -301,7 +325,8 @@ class SettingsTests(TempCase):
         path = self.root / "settings.json"
         chosen = AppSettings(game_folder="D:/Games/CUSA03173", mods_folder="D:/BBLauncher/Mods",
                              include_dlc=True, goal="refuse_gehrman", randomize_enemies=True,
-                             boss_pool="good", no_winter_lanterns=True)
+                             boss_pool="custom", no_winter_lanterns=True,
+                             boss_selection=("ludwig", "rom"))
         settings.save_settings(path, chosen)
         self.assertEqual(chosen, settings.load_settings(path))
         self.assertEqual([path], list(self.root.iterdir()))
@@ -313,8 +338,11 @@ class SettingsTests(TempCase):
                          settings.load_settings(path))
         path.write_text(json.dumps({"format": settings.LEGACY_SETTINGS_FORMAT, "settings": {
             "randomize_enemies": True, "boss_pool": "good"}}), encoding="utf-8")
+        # A saved "Only the good bosses" pool becomes the custom pool's Good preset.
+        from tools.bb_enemizer.boss_selection import PRESETS
         self.assertEqual(AppSettings(randomize_enemies=True, randomize_bosses=True,
-                                     boss_pool="good", enemy_rng_version="legacy-v1"),
+                                     boss_pool="custom", enemy_rng_version="legacy-v1",
+                                     boss_selection=tuple(sorted(PRESETS["good"]))),
                          settings.load_settings(path))
         path.write_text("{not json", encoding="utf-8")
         self.assertEqual(AppSettings(), settings.load_settings(path))
@@ -412,7 +440,10 @@ class OptionMappingTests(AppFixture):
                               maps=self.root / "m", scripts=self.root / "s",
                               events=self.root / "e", sfx=self.root / "x",
                               characters=self.root / "c")
-        self.assertEqual(BossOptions(True, "good", True), config.boss_options)
+        # The former good pool is now the Good preset of a custom selection.
+        from tools.bb_enemizer.boss_selection import normalize_selection
+        self.assertEqual(BossOptions(True, "custom", True, normalize_selection(["preset:good"])),
+                         config.boss_options)
         self.assertEqual((self.root / "e", self.root / "x", self.root / "c"),
                          (config.events, config.sfx, config.characters))
         self.assertIsNone(config.wakeup_event)
@@ -421,7 +452,9 @@ class OptionMappingTests(AppFixture):
                              events=self.root / "e")
         self.assertEqual(BossOptions(), items.boss_options)
         self.assertIsNone(items.events)
-        self.assertIn("  Boss pool: Only the good bosses (experimental)", request.summary())
+        self.assertIn("  Boss pool: Choose bosses (experimental)", request.summary())
+        self.assertTrue(any(line.startswith("  Bosses (21): Abhorrent Beast")
+                            for line in request.summary()))
 
     def test_request_from_settings_keeps_categories_independent(self):
         items = RandomizerRequest.from_settings(
@@ -573,7 +606,7 @@ class PipelineTests(AppFixture):
                 for name, root in (("maps", config.maps), ("events", config.events),
                                    ("sfx", config.sfx), ("chr", config.characters))}
         fixture = make_overlay(config.output.parent, seed=config.seed,
-                               enemies=config.enemy_options.enabled)
+                               enemies=config.enemy_options.enabled, runtime=config.runtime)
         fixture.rename(config.output)
         return {}
 
@@ -624,6 +657,45 @@ class PipelineTests(AppFixture):
         self.assertIn("close Bloodborne", message)
         self.assertTrue(any("Update folder:" in line and "CUSA03173-UPDATE" in line
                             for line in self.lines))
+
+    def test_bbport_exports_and_reuses_in_custom_library_without_changing_profiles(self):
+        merged = make_game(self.root / "merged", split=False)
+        library = self.root / "BBPort" / "custom-library"
+        library.mkdir(parents=True)
+        profile = write(library.parent / "mods.json", b'{"disabled":["old-seed"],"order":["old-seed"]}')
+        before = profile.read_bytes()
+        result = self.run_pipeline(runtime="bbport", game_folder=str(merged),
+                                   mods_folder=str(library), randomize_enemies=True)
+        self.assertEqual("bbport", result.runtime)
+        self.assertEqual(library, result.package_path.parent)
+        self.assertEqual("bbport", self.builds[-1].runtime)
+        receipt = verify_export(result.package_path, result.receipt_path,
+                                overlay_root=result.overlay_path)
+        self.assertEqual("BBPort", receipt["installation"]["manager"])
+        self.assertIn("automatically", result.activation_message())
+        self.assertEqual(before, profile.read_bytes())
+        second = self.run_pipeline(runtime="bbport", game_folder=str(merged),
+                                   mods_folder=str(library), randomize_enemies=True)
+        self.assertTrue(second.reused_existing)
+        self.assertEqual("bbport", second.runtime)
+        self.assertEqual(result.package_path, second.package_path)
+        self.assert_game_untouched()
+
+    def test_bbport_refuses_split_updates_and_writing_inside_game(self):
+        with self.assertRaisesRegex(SetupError, "merged Bloodborne"):
+            self.prepared(self.request(runtime="bbport"))
+        merged = make_game(self.root / "merged", split=False)
+        library = merged / "mods"
+        library.mkdir()
+        with self.assertRaisesRegex(SetupError, "game folder must be separate"):
+            self.prepared(self.request(runtime="bbport", game_folder=str(merged),
+                                       mods_folder=str(library)))
+
+    def test_bbport_reads_merged_base_and_ignores_unused_update_siblings(self):
+        write_sfo(self.base / "sce_sys/param.sfo", {"TITLE_ID": "CUSA03173", "APP_VER": "01.09"})
+        prepared = self.prepared(self.request(runtime="bbport"))
+        self.assertIsNone(prepared.folders.patch)
+        self.assertEqual(b"base gameparam", prepared.inputs.gameparam.read_bytes())
 
     def test_bbhost_prepares_isolated_run_without_exporting_to_mods(self):
         merged = make_game(self.root / "merged", split=False)
@@ -680,7 +752,8 @@ class PipelineTests(AppFixture):
         self.assertEqual(["frpg_sfxbnd_m24.ffxbnd.dcx", "frpg_sfxbnd_m29a.ffxbnd.dcx"],
                          staged["sfx"])
         self.assertEqual(["c2570.anibnd.dcx"], staged["chr"])
-        self.assertEqual(BossOptions(True, "good", False), self.builds[-1].boss_options)
+        self.assertEqual("custom", self.builds[-1].boss_options.pool)
+        self.assertEqual(21, len(self.builds[-1].boss_options.bosses))
         self.assertEqual(["keep.txt"], self.names(self.dirs.inputs))
         self.assertTrue(any("for boss shuffle" in line for line in self.lines))
         verify_export(result.package_path, result.receipt_path, overlay_root=result.overlay_path)

@@ -26,12 +26,11 @@ class LinkedHealthTests(unittest.TestCase):
                    ("shadows-of-yharnam", "ludwig", "m27_00_00_00.emevd.dcx.js",
                     "m34_00_00_00.emevd.dcx.js", patch_ludwig_at_shadows)]
         from tools.bb_enemizer.good_boss_pool import GOOD_ARENAS
-        from tools.bb_enemizer.boss_contracts import ARENAS
         # Gascoigne's Orphan adapter has its own specialized contract tests;
-        # this census covers reusable Orphan ports and the two Ludwig ports.
+        # this census covers reusable Orphan ports and every Ludwig port.
         expected = {(arena, 'orphan-of-kos') for arena in GOOD_ARENAS
                     if arena not in ('orphan-of-kos', 'father-gascoigne')}
-        expected |= {(arena.key, 'ludwig') for arena in ARENAS}
+        expected |= {(arena, 'ludwig') for arena in GOOD_ARENAS if arena != 'ludwig'}
         expected |= {('orphan-of-kos', 'ludwig'), ('shadows-of-yharnam', 'ludwig')}
         self.assertEqual(expected, {(arena, donor) for arena, donor, *_ in routes})
         self.assertEqual(len(expected), len(routes))
@@ -49,7 +48,12 @@ class LinkedHealthTests(unittest.TestCase):
                 self.assertIn(f"ChangeCharacterEnableState({phase}, Enabled);", health)
                 self.assertNotIn(f"ChangeCharacterEnableState({phase}, Disabled);", health)
                 self.assertIn(f"SetCharacterAIState({phase}, Disabled);", health)
-                self.assertLess(health.index(f"WaitFor(CharacterBackreadStatus({phase}));"),
+                waits = re.findall(r"WaitFor\(([^;]+)\);", health)
+                expected_waits = (f"CharacterBackreadStatus({phase})",
+                                  f"CharacterBackreadStatus({core}) && CharacterBackreadStatus({phase})")
+                backread_waits = [wait for wait in waits if wait in expected_waits]
+                self.assertEqual(1, len(backread_waits))
+                self.assertLess(health.index(f"WaitFor({backread_waits[0]});"),
                                 health.index("CreateReferredDamagePair("))
                 self.assertIn(f"SetCharacterGravity({phase}, Disabled);", health)
                 self.assertLess(health.index(f"SetCharacterGravity({phase}, Disabled);"),

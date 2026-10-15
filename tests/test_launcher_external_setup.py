@@ -78,6 +78,20 @@ class ExternalSetupTests(unittest.TestCase):
                 self.assertIn("game's live CUSA03173-mods overlay", problem)
                 self.assertIn(str(self.inactive), problem)
 
+    def test_cusa00900_overlay_is_derived_from_the_game_folder(self):
+        game = self.root / "eu" / "CUSA00900"
+        game.mkdir(parents=True)
+        overlay = game.with_name("CUSA00900-mods")
+        overlay.mkdir()
+        for chosen_game in (game, game.parent):
+            for selection in (overlay, overlay / "dvdroot_ps4", game.parent):
+                with self.subTest(game=chosen_game, selection=selection):
+                    problem = setup_problem(self.executable, selection, chosen_game)
+                    self.assertIn("game's live CUSA00900-mods overlay", problem)
+        self.assertIn("Do not choose the game's CUSA00900-mods overlay",
+                      setup_problem(self.executable, None, game))
+        self.assertIsNone(setup_problem(self.executable, self.inactive, game))
+
     def test_active_directory_and_packages_are_rejected(self):
         active = self.root / "BBLauncher" / ACTIVE_MODS_DIR_NAME
         active.mkdir()

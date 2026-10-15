@@ -33,7 +33,7 @@ class LateDonorExpansionTests(unittest.TestCase):
     def test_all_other_story_slots_are_eligible_without_identity_overrides(self):
         routes = good_boss_routes()
         self.assertEqual(27, len(self.recipes))
-        self.assertEqual(368, len(routes))
+        self.assertEqual(660, len(routes))
         self.assertEqual(14, len(DESTINATIONS['orphan-of-kos']))
         self.assertEqual(13, len(DESTINATIONS['lady-maria']))
         for donor in DESTINATIONS:

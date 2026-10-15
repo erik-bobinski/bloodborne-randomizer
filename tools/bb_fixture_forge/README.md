@@ -19,7 +19,6 @@ invented, so the fixtures can be produced fresh in CI without licensed content.
 The forge re-reads everything it writes before exiting.
 
 ```powershell
-dotnet run --project tools/bb_fixture_forge/BBFixtureForge.csproj -c Release `
-  -p:SoulsFormatsNextRoot=C:\path\to\SoulsFormatsNEXT -- `
+dotnet run --project tools/bb_fixture_forge/BBFixtureForge.csproj -c Release -- `
   work\fixtures --suppression-plan work\suppression-plan.json
 ```

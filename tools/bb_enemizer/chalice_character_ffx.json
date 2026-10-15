@@ -50179,6 +50179,10 @@
     "m22_00": {
       "file": "frpg_sfxbnd_m22_00.ffxbnd.dcx",
       "sha256": "31f2b584d42fae7d923f116083f6cc9a772efe86caa2d707a66db756bd41441f"
+    },
+    "m24": {
+      "file": "frpg_sfxbnd_m24.ffxbnd.dcx",
+      "sha256": "56103cdfe6b3f9298a32fc515be67c6117f555ae69cb87a8cbbb8bcba2abac99"
     }
   },
   "destinations": {
@@ -50223,13 +50227,28 @@
       "characters": [
         "c2160",
         "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
-      ]
+      ],
+      "character_bank_overrides": {
+        "c5040": {
+          "m29c": "m24"
+        }
+      },
+      "override_limit": "c5040 m29c required roots collide with preserved m24_00 variants; whole m29c is delivered unchanged through m24 area bank. Runtime precedence and recursive FXR dependencies remain unvalidated."
     },
     "ebrietas": {
       "bank": "m24_02",
       "characters": [
         "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     },
@@ -50308,66 +50327,132 @@
     "celestial-emissary": {
       "bank": "m24_02",
       "characters": [
+        "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     },
     "father-gascoigne": {
       "bank": "m24_01",
       "characters": [
+        "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     },
     "laurence": {
       "bank": "m34_00",
       "characters": [
+        "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     },
     "living-failures": {
       "bank": "m35_00",
       "characters": [
+        "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     },
     "ludwig": {
       "bank": "m34_00",
       "characters": [
+        "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     },
     "martyr-logarius": {
       "bank": "m25_00",
       "characters": [
+        "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     },
     "mergos-wet-nurse": {
       "bank": "m26_00",
       "characters": [
+        "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     },
     "micolash": {
       "bank": "m26_00",
       "characters": [
+        "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     },
     "moon-presence": {
       "bank": "m21_00",
       "characters": [
+        "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     },
     "shadows-of-yharnam": {
       "bank": "m27_00",
       "characters": [
+        "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     },
     "witch-of-hemwick": {
       "bank": "m22_00",
       "characters": [
+        "c2160",
+        "c3050",
+        "c3130",
+        "c5010",
+        "c5040",
+        "c5090",
         "c7500"
       ]
     }

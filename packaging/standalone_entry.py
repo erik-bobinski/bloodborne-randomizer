@@ -59,14 +59,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "--game-root",
         type=Path,
         required=True,
-        help="the Bloodborne game folder (CUSA03173), its dvdroot_ps4, or a folder "
-             "containing CUSA03173; a separate 1.09 update folder beside it "
-             "(CUSA03173-UPDATE or -patch) is read over the base game, as in the "
+        help="the Bloodborne game folder (CUSA03173 or CUSA00900), its dvdroot_ps4, "
+             "or a folder containing one of them; a separate 1.09 update folder beside "
+             "it (<game>-UPDATE or -patch) is read over the base game, as in the "
              "desktop app",
     )
     parser.add_argument("--seed", required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--runtime", choices=("shadps4", "bbhost"), default="shadps4",
+    parser.add_argument("--runtime", choices=("shadps4", "bbport", "bbhost"), default="shadps4",
                         help="target runtime for this package (default: shadps4)")
     parser.add_argument("--randomize-items", dest="randomize_items", action="store_true", default=True,
                         help="randomize item awards (default)")
@@ -85,9 +85,17 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--randomize-bosses", action="store_true",
                         help="shuffle bosses through the reviewed native encounter builder")
     parser.add_argument(
-        "--boss-pool", choices=("reviewed", "good"),
-        help="reviewed (default) or 'good': only the good bosses (experimental); "
-             "requires --randomize-bosses",
+        "--boss-pool", choices=("vanilla", "reviewed", "good", "custom"),
+        help="vanilla (default; 'reviewed' is the old name): the main game's bosses, "
+             "each once; 'custom': the bosses named by --bosses (experimental); "
+             "'good': custom with the Good preset. Requires --randomize-bosses",
+    )
+    parser.add_argument(
+        "--bosses",
+        help="custom pool: comma-separated boss names (for example "
+             "father-gascoigne,lady-maria) and/or presets (preset:main, preset:good, "
+             "preset:chalice, preset:all). With fewer bosses than arenas, bosses repeat. "
+             "Chalice Dungeon bosses support CUSA03173 and CUSA00900 1.09",
     )
     parser.add_argument(
         "--no-winter-lanterns", action="store_true",
@@ -136,6 +144,10 @@ def refuse_invalid_options(parser: argparse.ArgumentParser, args: argparse.Names
         parser.error("--no-winter-lanterns requires --randomize-enemies and --randomize-bosses")
     if args.boss_pool is not None and not args.randomize_bosses:
         parser.error(f"--boss-pool {args.boss_pool} requires --randomize-bosses")
+    if args.bosses is not None and args.boss_pool != "custom":
+        parser.error("--bosses requires --boss-pool custom")
+    if args.boss_pool == "custom" and not args.bosses:
+        parser.error("--boss-pool custom requires --bosses")
 
 
 def build_request(args: argparse.Namespace):
@@ -147,7 +159,9 @@ def build_request(args: argparse.Namespace):
         runtime=args.runtime,
         include_dlc=args.include_dlc, goal=args.goal,
         randomize_items=args.randomize_items,
-        randomize_enemies=args.randomize_enemies, boss_pool=args.boss_pool or "reviewed",
+        randomize_enemies=args.randomize_enemies,
+        boss_pool={None: "reviewed", "vanilla": "reviewed"}.get(args.boss_pool, args.boss_pool),
+        boss_selection=tuple((args.bosses or "").split(",")) if args.boss_pool == "custom" else (),
         randomize_bosses=args.randomize_bosses,
         no_winter_lanterns=args.no_winter_lanterns,
         enemy_rng_version=args.enemy_rng_version,
@@ -167,7 +181,9 @@ def run_build(args: argparse.Namespace, package_root: Path) -> int:
 
     from tools import build_standalone_randomizer as builder
     from tools.bb_standalone_app.install import require_separate
-    from tools.bb_standalone_app.pipeline import build_config, prepare_inputs, stage_sources
+    from tools.bb_standalone_app.pipeline import (
+        build_config, prepare_inputs, stage_sources, subprocess_runner,
+    )
 
     request = build_request(args)
     overrides = {name: _resolved(getattr(args, option)) for option, name in SOURCE_OVERRIDES
@@ -189,7 +205,7 @@ def run_build(args: argparse.Namespace, package_root: Path) -> int:
         sources = stage_sources(request, prepared.inputs, staging, print, supplied=overrides)
         config = build_config(request, prepared, output=output, **sources)
         config = replace(config, dotnet=_resolved(args.dotnet))
-        receipt = builder.build(config)
+        receipt = builder.build(config, runner=subprocess_runner(print))
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     print(f"Verified standalone overlay built: {config.output}")
@@ -198,13 +214,52 @@ def run_build(args: argparse.Namespace, package_root: Path) -> int:
     return 0
 
 
+def run_inspect(arguments: Sequence[str], package_root: Path) -> int:
+    """Print a shareable JSON compatibility report; never writes or builds.
+
+    Inspection accepts CUSA03173 and CUSA00900 at 01.09. It reports identity,
+    source hashes, the matching compatibility profile and a native
+    item-contract comparison.
+    """
+    import json
+
+    from tools.bb_standalone import StandaloneOptions
+    from tools.bb_standalone.inspection import inspect_with_native
+    from tools.build_standalone_randomizer import EnemyOptions
+
+    parser = argparse.ArgumentParser(prog="BloodborneRandomizer inspect")
+    parser.add_argument("--game-root", type=Path, required=True,
+                        help="the game directory, its dvdroot_ps4, or a parent containing one game")
+    parser.add_argument("--include-dlc", action="store_true")
+    parser.add_argument("--no-dlc-gear", action="store_true",
+                        help="exclude DLC weapons from the requested item options")
+    parser.add_argument("--randomize-enemies", action="store_true")
+    parser.add_argument("--expanded-coverage", action="store_true")
+    parser.add_argument("--item-writer", type=Path,
+                        help="development override for the read-only native inspector")
+    parser.add_argument("--dotnet", type=Path)
+    args = parser.parse_args(arguments)
+    report = inspect_with_native(
+        args.game_root,
+        item_options=StandaloneOptions(include_dlc=args.include_dlc,
+                                       include_dlc_gear=not args.no_dlc_gear),
+        enemy_options=EnemyOptions(enabled=args.randomize_enemies,
+                                   expanded_coverage=args.expanded_coverage),
+        writer=args.item_writer or package_root / "tools" / "BBStandaloneItemWriter.exe",
+        dotnet=args.dotnet)
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
 def _print_help() -> None:
     print(
         "BloodborneRandomizer commands:\n"
+        "  inspect Read installation identity and compatibility without writes.\n"
         "  build   Generate a verified standalone item/enemy/boss overlay.\n"
-        "  export  Export an overlay as an inactive BBLauncher directory or ZIP.\n"
+        "  export  Export an overlay as a BBLauncher/BBPort directory or ZIP.\n"
         "  verify  Verify an exported directory or ZIP and its receipt.\n"
-        "  gui     Open the desktop app (also the default with no command).\n\n"
+        "  track   Open the read-only tracker for a randomized seed.\n"
+        "  gui    Open the desktop app (also the default with no command).\n\n"
         "Run BloodborneRandomizer <command> --help for command options."
     )
 
@@ -213,6 +268,9 @@ def main(
     argv: Sequence[str] | None = None, *, package_root: Path | None = None
 ) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments[:1] == ["--internal-gui-native-regression"]:
+        from tools.packaged_native_probe import main as native_probe_main
+        return native_probe_main(arguments[1:], package_root or application_root())
     if arguments[:1] == ["--internal-enemy-planner"]:
         from tools.bb_enemizer.cli import main as planner_main
 
@@ -236,6 +294,12 @@ def main(
     if arguments[0] in ("-h", "--help"):
         _print_help()
         return 0
+    if arguments[0] == "track":
+        from tools.bb_standalone_app.track import main as track_main
+
+        return track_main(arguments[1:], package_root=package_root or application_root())
+    if arguments[0] == "inspect":
+        return run_inspect(arguments[1:], package_root or application_root())
     if arguments[0] in ("export", "verify"):
         from tools.export_standalone_mod import main as export_main
 

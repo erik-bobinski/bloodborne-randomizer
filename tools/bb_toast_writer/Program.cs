@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using SoulsFormats;
+using BBFormats;
 
 if (args.Length != 8 || (args[6] != "--probe-confirmed" && args[6] != "--canary") || args[7] != "--apply")
 {
@@ -59,113 +59,83 @@ return 0;
 
 static void WriteGameparam(ToastPlan plan, string inputPath, string paramdefPath, string outputPath)
 {
-    BND4 game = BND4.Read(inputPath);
-    BND4 defs = BND4.Read(paramdefPath);
-    BinderFile goodsFile = RequireSingleFile(game, "EquipParamGoods.param");
-    BinderFile lotsFile = RequireSingleFile(game, "ItemLotParam.param");
-    PARAM goods = PARAM.Read(goodsFile.Bytes);
-    PARAM lots = PARAM.Read(lotsFile.Bytes);
-    PARAMDEF goodsDef = ReadMatchingDefinition(defs, goods);
-    PARAMDEF lotsDef = ReadMatchingDefinition(defs, lots);
-    goods.ApplyParamdef(goodsDef);
-    lots.ApplyParamdef(lotsDef);
-    PARAM.Row source = goods.Rows.SingleOrDefault(row => row.ID == plan.SourceGoodsId)
+    Bnd4 game = Bnd4.Read(inputPath);
+    Bnd4 defs = Bnd4.Read(paramdefPath);
+    ParamTable goods = ParamTable.Open(game, defs, "EquipParamGoods.param");
+    ParamTable lots = ParamTable.Open(game, defs, "ItemLotParam.param");
+    ParamRow source = goods.RowOrNull(plan.SourceGoodsId)
         ?? throw new InvalidDataException("EquipParamGoods has no Blood Vial row 1000");
-    if (goods.Rows.Any(row => row.ID is >= 900000 and <= 900999))
+    if (goods.Rows.Any(row => row.Id is >= 900000 and <= 900999))
         throw new InvalidDataException("claimed toast goods range collides with the input gameparam");
 
     foreach (ToastEntry entry in plan.Entries)
     {
-        var clone = new PARAM.Row(source) { ID = entry.GoodsId, Name = entry.DisplayName };
+        ParamRow clone = source.Clone(entry.GoodsId, entry.DisplayName);
         // The source row is the non-modal, stackable Vial shape. These are the
         // two safety-critical fields; refuse drift instead of inheriting hope.
-        if (Convert.ToInt32(RequireCell(clone, "yesNoDialogMessageId").Value) != 0
-            || Convert.ToByte(RequireCell(clone, "isOnlyOne").Value) != 0)
+        if (Convert.ToInt32(RequireCell(goods, clone, "yesNoDialogMessageId")) != 0
+            || Convert.ToByte(RequireCell(goods, clone, "isOnlyOne")) != 0)
             throw new InvalidDataException("Blood Vial clone source is no longer non-modal/stackable");
         goods.Rows.Add(clone);
 
-        PARAM.Row lot = lots.Rows.SingleOrDefault(row => row.ID == entry.ItemLotId)
+        ParamRow lot = lots.RowOrNull(entry.ItemLotId)
             ?? throw new InvalidDataException($"missing ItemLotParam row {entry.ItemLotId}");
         List<int> slots = Enumerable.Range(1, 8).Where(slot =>
-            Convert.ToInt32(RequireCell(lot, $"lotItemCategory{slot:00}").Value) == 4
-            && Convert.ToInt32(RequireCell(lot, $"lotItemId{slot:00}").Value) == plan.SourceGoodsId
+            Convert.ToInt32(RequireCell(lots, lot, $"lotItemCategory{slot:00}")) == 4
+            && Convert.ToInt32(RequireCell(lots, lot, $"lotItemId{slot:00}")) == plan.SourceGoodsId
         ).ToList();
         if (slots.Count != 1)
             throw new InvalidDataException(
                 $"lot {entry.ItemLotId} has {slots.Count} Blood Vial placeholder slots, expected one");
-        RequireCell(lot, $"lotItemId{slots[0]:00}").Value = entry.GoodsId;
+        lots[lot, $"lotItemId{slots[0]:00}"] = entry.GoodsId;
     }
-    goodsFile.Bytes = goods.Write();
-    lotsFile.Bytes = lots.Write();
+    goods.Save();
+    lots.Save();
     Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
     game.Write(outputPath);
 }
 
 static void WriteMessageBinder(ToastPlan plan, string inputPath, string outputPath)
 {
-    BND4 binder = BND4.Read(inputPath);
-    BinderFile namesFile = RequireSingleFile(binder, "アイテム名.fmg");
-    FMG names = FMG.Read(namesFile.Bytes);
-    if (names.Entries.Any(entry => entry.ID is >= 900000 and <= 900999))
+    Bnd4 binder = Bnd4.Read(inputPath);
+    Bnd4File namesFile = binder.SingleBySuffix("アイテム名.fmg");
+    Fmg names = Fmg.Read(namesFile.Data);
+    if (names.Entries.Keys.Any(id => id is >= 900000 and <= 900999))
         throw new InvalidDataException("claimed toast FMG range collides with item names");
     foreach (ToastEntry entry in plan.Entries)
         names[entry.GoodsId] = entry.DisplayName;
-    namesFile.Bytes = names.Write();
+    namesFile.Data = names.Write();
     Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
     binder.Write(outputPath);
 }
 
 static void Verify(ToastPlan plan, string gameparamPath, string paramdefPath, string msgbndPath)
 {
-    BND4 game = BND4.Read(gameparamPath);
-    BND4 defs = BND4.Read(paramdefPath);
-    PARAM goods = PARAM.Read(RequireSingleFile(game, "EquipParamGoods.param").Bytes);
-    PARAM lots = PARAM.Read(RequireSingleFile(game, "ItemLotParam.param").Bytes);
-    goods.ApplyParamdef(ReadMatchingDefinition(defs, goods));
-    lots.ApplyParamdef(ReadMatchingDefinition(defs, lots));
-    FMG names = FMG.Read(RequireSingleFile(BND4.Read(msgbndPath), "アイテム名.fmg").Bytes);
+    Bnd4 game = Bnd4.Read(gameparamPath);
+    Bnd4 defs = Bnd4.Read(paramdefPath);
+    ParamTable goods = ParamTable.Open(game, defs, "EquipParamGoods.param");
+    ParamTable lots = ParamTable.Open(game, defs, "ItemLotParam.param");
+    Fmg names = Fmg.Read(Bnd4.Read(msgbndPath).SingleBySuffix("アイテム名.fmg").Data);
     foreach (ToastEntry entry in plan.Entries)
     {
-        PARAM.Row row = goods.Rows.SingleOrDefault(row => row.ID == entry.GoodsId)
+        ParamRow row = goods.RowOrNull(entry.GoodsId)
             ?? throw new InvalidDataException($"output omitted goods {entry.GoodsId}");
-        if (Convert.ToInt32(RequireCell(row, "yesNoDialogMessageId").Value) != 0
-            || Convert.ToByte(RequireCell(row, "isOnlyOne").Value) != 0)
+        if (Convert.ToInt32(RequireCell(goods, row, "yesNoDialogMessageId")) != 0
+            || Convert.ToByte(RequireCell(goods, row, "isOnlyOne")) != 0)
             throw new InvalidDataException($"goods {entry.GoodsId} is not a safe popup dummy");
         if (names[entry.GoodsId] != entry.DisplayName)
             throw new InvalidDataException($"FMG omitted or changed goods {entry.GoodsId}");
-        PARAM.Row lot = lots.Rows.Single(row => row.ID == entry.ItemLotId);
+        ParamRow lot = lots.Row(entry.ItemLotId);
         if (!Enumerable.Range(1, 8).Any(slot =>
-            Convert.ToInt32(RequireCell(lot, $"lotItemCategory{slot:00}").Value) == 4
-            && Convert.ToInt32(RequireCell(lot, $"lotItemId{slot:00}").Value) == entry.GoodsId))
+            Convert.ToInt32(RequireCell(lots, lot, $"lotItemCategory{slot:00}")) == 4
+            && Convert.ToInt32(RequireCell(lots, lot, $"lotItemId{slot:00}")) == entry.GoodsId))
             throw new InvalidDataException($"lot {entry.ItemLotId} does not award goods {entry.GoodsId}");
     }
 }
 
-static BinderFile RequireSingleFile(BND4 binder, string suffix)
-{
-    List<BinderFile> matches = binder.Files.Where(file => file.Name is not null
-        && file.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)).ToList();
-    if (matches.Count != 1)
-        throw new InvalidDataException($"expected one binder file ending {suffix}, found {matches.Count}");
-    return matches[0];
-}
-
-static PARAMDEF ReadMatchingDefinition(BND4 binder, PARAM param)
-{
-    List<PARAMDEF> candidates = binder.Files
-        .Where(file => file.Name is not null && file.Name.EndsWith(".paramdef", StringComparison.OrdinalIgnoreCase))
-        .Select(file => PARAMDEF.Read(file.Bytes))
-        .Where(definition => definition.ParamType == param.ParamType
-            && definition.DataVersion == param.ParamdefDataVersion
-            && (param.DetectedSize == -1 || definition.GetRowSize() == param.DetectedSize))
-        .ToList();
-    if (candidates.Count != 1)
-        throw new InvalidDataException($"expected one matching PARAMDEF for {param.ParamType}, found {candidates.Count}");
-    return candidates[0];
-}
-
-static PARAM.Cell RequireCell(PARAM.Row row, string name) => row[name]
-    ?? throw new InvalidDataException($"row {row.ID} has no field {name}");
+static object RequireCell(ParamTable table, ParamRow row, string name) => table.Has(name)
+    ? table[row, name]
+    : throw new InvalidDataException($"row {row.Id} has no field {name}");
 
 sealed record ToastPlan(
     [property: JsonPropertyName("format")] string Format,

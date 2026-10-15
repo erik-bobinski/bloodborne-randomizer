@@ -34,14 +34,14 @@ It runs entirely on your PC: no Archipelago, no server, no internet connection, 
 [*][b]Item randomizer[/b]: item pickups and other item awards are shuffled across the game. Progression items are only placed where you can reach them, and every seed is checked to be completable for the ending you chose before anything is written.
 [*][b]Options[/b]: the ending that completes the run (Childhood's Beginning, Yharnam Sunrise or Honoring Wishes), and The Old Hunters item locations. Every seed uses the full item pool.
 [*][b]Enemy randomizer[/b] (optional): ordinary enemies are swapped across every placement the randomizer can change, each scaled to the area it now stands in. One seed drives every selected category.
-[*][b]Boss shuffle[/b] (independently selectable, [b]experimental[/b]): changes which boss you fight in which arena. Choose the "Reviewed" pool or the experimental "Only the good bosses" pool, Items, ordinary enemies and bosses can be selected independently, including a Bosses only preset. No Winter Lanterns is an optional ordinary-enemy setting.
+[*][b]Boss shuffle[/b] (independently selectable, [b]experimental[/b]): changes which boss you fight in which arena. Choose "Vanilla bosses" (the main game's bosses, each once) or the experimental "Choose bosses": pick any of 28 bosses, Chalice Dungeon bosses included, and they repeat to fill all 21 arenas if you pick fewer. Items, ordinary enemies and bosses can be selected independently, including a Bosses only preset. No Winter Lanterns is an optional ordinary-enemy setting.
 [*][b]Same seed, same result[/b]: the same seed and options always build the same package, so you can share seeds.
 [*][b]Safe[/b]: it reads your game files and never modifies them, never activates a mod, never starts the game and never touches saves. Every build and export is verified before it is reported as done.
 [*]A desktop app, plus a command line ([i]build[/i], [i]export[/i], [i]verify[/i]) for scripted use.
 [/list]
 
 [size=4][b]Boss shuffle status[/b][/size]
-Boss shuffle is experimental: a shuffled fight may be broken or unwinnable. If one is, rebuild with another seed or turn bosses off, and report the seed, options and log. Gehrman stays unchanged and is excluded as a replacement. The One Reborn is excluded as a replacement everywhere; Reviewed mode leaves his encounter unchanged (20 randomized arenas), while Only the good bosses replaces his arena with another donor (21 families and arenas). Oversized bosses cannot replace Micolash; Blood-starved Beast remains eligible.
+Boss shuffle is experimental: a shuffled fight may be broken or unwinnable. If one is, rebuild with another seed or turn bosses off, and report the seed, options and log. Gehrman stays unchanged and is excluded as a replacement. The One Reborn is excluded as a replacement everywhere; Vanilla bosses leaves his encounter unchanged (20 randomized arenas), while Choose bosses fills his arena too (21 arenas). Oversized bosses cannot replace Micolash; Blood-starved Beast remains eligible.
 
 [size=4][b]Requirements[/b][/size]
 [list]
@@ -87,7 +87,7 @@ Boss shuffle is experimental. Rebuild with another seed (or with enemies and bos
 [size=4][b]Known limitations[/b][/size]
 [list]
 [*]Windows x64 only; Bloodborne CUSA03173 v1.09 on shadPS4 through BBLauncher only.
-[*]Boss shuffle and "Only the good bosses" are experimental.
+[*]Boss shuffle and "Choose bosses" are experimental.
 [*]Hunter's Dream / bbhost composition is experimental and unverified; no companion binary is included. This release supports shadPS4 through BBLauncher. bbhost support is planned separately.
 [*]Item placement is a local single-player fill: no item tracker and no hints.
 [*]Some events stay as they are: the Forbidden Woods password and the Moon Presence ending are fixed progression.
@@ -96,10 +96,10 @@ Boss shuffle is experimental. Rebuild with another seed (or with enemies and bos
 [/list]
 
 [size=4][b]Source, licenses and verification[/b][/size]
-The randomizer's source, release notes, checksums and build-provenance attestations are on GitHub. [url=https://github.com/4laric/bb-archipelago]Source repository[/url] and [url=https://github.com/4laric/bb-archipelago/releases]releases[/url]. The included native writers use SoulsFormatsNEXT (GPL-3.0); see [i]LICENSING.md[/i] in the download.
+The randomizer's source, release notes, checksums and build-provenance attestations are on GitHub. [url=https://github.com/4laric/bb-archipelago]Source repository[/url] and [url=https://github.com/4laric/bb-archipelago/releases]releases[/url]. See [i]LICENSING.md[/i] in the download.
 
 [size=4][b]Credits[/b][/size]
-SoulsFormatsNEXT, Python, PyInstaller and .NET. See the included LICENSING.md and third-party notices for component licenses.
+Python, PyInstaller and .NET. See the included LICENSING.md and third-party notices for component licenses.
 
 ```
 
@@ -109,9 +109,8 @@ SoulsFormatsNEXT, Python, PyInstaller and .NET. See the included LICENSING.md an
   checks, verification, determinism, no network, no save writes). It makes no
   gameplay-testing claims. Add any only after the release-candidate playtest.
 - Factual third-party components in the download, for your credits and
-  permissions: SoulsFormatsNEXT (GPL-3.0, linked by the two native writers),
-  the Python runtime and the PyInstaller bootloader (the two executables),
-  and the .NET runtime (self-contained in the native writers).
+  permissions: the Python runtime and the PyInstaller bootloader (the two
+  executables), and the .NET runtime (self-contained in the native writers).
 - Set Nexus upload/modification/asset permissions consistently with LICENSE
   and LICENSING.md. Confirm final signing status from the release artifact.
 - bbhost runtime validation is future work and does not block this shadPS4 release.

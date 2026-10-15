@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using SoulsFormats;
+using BBFormats;
 
 // Native application of reviewed, compiler-produced encounter edits.  The
 // manifest is evidence for one or more exact event replacements; it is never
@@ -26,35 +26,21 @@ internal static class BossEncounter
 
     static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     static void Need(bool condition, string reason) { if (!condition) throw new InvalidDataException(reason); }
-    static EMEVD.Event Event(EMEVD file, long id) {
-        var matches = file.Events.Where(e => e.ID == id).ToList();
+    static EmevdEvent Event(Emevd file, long id) {
+        var matches = file.Events.Where(e => e.Id == id).ToList();
         Need(matches.Count == 1, $"missing or ambiguous encounter event {id}");
         return matches[0];
     }
-    static void RequireUniqueIds(EMEVD file, string role) =>
-        Need(file.Events.Select(e => e.ID).Distinct().Count() == file.Events.Count,
+    static void RequireUniqueIds(Emevd file, string role) =>
+        Need(file.Events.Select(e => e.Id).Distinct().Count() == file.Events.Count,
             $"duplicate {role} event IDs");
     static void RequireHash(string hash, string what) =>
         Need(hash.Length == 64 && hash.All(c => char.IsAsciiHexDigit(c) && !char.IsUpper(c)),
             $"invalid {what} SHA256");
 
-    internal static string Fingerprint(EMEVD.Event e) {
-        using var digest = SHA256.Create();
-        using var data = new MemoryStream();
-        using var writer = new BinaryWriter(data);
-        writer.Write(e.ID);
-        writer.Write((int)e.RestBehavior);
-        foreach (var instruction in e.Instructions) {
-            writer.Write(instruction.Bank); writer.Write(instruction.ID); writer.Write(instruction.ArgData.Length);
-            writer.Write(instruction.ArgData); writer.Write(instruction.Layer.GetValueOrDefault(uint.MaxValue));
-        }
-        foreach (var parameter in e.Parameters) {
-            writer.Write(parameter.InstructionIndex); writer.Write(parameter.TargetStartByte);
-            writer.Write(parameter.SourceStartByte); writer.Write(parameter.ByteCount); writer.Write(parameter.UnkID);
-        }
-        writer.Flush();
-        return Convert.ToHexString(digest.ComputeHash(data.ToArray())).ToLowerInvariant();
-    }
+    // One implementation of the binary event fingerprint, shared with the
+    // native event writer; reviewed compiled-event pins depend on it.
+    internal static string Fingerprint(EmevdEvent e) => NativeEvents.Fingerprint(e);
 
     internal static void Validate(Encounter encounter) {
         string destination = encounter.DestinationEventFile ?? throw new InvalidDataException("missing destination event filename");
@@ -92,46 +78,47 @@ internal static class BossEncounter
         }
     }
 
-    // BB EMEDF 4[0] (CharacterDead) and 3[0] (EventFlag), MAIN condition.
+    // BB EMEDF 4[0] (CharacterDead) and 3[0] (EventFlag), same condition register.
     // Replace only the combat predicate. Every reward/progression instruction,
     // condition index, branch offset, parameter and event property stays exact.
-    internal static void ValidateTerminal(EMEVD.Event original, EMEVD.Event replacement, TerminalPredicate terminal) {
-        Need(original.ID == terminal.EventId && replacement.ID == terminal.EventId,
+    internal static void ValidateTerminal(EmevdEvent original, EmevdEvent replacement, TerminalPredicate terminal) {
+        Need(original.Id == terminal.EventId && replacement.Id == terminal.EventId,
             "terminal event identity mismatch");
         byte[] death = new byte[12];
         BitConverter.GetBytes(terminal.OriginalActor).CopyTo(death, 4); death[8] = 1;
         byte[] flag = new byte[8]; flag[1] = 1;
         BitConverter.GetBytes((uint)terminal.BridgeEventId).CopyTo(flag, 4);
         var matches = original.Instructions.Select((instruction, index) => (instruction, index))
-            .Where(pair => pair.instruction.Bank == 4 && pair.instruction.ID == 0
-                   && pair.instruction.ArgData.SequenceEqual(death)).ToList();
+            .Where(pair => pair.instruction.Bank == 4 && pair.instruction.Id == 0
+                   && pair.instruction.Args.Length == death.Length
+                   && pair.instruction.Args.Skip(1).SequenceEqual(death.Skip(1))).ToList();
         Need(matches.Count == 1 && original.Instructions.Count == replacement.Instructions.Count,
-            "terminal requires one exact MAIN character-death predicate");
+            "terminal requires one exact character-death predicate");
         int at = matches[0].index;
+        flag[0] = matches[0].instruction.Args[0];
         var changed = replacement.Instructions[at];
-        Need(changed.Bank == 3 && changed.ID == 0 && changed.ArgData.SequenceEqual(flag)
-             && changed.Layer == matches[0].instruction.Layer,
+        // Bloodborne instructions carry no layers, so there is no layer to compare.
+        Need(changed.Bank == 3 && changed.Id == 0 && changed.Args.SequenceEqual(flag),
             "terminal replacement must wait for its declared bridge flag");
-        var isolated = new EMEVD(EMEVD.Game.Bloodborne); isolated.Events.Add(replacement);
-        var restored = EMEVD.Read(isolated.Write()).Events.Single();
+        var isolated = new Emevd(); isolated.Events.Add(replacement);
+        var restored = Emevd.Read(isolated.Write()).Events.Single();
         restored.Instructions[at] = matches[0].instruction;
         Need(Fingerprint(restored) == Fingerprint(original), "terminal changed non-predicate progression");
     }
 
-    internal static byte[] Merge(EMEVD original, EMEVD compiled, Encounter encounter) {
+    // Both files are Bloodborne by construction: the reader accepts only that layout.
+    internal static byte[] Merge(Emevd original, Emevd compiled, Encounter encounter) {
         Validate(encounter);
-        Need(original.Format == EMEVD.Game.Bloodborne && compiled.Format == EMEVD.Game.Bloodborne,
-            "boss encounter requires Bloodborne events");
         RequireUniqueIds(original, "original");
         RequireUniqueIds(compiled, "compiled");
-        var originalIds = original.Events.Select(e => e.ID).ToList();
+        var originalIds = original.Events.Select(e => e.Id).ToList();
         var added = encounter.AddedEventIds ?? [];
         Need(added.All(id => !originalIds.Contains(id)), "added event already exists in original");
-        Need(compiled.Events.Select(e => e.ID).ToHashSet().SetEquals(originalIds.Concat(added)),
+        Need(compiled.Events.Select(e => e.Id).ToHashSet().SetEquals(originalIds.Concat(added)),
             "compiled event set differs from original plus declared additions");
-        Need(compiled.Events.Where(e => originalIds.Contains(e.ID)).Select(e => e.ID).SequenceEqual(originalIds),
+        Need(compiled.Events.Where(e => originalIds.Contains(e.Id)).Select(e => e.Id).SequenceEqual(originalIds),
             "compiled original event order differs");
-        var before = original.Events.ToDictionary(e => e.ID, Fingerprint);
+        var before = original.Events.ToDictionary(e => e.Id, Fingerprint);
         foreach (long id in encounter.ProtectedCompletionEventIds) Event(original, id);
         foreach (long id in encounter.ChangedEventIds) {
             var replacement = Event(compiled, id);
@@ -147,20 +134,20 @@ internal static class BossEncounter
 
         // Reading the original serialization creates an isolated mutable copy;
         // a validation failure cannot alter the caller's loaded source event.
-        var merged = EMEVD.Read(original.Write());
+        var merged = EventAccess.Copy(original);
         foreach (long id in encounter.ChangedEventIds)
-            merged.Events[merged.Events.FindIndex(e => e.ID == id)] = Event(compiled, id);
+            merged.Events[merged.Events.FindIndex(e => e.Id == id)] = Event(compiled, id);
         foreach (long id in added.OrderBy(id => id)) merged.Events.Add(Event(compiled, id));
-        byte[] bytes = merged.Write();
-        var check = EMEVD.Read(bytes);
-        Need(check.Events.Select(e => e.ID).SequenceEqual(originalIds.Concat(added.OrderBy(id => id))),
+        byte[] bytes = EventAccess.Bytes(merged);
+        var check = Emevd.ReadFile(bytes);
+        Need(check.Events.Select(e => e.Id).SequenceEqual(originalIds.Concat(added.OrderBy(id => id))),
             "persisted event identity or order differs from reviewed output");
         Need(check.LinkedFileOffsets.SequenceEqual(original.LinkedFileOffsets)
-             && check.StringData.SequenceEqual(original.StringData), "event link/string data changed");
+             && check.Strings.SequenceEqual(original.Strings), "event link/string data changed");
         foreach (var e in check.Events) {
-            string expected = encounter.CompiledEventFingerprints.TryGetValue(e.ID, out var replacement)
-                ? replacement : before[e.ID];
-            Need(Fingerprint(e) == expected, $"persisted encounter event verification failed: {e.ID}");
+            string expected = encounter.CompiledEventFingerprints.TryGetValue(e.Id, out var replacement)
+                ? replacement : before[e.Id];
+            Need(Fingerprint(e) == expected, $"persisted encounter event verification failed: {e.Id}");
         }
         foreach (long id in encounter.ProtectedCompletionEventIds.Except((encounter.TerminalPredicates ?? []).Select(t => t.EventId)))
             Need(Fingerprint(Event(check, id)) == before[id], $"protected completion event changed: {id}");
@@ -170,9 +157,9 @@ internal static class BossEncounter
     }
 
     internal static int Inspect(string path) {
-        var file = EMEVD.Read(path);
+        var file = Emevd.Read(path);
         RequireUniqueIds(file, "compiled");
-        Console.WriteLine(JsonSerializer.Serialize(file.Events.ToDictionary(e => e.ID, Fingerprint), Json));
+        Console.WriteLine(JsonSerializer.Serialize(file.Events.ToDictionary(e => e.Id, Fingerprint), Json));
         return 0;
     }
 
@@ -317,7 +304,7 @@ internal static class BossEncounter
             byte[] originalBytes = File.ReadAllBytes(originalPath);
             Need(Hash(originalBytes) == encounter.OriginalEventSha256,
                 "unsupported original event binary " + encounter.DestinationEventFile);
-            prepared.Add((encounter, Merge(EMEVD.Read(originalBytes), EMEVD.Read(compiledPath), encounter)));
+            prepared.Add((encounter, Merge(Emevd.ReadFile(originalBytes), Emevd.Read(compiledPath), encounter)));
         }
 
         Directory.CreateDirectory(parent);

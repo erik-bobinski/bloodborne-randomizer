@@ -51,3 +51,29 @@ def preflight(repository: Path, tier: str):
         if present:
             raise ValueError("Public tests require a clean source export without private inputs: "
                              + ", ".join(present))
+
+
+def select_environment(suite, environment, manifest=None):
+    """Partition public tests using reviewed dependency IDs, never runtime skips."""
+    if environment not in ("all", "shared", "ap"):
+        raise ValueError(f"Unknown test environment: {environment}")
+    if environment == "all":
+        return suite, []
+    manifest = manifest or Path(__file__).with_name("ap_test_selection.txt")
+    rows = [line.split("#", 1)[0].strip() for line in manifest.read_text(encoding="utf-8").splitlines()]
+    rows = [row for row in rows if row]
+    if not rows or len(rows) != len(set(rows)):
+        raise ValueError("AP selection manifest is empty or contains duplicate IDs")
+    tests = list(flatten(suite))
+    ids = [test.id() for test in tests]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Duplicate collected test IDs")
+    stale = set(rows) - set(ids)
+    if stale:
+        raise ValueError("AP selection IDs did not name collected public tests: " + ", ".join(sorted(stale)))
+    ap = set(rows)
+    selected = [test for test in tests if (test.id() in ap) == (environment == "ap")]
+    excluded = [test.id() for test in tests if (test.id() in ap) != (environment == "ap")]
+    if not selected:
+        raise ValueError(f"No tests selected for {environment} environment")
+    return unittest.TestSuite(selected), excluded

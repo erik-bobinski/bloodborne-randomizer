@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 internal static class BossActorTests
 {
@@ -13,73 +13,67 @@ internal static class BossActorTests
             try { action(); throw new Exception("expected actor refusal: " + fragment); }
             catch (InvalidDataException error) { Need(error.Message.Contains(fragment)); }
         }
-        void SetGeneratorNames(MSBB.Event.Generator generator, string[] parts, string[] points) {
-            var type = typeof(MSBB.Event.Generator);
-            type.GetProperty(nameof(MSBB.Event.Generator.SpawnPartNames))!.GetSetMethod(true)!.Invoke(generator, [parts]);
-            type.GetProperty(nameof(MSBB.Event.Generator.SpawnPointNames))!.GetSetMethod(true)!.Invoke(generator, [points]);
-        }
         string root = Path.Combine(Path.GetTempPath(), "bb-boss-actor-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try {
             string source = Path.Combine(root, "source"), destination = Path.Combine(root, "destination");
             Directory.CreateDirectory(source); Directory.CreateDirectory(destination);
-            var donorMap = new MSBB(); donorMap.Models.Enemies.Add(new MSBB.Model.Enemy { Name = "c9000", SibPath = "" });
-            donorMap.Parts.Enemies.Add(new MSBB.Part.Enemy { Name = "anchor", EntityID = 100, Position = new Vector3(10, 0, 10), Rotation = new Vector3(0, 15, 0) });
-            var donor = new MSBB.Part.Enemy { Name = "donor", EntityID = 101, ModelName = "c9000", NPCParamID = 90, ThinkParamID = 91, CharaInitID = 92,
-                TalkID = 93, UnkT18 = 94, InitAnimID = 95, DamageAnimID = 96, Position = new Vector3(12, 0, 13), Rotation = new Vector3(0, 30, 0) };
-            donorMap.Parts.Enemies.Add(donor);
-            donorMap.Parts.DummyEnemies.Add(new MSBB.Part.DummyEnemy { Name = "dummy_donor", EntityID = 102, ModelName = "c9000", NPCParamID = 90, ThinkParamID = 91, CharaInitID = 92,
-                TalkID = 193, UnkT18 = 194, InitAnimID = 195, DamageAnimID = 196, Position = new Vector3(11, 0, 10), Rotation = new Vector3(0, .2f, 0) });
-            donorMap.Regions.Regions.Add(new MSBB.Region { Name = "source_spawn", EntityID = 110, Position = new Vector3(10, 0, 13) });
-            var sourceGenerator = new MSBB.Event.Generator { Name = "source_gen", EventID = 400, EntityID = 401, PartName = "donor", RegionName = "source_spawn",
-                MaxNum = 4, GenType = 2, LimitNum = 3, MinGenNum = 1, MaxGenNum = 2, InitialSpawnCount = 1 };
-            SetGeneratorNames(sourceGenerator, ["donor", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
-                ["source_spawn", "", "", "", "", "", "", ""]);
-            donorMap.Events.Generators.Add(sourceGenerator);
-            donorMap.Write(Path.Combine(source, "m23_00_00_00.msb"));
+            var donorMap = new Msbb(); Syn.Model(donorMap, MsbPartType.Enemy, "c9000");
+            Syn.Enemy(donorMap, "anchor", 100, position: new Vector3(10, 0, 10), rotation: new Vector3(0, 15, 0));
+            Syn.Enemy(donorMap, "donor", 101, "c9000", new Vector3(12, 0, 13), new Vector3(0, 30, 0), npc: 90, think: 91, chara: 92,
+                talk: 93, unkT18: 94, initAnim: 95, damageAnim: 96);
+            Syn.Enemy(donorMap, "dummy_donor", 102, "c9000", new Vector3(11, 0, 10), new Vector3(0, .2f, 0), dummy: true, npc: 90, think: 91, chara: 92,
+                talk: 193, unkT18: 194, initAnim: 195, damageAnim: 196);
+            Syn.Region(donorMap, "source_spawn", 110, new Vector3(10, 0, 13));
+            Syn.Generator(donorMap, "source_gen", 400, 401, "donor", "source_spawn", maxNum: 4, genType: 2, limitNum: 3, minGenNum: 1, maxGenNum: 2,
+                initialSpawnCount: 1, spawnParts: ["donor"], spawnPoints: ["source_spawn"]);
+            MapAccess.Save(donorMap, Path.Combine(source, "m23_00_00_00.msb"));
 
-            var targetMap = new MSBB(); targetMap.Models.Enemies.Add(new MSBB.Model.Enemy { Name = "c1000", SibPath = "" });
-            targetMap.Parts.Collisions.Add(new MSBB.Part.Collision { Name = "h0000" });
-            var anchor = new MSBB.Part.Enemy { Name = "target_anchor", EntityID = 200, ModelName = "c1000", Position = new Vector3(50, 0, 40), Rotation = new Vector3(0, 105, 0),
-                CollisionName = "h0000", TalkID = 1, UnkT18 = 2, InitAnimID = 3, DamageAnimID = 4 };
-            anchor.DrawGroups[0] = 7; anchor.DispGroups[0] = 8; anchor.BackreadGroups[0] = 9; targetMap.Parts.Enemies.Add(anchor);
-            targetMap.Regions.Regions.Add(new MSBB.Region { Name = "target_spawn", EntityID = 210, Position = new Vector3(55, 0, 40) });
-            var existing = new MSBB.Event.Generator { Name = "existing_gen", EventID = 300, EntityID = 301, MaxNum = 1 };
-            targetMap.Events.Generators.Add(existing);
-            targetMap.Write(Path.Combine(destination, "m24_01_00_00.msb"));
+            var targetMap = new Msbb(); Syn.Model(targetMap, MsbPartType.Enemy, "c1000");
+            Syn.Collision(targetMap, "h0000");
+            var anchor = Syn.Enemy(targetMap, "target_anchor", 200, "c1000", new Vector3(50, 0, 40), new Vector3(0, 105, 0),
+                collision: "h0000", talk: 1, unkT18: 2, initAnim: 3, damageAnim: 4);
+            anchor.DrawGroups = [7, ..anchor.DrawGroups[1..]]; anchor.DisplayGroups = [8, ..anchor.DisplayGroups[1..]]; anchor.BackreadGroups = [9, ..anchor.BackreadGroups[1..]];
+            Syn.Region(targetMap, "target_spawn", 210, new Vector3(55, 0, 40));
+            Syn.Generator(targetMap, "existing_gen", 300, 301, maxNum: 1);
+            MapAccess.Save(targetMap, Path.Combine(destination, "m24_01_00_00.msb"));
+            var targetRead = Msbb.Read(Path.Combine(destination, "m24_01_00_00.msb"));
 
-            var sourceRead = MSBB.Read(Path.Combine(source, "m23_00_00_00.msb"));
-            var readDonor = sourceRead.Parts.Enemies.Single(part => part.Name == "donor");
-            var readAnchor = sourceRead.Parts.Enemies.Single(part => part.Name == "anchor");
-            var readDummy = sourceRead.Parts.DummyEnemies.Single(part => part.Name == "dummy_donor");
-            var readGenerator = sourceRead.Events.Generators.Single(item => item.Name == "source_gen");
+            var sourceRead = Msbb.Read(Path.Combine(source, "m23_00_00_00.msb"));
+            int readDonor = Syn.Index(sourceRead, "donor"), readAnchor = Syn.Index(sourceRead, "anchor"), readDummy = Syn.Index(sourceRead, "dummy_donor");
+            var readGenerator = Syn.Event(sourceRead, MsbEventType.Generator, "source_gen");
+            // Destination checks read the persisted part: its archetype, initialization, collision and groups.
+            bool Initialized(Msbb map, string part, int talk, int unkT18, int initAnim, int damageAnim) {
+                var block = Syn.EnemyOf(map, part); var item = Syn.Part(map, part);
+                return block.TalkId == talk && block.UnkT18 == unkT18 && block.InitAnimId == initAnim && block.DamageAnimId == damageAnim
+                    && Syn.CollisionOf(map, part) == "h0000" && item.DrawGroups[0] == 7 && item.DisplayGroups[0] == 8 && item.BackreadGroups[0] == 9;
+            }
+            void SetArchetype(Msbb map, string part, int npc) {
+                var item = Syn.Part(map, part);
+                item.ModelIndex = Syn.Model(map, MsbPartType.Enemy, "c9000");
+                var block = new MsbEnemyBlock(item); block.NpcParamId = npc; block.ThinkParamId = 91; block.CharaInitId = 92;
+            }
             var primary = new {
                 source_map = "m23_00_00_00", source_part = "donor", source_entity_id = 101,
                 source_archetype = new { model_name = "c9000", npc_param_id = 90, think_param_id = 91, chara_init_id = 92 },
-                source_provenance = new { format = "bb-boss-actor-pin-v1", part_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", readDonor) },
+                source_provenance = new { format = "bb-boss-actor-pin-v1", part_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", sourceRead, readDonor) },
                 source_initialization = new { talk_id = 93, unk_t18 = 94, init_anim_id = 95, damage_anim_id = 96 },
                 destination_map = "m24_01_00_00", destination_part = "target_anchor", destination_entity_id = 200,
             };
             string planPath = Path.Combine(root, "plan.json");
             string primaryOutput = Path.Combine(root, "primary-output"); Directory.CreateDirectory(primaryOutput);
-            var primaryMap = MSBB.Read(Path.Combine(destination, "m24_01_00_00.msb"));
-            primaryMap.Models.Enemies.Add(new MSBB.Model.Enemy { Name = "c9000", SibPath = "" });
-            var primaryTarget = primaryMap.Parts.Enemies.Single(part => part.Name == "target_anchor");
-            primaryTarget.ModelName = "c9000"; primaryTarget.NPCParamID = 90; primaryTarget.ThinkParamID = 91; primaryTarget.CharaInitID = 92;
-            primaryMap.Write(Path.Combine(primaryOutput, "m24_01_00_00.msb"));
+            var primaryMap = Msbb.Read(Path.Combine(destination, "m24_01_00_00.msb"));
+            SetArchetype(primaryMap, "target_anchor", 90);
+            MapAccess.Save(primaryMap, Path.Combine(primaryOutput, "m24_01_00_00.msb"));
             File.WriteAllText(planPath, JsonSerializer.Serialize(new { boss_actor_initializations = new[] { primary } }));
             Need(BossActorTransplant.Apply(planPath, source, destination, primaryOutput, false) == 1);
-            var initialized = MSBB.Read(Path.Combine(primaryOutput, "m24_01_00_00.msb")).Parts.Enemies.Single(part => part.Name == "target_anchor");
-            Need(initialized.TalkID == 93 && initialized.UnkT18 == 94 && initialized.InitAnimID == 95 && initialized.DamageAnimID == 96);
-            Need(initialized.CollisionName == "h0000" && initialized.DrawGroups[0] == 7 && initialized.DispGroups[0] == 8 && initialized.BackreadGroups[0] == 9);
+            Need(Initialized(Msbb.Read(Path.Combine(primaryOutput, "m24_01_00_00.msb")), "target_anchor", 93, 94, 95, 96));
             var primaryTalkOverride = new { primary.source_map, primary.source_part, primary.source_entity_id, primary.source_archetype,
                 primary.source_provenance, primary.source_initialization, primary.destination_map, primary.destination_part,
                 primary.destination_entity_id, destination_talk_id_override = 0 };
             File.WriteAllText(planPath, JsonSerializer.Serialize(new { boss_actor_initializations = new[] { primaryTalkOverride } }));
             Need(BossActorTransplant.Apply(planPath, source, destination, primaryOutput, false) == 1);
-            var overridden = MSBB.Read(Path.Combine(primaryOutput, "m24_01_00_00.msb")).Parts.Enemies.Single(part => part.Name == "target_anchor");
-            Need(overridden.TalkID == 0 && overridden.UnkT18 == 94 && overridden.InitAnimID == 95 && overridden.DamageAnimID == 96);
-            Need(overridden.CollisionName == "h0000" && overridden.DrawGroups[0] == 7 && overridden.DispGroups[0] == 8 && overridden.BackreadGroups[0] == 9);
+            Need(Initialized(Msbb.Read(Path.Combine(primaryOutput, "m24_01_00_00.msb")), "target_anchor", 0, 94, 95, 96));
             var primaryNonzeroTalkOverride = new { primary.source_map, primary.source_part, primary.source_entity_id, primary.source_archetype,
                 primary.source_provenance, primary.source_initialization, primary.destination_map, primary.destination_part,
                 primary.destination_entity_id, destination_talk_id_override = 1 };
@@ -108,11 +102,9 @@ internal static class BossActorTests
             string HashFile(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
             void WriteScaledMap(int npcParamId) {
                 Directory.CreateDirectory(scaledMaps);
-                var map = MSBB.Read(Path.Combine(destination, "m24_01_00_00.msb"));
-                map.Models.Enemies.Add(new MSBB.Model.Enemy { Name = "c9000", SibPath = "" });
-                var part = map.Parts.Enemies.Single(entry => entry.Name == "target_anchor");
-                part.ModelName = "c9000"; part.NPCParamID = npcParamId; part.ThinkParamID = 91; part.CharaInitID = 92;
-                map.Write(Path.Combine(scaledMaps, "m24_01_00_00.msb"));
+                var map = Msbb.Read(Path.Combine(destination, "m24_01_00_00.msb"));
+                SetArchetype(map, "target_anchor", npcParamId);
+                MapAccess.Save(map, Path.Combine(scaledMaps, "m24_01_00_00.msb"));
             }
             void WriteScaledEvidence(int sourceTargetNpc, int adjustedNpc, int changeSourceNpc, int changeCloneNpc) {
                 var sourceTarget = new { model_name = "c9000", npc_param_id = sourceTargetNpc, think_param_id = 91, chara_init_id = 92 };
@@ -138,7 +130,7 @@ internal static class BossActorTests
             }
             WriteScaledMap(6000000); WriteScaledEvidence(90, 6000000, 90, 6000000);
             Need(BossActorTransplant.Apply(planPath, source, destination, scaledMaps, false) == 1);
-            Need(MSBB.Read(Path.Combine(scaledMaps, "m24_01_00_00.msb")).Parts.Enemies.Single(part => part.Name == "target_anchor").TalkID == 93);
+            Need(Syn.EnemyOf(Msbb.Read(Path.Combine(scaledMaps, "m24_01_00_00.msb")), "target_anchor").TalkId == 93);
             WriteScaledMap(6000000); WriteScaledEvidence(89, 6000000, 89, 6000000);
             Refused(() => BossActorTransplant.Apply(planPath, source, destination, scaledMaps, false), "source does not match logical swap");
             WriteScaledMap(6000001); WriteScaledEvidence(90, 6000000, 90, 6000000);
@@ -147,13 +139,13 @@ internal static class BossActorTests
                 source_map = "m23_00_00_00", source_part = "donor", source_anchor_part = "anchor", source_entity_id = 101,
                 source_part_kind = "enemy",
                 source_archetype = new { model_name = "c9000", npc_param_id = 90, think_param_id = 91, chara_init_id = 92 },
-                source_provenance = new { format = "bb-boss-actor-pin-v1", part_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", readDonor), anchor_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", readAnchor) },
+                source_provenance = new { format = "bb-boss-actor-pin-v1", part_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", sourceRead, readDonor), anchor_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", sourceRead, readAnchor) },
                 source_initialization = new { talk_id = 93, unk_t18 = 94, init_anim_id = 95, damage_anim_id = 96 },
                 destination_map = "m24_01_00_00", destination_anchor_part = "target_anchor", destination_part = "spawned", destination_entity_id = 300,
             };
             var generatorAddition = new {
                 source_map = "m23_00_00_00", source_event = "source_gen", source_event_id = 400, source_entity_id = 401,
-                source_fingerprint = BossActorTransplant.GeneratorFingerprint("m23_00_00_00", readGenerator),
+                source_fingerprint = BossActorTransplant.GeneratorFingerprint("m23_00_00_00", sourceRead, readGenerator),
                 destination_map = "m24_01_00_00", destination_event = "spawned_gen", destination_event_id = 500, destination_entity_id = 501,
                 destination_part_name = "spawned", destination_region_name = "target_spawn",
                 spawn_part_map = new Dictionary<string, string> { ["donor"] = "spawned" },
@@ -166,36 +158,27 @@ internal static class BossActorTests
             WritePlan(addition, [generatorAddition]);
             string output = Path.Combine(root, "output");
             Need(BossActorTransplant.Apply(planPath, source, destination, output, false) == 2);
-            var written = MSBB.Read(Path.Combine(output, "m24_01_00_00.msb")); var spawned = written.Parts.Enemies.Single(e => e.Name == "spawned");
-            Need(spawned.EntityID == 300 && spawned.ModelName == "c9000" && spawned.NPCParamID == 90 && spawned.ThinkParamID == 91 && spawned.CharaInitID == 92);
-            Need(spawned.TalkID == 93 && spawned.UnkT18 == 94 && spawned.InitAnimID == 95 && spawned.DamageAnimID == 96);
+            var written = Msbb.Read(Path.Combine(output, "m24_01_00_00.msb")); var spawned = Syn.Part(written, "spawned");
+            Need(spawned.Type == MsbPartType.Enemy && spawned.EntityId == 300 && MapAccess.Archetype(written, spawned) == new Archetype("c9000", 90, 91, 92));
+            Need(Initialized(written, "spawned", 93, 94, 95, 96));
             Need(Vector3.Distance(spawned.Position, new Vector3(53, 0, 38)) < .001f && MathF.Abs(spawned.Rotation.Y - 120) < .001f);
-            Need(spawned.CollisionName == "h0000" && spawned.DrawGroups[0] == 7 && spawned.DispGroups[0] == 8 && spawned.BackreadGroups[0] == 9);
-            Need(written.Parts.Enemies.Single(e => e.Name == "target_anchor").EntityID == 200);
-            var generated = written.Events.Generators.Single(e => e.Name == "spawned_gen");
-            Need(generated.EventID == 500 && generated.EntityID == 501 && generated.PartName == "spawned" && generated.RegionName == "target_spawn");
-            Need(generated.SpawnPartNames[0] == "spawned" && generated.SpawnPointNames[0] == "target_spawn" && generated.MaxNum == 4 && generated.GenType == 2);
-            Need(BossActorTransplant.GeneratorFingerprint("m24_01_00_00", written.Events.Generators.Single(e => e.Name == "existing_gen"))
-                == BossActorTransplant.GeneratorFingerprint("m24_01_00_00", existing));
+            Need(Syn.Part(written, "target_anchor").EntityId == 200);
+            var generated = Syn.Event(written, MsbEventType.Generator, "spawned_gen"); var generatedBlock = new MsbGeneratorBlock(generated);
+            int spawnedIndex = Syn.Index(written, "spawned"), targetSpawn = MapAccess.RegionIndex(written, "target_spawn");
+            Need(generated.EventId == 500 && generated.EntityId == 501 && generated.PartIndex == spawnedIndex && generated.RegionIndex == targetSpawn);
+            Need(generatedBlock.SpawnPart(0) == spawnedIndex && generatedBlock.SpawnRegion(0) == targetSpawn && generated.TypeBlock[0] == 4 && generated.TypeBlock[1] == 2);
+            Need(BossActorTransplant.GeneratorFingerprint("m24_01_00_00", written, Syn.Event(written, MsbEventType.Generator, "existing_gen"))
+                == BossActorTransplant.GeneratorFingerprint("m24_01_00_00", targetRead, Syn.Event(targetRead, MsbEventType.Generator, "existing_gen")));
 
-            // MSBB writes absent event/slot references as null. The clone path
-            // must restore that representation before strict fingerprinting,
-            // while retaining every one of the 32/8 reference slots.
-            var blankGenerator = new MSBB.Event.Generator {
-                Name = "source_gen_without_region", EventID = 402, EntityID = 403,
-                PartName = "", RegionName = "", MaxNum = 1, GenType = 2,
-            };
-            SetGeneratorNames(
-                blankGenerator,
-                ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
-                ["", "", "", "", "", "", "", ""]);
-            donorMap.Events.Generators.Add(blankGenerator);
-            donorMap.Write(Path.Combine(source, "m23_00_00_00.msb"));
-            var blankSource = MSBB.Read(Path.Combine(source, "m23_00_00_00.msb"))
-                .Events.Generators.Single(item => item.Name == "source_gen_without_region");
+            // A generator with no part, no region and no spawn references keeps
+            // every one of its 32/8 slots empty through the clone.
+            Syn.Generator(donorMap, "source_gen_without_region", 402, 403, maxNum: 1, genType: 2);
+            MapAccess.Save(donorMap, Path.Combine(source, "m23_00_00_00.msb"));
+            var blankRead = Msbb.Read(Path.Combine(source, "m23_00_00_00.msb"));
+            var blankSource = Syn.Event(blankRead, MsbEventType.Generator, "source_gen_without_region");
             var blankGeneratorAddition = new {
                 source_map = "m23_00_00_00", source_event = "source_gen_without_region", source_event_id = 402, source_entity_id = 403,
-                source_fingerprint = BossActorTransplant.GeneratorFingerprint("m23_00_00_00", blankSource),
+                source_fingerprint = BossActorTransplant.GeneratorFingerprint("m23_00_00_00", blankRead, blankSource),
                 destination_map = "m24_01_00_00", destination_event = "spawned_gen_without_region", destination_event_id = 502, destination_entity_id = 503,
                 destination_part_name = (string?)null, destination_region_name = (string?)null,
                 spawn_part_map = new Dictionary<string, string>(),
@@ -204,10 +187,11 @@ internal static class BossActorTests
             string blankOutput = Path.Combine(root, "blank-generator-output");
             WritePlan(addition, [blankGeneratorAddition]);
             Need(BossActorTransplant.Apply(planPath, source, destination, blankOutput, false) == 2);
-            var blankWritten = MSBB.Read(Path.Combine(blankOutput, "m24_01_00_00.msb"))
-                .Events.Generators.Single(item => item.Name == "spawned_gen_without_region");
-            Need(string.IsNullOrEmpty(blankWritten.PartName) && string.IsNullOrEmpty(blankWritten.RegionName)
-                && blankWritten.SpawnPartNames.Length == 32 && blankWritten.SpawnPointNames.Length == 8);
+            var blankWritten = Syn.Event(Msbb.Read(Path.Combine(blankOutput, "m24_01_00_00.msb")), MsbEventType.Generator, "spawned_gen_without_region");
+            var blankBlock = new MsbGeneratorBlock(blankWritten);
+            Need(blankWritten.PartIndex == -1 && blankWritten.RegionIndex == -1
+                && Enumerable.Range(0, MsbGeneratorBlock.PartSlots).All(i => blankBlock.SpawnPart(i) == -1)
+                && Enumerable.Range(0, MsbGeneratorBlock.RegionSlots).All(i => blankBlock.SpawnRegion(i) == -1));
 
             var helperScale = new {
                 parent_logical_key = "m24_01_00_00:target_anchor",
@@ -220,11 +204,9 @@ internal static class BossActorTests
             string helperMaps = Path.Combine(helperOverlay, "dvdroot_ps4", "map", "MapStudio");
             string helperPlan = Path.Combine(root, "helper-plan.json");
             void HelperBinder(string path, bool includeClone) {
-                var def = new PARAMDEF {ParamType = "NPC_PARAM_ST", DataVersion = 1, Unicode = true};
-                var table = new PARAM {ParamType = def.ParamType, ParamdefDataVersion = 1, Rows = []}; table.ApplyParamdef(def);
-                if (includeClone) table.Rows.Add(new PARAM.Row(6000001, "attested helper clone", def));
-                var binder = new BND4 {Compression = new DCX.DcxEdgeCompressionInfo()};
-                binder.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 1, "NpcParam.param", table.Write())); binder.Write(path);
+                var table = Syn.Table(Syn.Def("NPC_PARAM_ST"));
+                if (includeClone) table.Rows.Add(Syn.Row(table, 6000001, "attested helper clone"));
+                Syn.Binder((1, "NpcParam.param", table.Write())).Write(path);
             }
             void HelperEvidence(bool includeClone) {
                 var change = new { logical_key = "m24_01_00_00:target_anchor", source_npc_param_id = 90,
@@ -249,7 +231,7 @@ internal static class BossActorTests
             Directory.CreateDirectory(helperMaps); File.Copy(Path.Combine(destination, "m24_01_00_00.msb"), Path.Combine(helperMaps, "m24_01_00_00.msb"));
             HelperEvidence(true);
             Need(BossActorTransplant.Apply(helperPlan, source, destination, helperMaps, false) == 1);
-            Need(MSBB.Read(Path.Combine(helperMaps, "m24_01_00_00.msb")).Parts.Enemies.Single(e => e.Name == "spawned").NPCParamID == 6000001);
+            Need(Syn.EnemyOf(Msbb.Read(Path.Combine(helperMaps, "m24_01_00_00.msb")), "spawned").NpcParamId == 6000001);
             Directory.Delete(helperMaps, true); Directory.CreateDirectory(helperMaps); File.Copy(Path.Combine(destination, "m24_01_00_00.msb"), Path.Combine(helperMaps, "m24_01_00_00.msb"));
             HelperEvidence(false);
             Refused(() => BossActorTransplant.Apply(helperPlan, source, destination, helperMaps, false), "lacks the attested NPC clone");
@@ -293,13 +275,13 @@ internal static class BossActorTests
                 source_map = "m23_00_00_00", source_part = "dummy_donor", source_anchor_part = "anchor", source_entity_id = 102,
                 source_part_kind = "dummy_enemy", materialize_as = "enemy",
                 source_archetype = new { model_name = "c9000", npc_param_id = 90, think_param_id = 91, chara_init_id = 92 },
-                source_provenance = new { format = "bb-boss-actor-pin-v1", part_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", readDummy), anchor_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", readAnchor) },
+                source_provenance = new { format = "bb-boss-actor-pin-v1", part_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", sourceRead, readDummy), anchor_sha256 = BossActorTransplant.Fingerprint("m23_00_00_00", sourceRead, readAnchor) },
                 destination_map = "m24_01_00_00", destination_anchor_part = "target_anchor", destination_part = "materialized", destination_entity_id = 302,
             };
             WritePlan(dummy);
             Need(BossActorTransplant.Apply(planPath, source, destination, Path.Combine(root, "dummy"), false) == 1);
-            var dummyOutput = MSBB.Read(Path.Combine(root, "dummy", "m24_01_00_00.msb"));
-            Need(dummyOutput.Parts.Enemies.Single(e => e.Name == "materialized").EntityID == 302 && !dummyOutput.Parts.DummyEnemies.Any(e => e.Name == "materialized"));
+            var dummyOutput = Msbb.Read(Path.Combine(root, "dummy", "m24_01_00_00.msb"));
+            Need(Syn.Has(dummyOutput, "materialized", MsbPartType.Enemy) && Syn.Part(dummyOutput, "materialized").EntityId == 302);
             var rejectedDummy = new { dummy.source_map, dummy.source_part, dummy.source_anchor_part, dummy.source_entity_id, dummy.source_part_kind,
                 dummy.source_archetype, dummy.destination_map, dummy.destination_anchor_part, destination_part = "rejected", destination_entity_id = 303 };
             WritePlan(rejectedDummy);
@@ -316,9 +298,8 @@ internal static class BossActorTests
             WritePlan(grounded);
             string groundedOutput = Path.Combine(root, "grounded");
             Need(BossActorTransplant.Apply(planPath, source, destination, groundedOutput, false) == 1);
-            var groundedMap = MSBB.Read(Path.Combine(groundedOutput, "m24_01_00_00.msb"));
-            Need(groundedMap.Parts.Enemies.Single(e => e.Name == addition.destination_part).Position
-                == groundedMap.Parts.Enemies.Single(e => e.Name == "target_anchor").Position);
+            var groundedMap = Msbb.Read(Path.Combine(groundedOutput, "m24_01_00_00.msb"));
+            Need(Syn.Part(groundedMap, addition.destination_part).Position == Syn.Part(groundedMap, "target_anchor").Position);
             grounded["placement_policy"] = "misspelled-policy";
             WritePlan(grounded);
             Refused(() => BossActorTransplant.Apply(planPath, source, destination,

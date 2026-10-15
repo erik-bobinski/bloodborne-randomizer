@@ -50,7 +50,7 @@ def _disabled_path(install: core.GameInstall, record: dict[str, Any]) -> Path:
                 or transaction.get("cache_key") != record["cache_key"]):
             raise core.RecoveryError("legacy overlay deactivation transaction is missing or changed")
         name = transaction.get("disabled")
-    if not isinstance(name, str) or not name.startswith(f".{core.MODS_DIR_NAME}.bb-ap-disabled-"):
+    if not isinstance(name, str) or not name.startswith(f".{install.mods_name}.bb-ap-disabled-"):
         raise core.RecoveryError("legacy disabled overlay has an unexpected name")
     disabled = core._transaction_child(install, name, "disabled")
     if disabled is None:
@@ -84,7 +84,7 @@ def _copy_merged_files(install: core.GameInstall, disabled: Path,
         raise core.ConflictError(f"a mods overlay appeared before legacy migration: {install.mods}")
     source_files = core._tree_files(disabled, ignore=(core.OWNER_NAME,), allow_file_links=True)
     source_by_key = {name.casefold(): path for name, path in source_files.items()}
-    stage = Path(tempfile.mkdtemp(prefix=f".{core.MODS_DIR_NAME}.bb-ap-user-stage-",
+    stage = Path(tempfile.mkdtemp(prefix=f".{install.mods_name}.bb-ap-user-stage-",
                                   dir=install.root))
     try:
         for item in records:

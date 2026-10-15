@@ -1,18 +1,26 @@
-using SoulsFormats;
+using BBFormats;
 
 internal static class ProvenanceFingerprintTests
 {
     internal static void Run()
     {
         const string map = "m99_00_00_00";
-        var msb = new MSBB();
-        msb.Models.Objects.Add(new MSBB.Model.Object { Name = "o1000", SibPath = "" });
+        // The five witnesses were pinned on Windows before the move off the old
+        // library, from its default-constructed entries. Syn reproduces those
+        // field values explicitly (measured by printing the old canonical JSON),
+        // so the pins are unchanged.
+        var msb = new Msbb();
+        Syn.Enemy(msb, "actor", 100, "c1000");
+        var generator = Syn.Generator(msb, "generator", -1, 101);
+        Syn.Region(msb, "region", 102);
+        Syn.Object(msb, "object", 103, "o1000");
+        var sfx = Syn.Sfx(msb, "sfx", -1, 104);
         var pins = new[] {
-            BossActorTransplant.Fingerprint(map, new MSBB.Part.Enemy { Name = "actor", ModelName = "c1000", EntityID = 100 }),
-            BossActorTransplant.GeneratorFingerprint(map, new MSBB.Event.Generator { Name = "generator", EntityID = 101 }),
-            BossRegionTransplant.Fingerprint(map, new MSBB.Region { Name = "region", EntityID = 102 }),
-            BossObjectTransplant.Fingerprint(map, msb, new MSBB.Part.Object { Name = "object", ModelName = "o1000", EntityID = 103 }),
-            BossSfxTransplant.Fingerprint(map, new MSBB.Event.SFX { Name = "sfx", EntityID = 104 }),
+            BossActorTransplant.Fingerprint(map, msb, Syn.Index(msb, "actor")),
+            BossActorTransplant.GeneratorFingerprint(map, msb, generator),
+            BossRegionTransplant.Fingerprint(map, msb, MapAccess.RegionIndex(msb, "region")),
+            BossObjectTransplant.Fingerprint(map, msb, Syn.Index(msb, "object")),
+            BossSfxTransplant.Fingerprint(map, msb, sfx),
         };
         // Fixed synthetic Windows witnesses must also match on Linux. Comparing
         // two freshly generated pins would miss host-dependent JSON formatting.

@@ -1,0 +1,18 @@
+{
+  "format": "bb-release-source-binding-v1",
+  "binary_build_commit": "d255aa2c901c669d6414720bf0b49712d16ba01e",
+  "final_source_commit": "ef630304740888d1422e015ad3b3c791e1691db1",
+  "source_only_changes": [
+    "bblauncher_fork/LICENSE-INVENTORY.md",
+    "docs/CPYTHON-RELEASE-FIXTURE.md",
+    "packaging/FORK-SOURCE-README.txt",
+    "packaging/linux_runtime_materials.py",
+    "packaging/release_guard.py",
+    "tests/test_boss_selection.py",
+    "tests/test_release_guard.py",
+    "tests/test_repeat_placements.py"
+  ],
+  "runtime_implementation_byte_identical": true,
+  "explanation": "Only named tests, notices, release guard and runtime-source material preparation changed. These do not change frozen runtime or native writer implementation.",
+  "source_archive_excluded_historical_record": "docs/standalone-windows-package-checkpoint.json"
+}

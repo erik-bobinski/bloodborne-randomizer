@@ -1,39 +1,37 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using SoulsFormats;
+using BBFormats;
 
 internal static class AiDependencyAuditTests
 {
     internal static void Run(string root, string originalGame, string originalDefs, string originalScripts, string plan,
         Func<string[], string[], byte[]?, bool, byte[]> chunk,
-        Action<string, string, (string, byte[])[], LUAINFO.Goal[], string[]> archive)
+        Action<string, string, (string, byte[])[], LuaGoal[], string[]> archive)
     {
         int assertions = 0;
         void Check(bool value, string message) { assertions++; if (!value) throw new Exception(message); }
         string directory = Path.Combine(root, "dependency-audit");
         Directory.CreateDirectory(directory);
-        var game = BND4.Read(originalGame);
-        var defs = BND4.Read(originalDefs);
-        var npcDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", DataVersion = 1, Unicode = true };
-        npcDef.Fields.Add(new PARAMDEF.Field(npcDef, PARAMDEF.DefType.s32, "aiThinkId"));
-        var npc = new PARAM { ParamType = npcDef.ParamType, ParamdefDataVersion = 1, Rows = [] };
-        npc.ApplyParamdef(npcDef);
-        var npcRow = new PARAM.Row(11, "test NPC default", npcDef);
-        npcRow.Cells[0].Value = 43;
+        var game = Bnd4.Read(originalGame);
+        var defs = Bnd4.Read(originalDefs);
+        var npcDef = Syn.Def("NPC_PARAM_ST", "aiThinkId");
+        var npc = Syn.Table(npcDef);
+        var npcRow = Syn.Row(npc, 11, "test NPC default");
+        npcRow["aiThinkId"] = 43;
         npc.Rows.Add(npcRow);
-        game.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 1, "NpcParam.param", npc.Write()));
-        defs.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 1, "NpcParam.paramdef", npcDef.Write()));
-        var thinkDef = PARAMDEF.Read(defs.Files[0].Bytes);
-        var think = PARAM.Read(game.Files[0].Bytes);
-        think.ApplyParamdef(thinkDef);
-        var defaultRow = new PARAM.Row(43, "default distinct from placement", thinkDef);
-        defaultRow.Cells.Single(c => c.Def.InternalName == "battleGoalID").Value = 910000;
-        defaultRow.Cells.Single(c => c.Def.InternalName == "goalID_ToFind").Value = 910000;
+        game.Files.Add(new Bnd4File(1, "NpcParam.param", npc.Write()));
+        defs.Files.Add(new Bnd4File(1, "NpcParam.paramdef", npcDef.Write()));
+        var thinkDef = Paramdef.Read(defs.Files[0].Data);
+        var think = Param.Read(game.Files[0].Data);
+        think.Bind(thinkDef);
+        var defaultRow = Syn.Row(think, 43, "default distinct from placement");
+        defaultRow["battleGoalID"] = 910000;
+        defaultRow["goalID_ToFind"] = 910000;
         think.Rows.Add(defaultRow);
-        game.Files[0].Bytes = think.Write();
+        game.Files[0].Data = think.Write();
         string gamePath = Path.Combine(directory, "game.dcx"), defsPath = Path.Combine(directory, "defs.dcx");
         game.Write(gamePath); defs.Write(defsPath);
-        var definitions = defs.Files.Select(f => PARAMDEF.Read(f.Bytes)).ToList();
+        var definitions = defs.Files.Select(f => Paramdef.Read(f.Data)).ToList();
         JsonObject planNode = JsonNode.Parse(File.ReadAllText(plan))!.AsObject();
         JsonElement Receipt() {
             using var doc = JsonDocument.Parse(planNode.ToJsonString());
@@ -55,22 +53,22 @@ internal static class AiDependencyAuditTests
         planNode["swaps"]![0]!.AsObject().Remove("unscaled_target");
         Check(Actor().GetProperty("status").GetString() == "npc_row_missing", "missing NPC differs from zero default");
         planNode["swaps"]![0]!["target"]!["npc_param_id"] = 11;
-        npcRow.Cells[0].Value = 0; game.Files[1].Bytes = npc.Write();
+        npcRow["aiThinkId"] = 0; game.Files[1].Data = npc.Write();
         Check(Actor().GetProperty("status").GetString() == "nonpositive_default", "zero default explicit");
-        npcRow.Cells[0].Value = 999; game.Files[1].Bytes = npc.Write();
+        npcRow["aiThinkId"] = 999; game.Files[1].Data = npc.Write();
         Check(Actor().GetProperty("status").GetString() == "default_think_row_missing", "missing Think row is diagnostic");
-        npc.Rows.Add(new PARAM.Row(npcRow) { ID = 11 });
-        npc.Rows[^1].Cells[0].Value = 43; game.Files[1].Bytes = npc.Write();
+        npc.Rows.Add(npcRow.Clone(11, npcRow.Name));
+        npc.Rows[^1]["aiThinkId"] = 43; game.Files[1].Data = npc.Write();
         Check(Actor().GetProperty("status").GetString() == "ambiguous_ai_think_id", "duplicate NPC field disagreement explicit");
-        npc.Rows.RemoveAt(npc.Rows.Count - 1); npcRow.Cells[0].Value = 43;
-        game.Files[1].Bytes = npc.Write(); game.Write(gamePath);
+        npc.Rows.RemoveAt(npc.Rows.Count - 1); npcRow["aiThinkId"] = 43;
+        game.Files[1].Data = npc.Write(); game.Write(gamePath);
 
-        var ambiguousThink = new PARAM.Row(defaultRow) { ID = 43 };
-        ambiguousThink.Cells.Single(c => c.Def.InternalName == "battleGoalID").Value = 910001;
-        think.Rows.Add(ambiguousThink); game.Files[0].Bytes = think.Write();
+        var ambiguousThink = defaultRow.Clone(43, defaultRow.Name);
+        ambiguousThink["battleGoalID"] = 910001;
+        think.Rows.Add(ambiguousThink); game.Files[0].Data = think.Write();
         Check(Actor().GetProperty("status").GetString() == "ambiguous_default_goal_fields",
             "duplicate default Think goal disagreement is diagnostic");
-        think.Rows.RemoveAt(think.Rows.Count - 1); game.Files[0].Bytes = think.Write(); game.Write(gamePath);
+        think.Rows.RemoveAt(think.Rows.Count - 1); game.Files[0].Data = think.Write(); game.Write(gamePath);
 
         string scripts = Path.Combine(directory, "scripts");
         Directory.CreateDirectory(scripts);
@@ -102,14 +100,14 @@ internal static class AiDependencyAuditTests
         var goal = actor.GetProperty("goals")[0];
         Check(!goal.GetProperty("available_after").GetBoolean(), "default goal missing after primary imports remains visible");
         Check(goal.GetProperty("authored_candidates")[0].GetProperty("registered").GetBoolean(), "missing default reports concrete authored candidate");
-        Check(!BND4.Read(Path.Combine(output, "m99_00_00_00.luabnd.dcx")).Files.Any(f => f.Name.EndsWith("910000_battle.lua")),
+        Check(!Bnd4.Read(Path.Combine(output, "m99_00_00_00.luabnd.dcx")).Files.Any(f => f.Name.EndsWith("910000_battle.lua")),
             "audit does not blindly import default");
         // A source-pinned no-AI helper can have no supplied map binder.
         // Common default goals are still provably present in the input context.
-        var commonDefault = new PARAM.Row(44, "common default", thinkDef);
-        commonDefault.Cells.Single(c => c.Def.InternalName == "logicId").Value = 10000;
-        think.Rows.Add(commonDefault); game.Files[0].Bytes = think.Write();
-        npcRow.Cells[0].Value = 44; game.Files[1].Bytes = npc.Write(); game.Write(gamePath);
+        var commonDefault = Syn.Row(think, 44, "common default");
+        commonDefault["logicId"] = 10000;
+        think.Rows.Add(commonDefault); game.Files[0].Data = think.Write();
+        npcRow["aiThinkId"] = 44; game.Files[1].Data = npc.Write(); game.Write(gamePath);
         planNode["boss_actor_additions"] = JsonSerializer.SerializeToNode(new[] { new {
             source_map = "m98_00_00_00", source_part = "synthetic_helper", source_entity_id = 2,
             source_anchor_part = "synthetic_anchor",
@@ -131,11 +129,12 @@ internal static class AiDependencyAuditTests
                 && helperActor.GetProperty("goals")[0].GetProperty("available_after").GetBoolean(),
                 "common goal availability does not require an unrelated missing map binder");
         }
-        game.Files[1].Bytes = [0]; game.Write(gamePath);
+        game.Files[1].Data = [0]; game.Write(gamePath);
         string malformedOutput = Path.Combine(directory, "malformed-output");
         bool rejected = false;
         try { AiTransplant.Run(plan, gamePath, defsPath, scripts, malformedOutput, true); }
-        catch (IOException) { rejected = true; }
+        // A truncated param is malformed data: the reader says so before any output exists.
+        catch (Exception error) when (error is InvalidDataException or IOException) { rejected = true; }
         Check(rejected && !Directory.Exists(malformedOutput) && !File.Exists(malformedOutput + ".json"),
             "malformed extra audit input fails before any output");
         Console.WriteLine($"PASS: {assertions} AI dependency audit assertions");

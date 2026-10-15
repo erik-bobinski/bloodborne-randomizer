@@ -6,6 +6,7 @@
 max_skips	0
 no_skip_module	test_enemizer_rng	17
 no_skip_module	test_group_donors	7
+no_skip_module	test_shadows_bridge_spawn	1
 no_skip_module	test_chalice_gascoigne	3
 
 # These tests exercise reviewed local binaries or installed-game source that
@@ -29,6 +30,8 @@ no_skip_module	test_bloodborne_client	16
 # #205's option wiring only exists when Archipelago is importable, so the AP
 # tier asserts this module ran all of it rather than skipping the option tests.
 no_skip_module	test_bloodborne_model	45
+# The world must install exactly the shared logic graph (SPEC-in-game-tracker 5.1).
+no_skip_module	test_logic_graph	12
 allow_skip	test_celestial_rom_contract.CelestialRomContractTests.test_patched_source_compiles_with_pinned_darkscript_when_available
 allow_skip	test_shadows_celestial_contract.ShadowsCelestialTests.test_patched_source_compiles_with_pinned_darkscript_when_available
 allow_skip	test_one_reborn_shadows_contract.OneRebornShadowsTests.test_patched_source_compiles_with_pinned_darkscript_when_available
@@ -79,3 +82,10 @@ no_skip_module	test_well_behaved_donors	4
 no_skip_module	test_three_donor_expansion	5
 no_skip_module	test_dream_donor_expansion	5
 no_skip_module	test_late_donor_expansion	6
+
+# Boss placement, native scaling and complete startup dispatch regressions.
+no_skip_module	test_boss_orientation	2
+no_skip_module	test_living_failures_bridge_spawn	1
+no_skip_module	test_laurence_native_scaling	4
+no_skip_module	test_chalice_scaling	8
+no_skip_module	test_boss_startup_regressions	11

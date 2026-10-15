@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using SoulsFormats;
+using BBFormats;
 
 internal static class ScalingTests
 {
@@ -15,72 +15,140 @@ internal static class ScalingTests
         Directory.CreateDirectory(maps); Directory.CreateDirectory(scripts);
         foreach (string path in Directory.GetFiles(aiScripts)) File.Copy(path, Path.Combine(scripts, Path.GetFileName(path)));
         File.Copy(Path.Combine(scripts, "m99_00_00_00.luabnd.dcx"), Path.Combine(scripts, "m24_01_00_00.luabnd.dcx"));
-        var game = BND4.Read(aiGame); var defs = BND4.Read(aiDefs);
-        PARAMDEF Def(string name, PARAMDEF.DefType type, IEnumerable<string> fields) {
-            var def = new PARAMDEF {ParamType = name, DataVersion = 1, Unicode = true};
-            foreach (string field in fields) def.Fields.Add(new PARAMDEF.Field(def, type, field));
-            defs.Files.Add(new BinderFile(Binder.FileFlags.Flag1, defs.Files.Count, name + ".paramdef", def.Write()));
+        var game = Bnd4.Read(aiGame); var defs = Bnd4.Read(aiDefs);
+        Paramdef Def(string name, string type, IEnumerable<string> fields) {
+            var def = new Paramdef {ParamType = name, DataVersion = 1, UnicodeText = true};
+            foreach (string field in fields) def.Fields.Add(ParamdefField.Scalar(type, field));
+            defs.Files.Add(new Bnd4File(defs.Files.Count, name + ".paramdef", def.Write()));
             return def;
         }
-        PARAM Table(PARAMDEF def) {
-            var table = new PARAM {ParamType = def.ParamType, ParamdefDataVersion = 1, Rows = []}; table.ApplyParamdef(def); return table;
-        }
+        Param Table(Paramdef def) => Syn.Table(def);
         string[] attack = ["physicsAttackPowerRate", "magicAttackPowerRate", "fireAttackPowerRate", "thunderAttackPowerRate"];
         string[] defense = ["physicsDiffenceRate", "magicDiffenceRate", "fireDiffenceRate", "thunderDiffenceRate"];
         string[] disabled = ["effectEndurance", "iconId", "behaviorId", "animIdOffset", "replaceSpEffectId", "cycleOccurrenceSpEffectId", "atkOccurrenceSpEffectId"];
-        var effectDef = Def("TEST_EFFECT", PARAMDEF.DefType.f32, attack.Concat(defense).Concat(disabled)
+        var effectDef = Def("TEST_EFFECT", "f32", attack.Concat(defense).Concat(disabled)
             .Concat(new[] {"maxHpRate", "staminaAttackRate", "haveSoulRate", "bGameClearBonus", "spCategory", "useSpEffectEffect",
                 "soulRate", "soul", "clearSoul", "soulStealRate", "itemDropRate"}));
-        var npcDef = Def("TEST_NPC", PARAMDEF.DefType.s32, Enumerable.Range(0, 8).Select(i => $"spEffectID{i}")
+        var npcDef = Def("TEST_NPC", "s32", Enumerable.Range(0, 8).Select(i => $"spEffectID{i}")
             .Concat(new[] {"GameClearSpEffectID", "getSoul", "itemLotId_1", "hp"}));
         var npcs = Table(npcDef); var effects = Table(effectDef);
-        var donor = new PARAM.Row(11, "donor", npcDef);
-        foreach (var c in donor.Cells) c.Value = -1;
-        donor["GameClearSpEffectID"].Value = 7402; donor["getSoul"].Value = 77;
-        donor["itemLotId_1"].Value = 123; donor["hp"].Value = 400;
-        donor["spEffectID0"].Value = 999; // existing authored effect must survive
+        var donor = Syn.Row(npcs, 11, "donor");
+        foreach (var field in npcDef.Fields) donor[field.InternalName] = -1;
+        donor["GameClearSpEffectID"] = 7402; donor["getSoul"] = 77;
+        donor["itemLotId_1"] = 123; donor["hp"] = 400;
+        donor["spEffectID0"] = 999; // existing authored effect must survive
         npcs.Rows.Add(donor);
-        var helperDonor = new PARAM.Row(donor) {ID = 12, Name = "combat helper"};
-        helperDonor["spEffectID0"].Value = -1;
+        var helperDonor = donor.Clone(12, "combat helper");
+        helperDonor["spEffectID0"] = -1;
         npcs.Rows.Add(helperDonor);
-        var wrongTierHelper = new PARAM.Row(helperDonor) {ID = 13, Name = "wrong-tier helper"};
-        wrongTierHelper["GameClearSpEffectID"].Value = 7401;
+        var wrongTierHelper = helperDonor.Clone(13, "wrong-tier helper");
+        wrongTierHelper["GameClearSpEffectID"] = 7401;
         npcs.Rows.Add(wrongTierHelper);
-        var bossTierHelper = new PARAM.Row(helperDonor) {ID = 14, Name = "boss tier-one helper"};
-        bossTierHelper["GameClearSpEffectID"].Value = 7421;
+        var bossTierHelper = helperDonor.Clone(14, "boss tier-one helper");
+        bossTierHelper["GameClearSpEffectID"] = 7421;
         npcs.Rows.Add(bossTierHelper);
         Check(ScalingTransplant.NativeLevel(bossTierHelper, bossTiers: true) == 1
             && ScalingTransplant.NativeLevel(bossTierHelper) == 1, "named tier rows apply to every NPC");
         Check(ScalingTransplant.DestinationLevel("m24_02_00_00", bossPrepared: true) == 11
             && ScalingTransplant.DestinationLevel("m24_02_00_00", bossPrepared: false) == 0,
             "Upper Cathedral boss tier remains unavailable to ordinary scaling");
-        npcs.Rows.Add(new PARAM.Row(donor) {ID = 9000000, Name = "original higher ID"});
+        npcs.Rows.Add(donor.Clone(9000000, "original higher ID"));
         for (int level = 1; level <= 2; level++) {
-            var effect = new PARAM.Row(7400 + level, "synthetic ladder", effectDef);
-            foreach (var c in effect.Cells) c.Value = 0f;
-            foreach (string f in disabled) effect[f].Value = -1f;
-            foreach (string f in attack.Concat(defense)) effect[f].Value = level == 1 ? 2f : 1.5f;
-            effect["maxHpRate"].Value = level == 1 ? 4f : 2f;
-            effect["staminaAttackRate"].Value = 3f; effect["haveSoulRate"].Value = 11f;
-            effect["bGameClearBonus"].Value = 1f;
-            effect["soulRate"].Value = 1f; effect["soulStealRate"].Value = 1f;
+            var effect = Syn.Row(effects, 7400 + level, "synthetic ladder");
+            foreach (var field in effectDef.Fields) effect[field.InternalName] = 0f;
+            foreach (string f in disabled) effect[f] = -1f;
+            foreach (string f in attack.Concat(defense)) effect[f] = level == 1 ? 2f : 1.5f;
+            effect["maxHpRate"] = level == 1 ? 4f : 2f;
+            effect["staminaAttackRate"] = 3f; effect["haveSoulRate"] = 11f;
+            effect["bGameClearBonus"] = 1f;
+            effect["soulRate"] = 1f; effect["soulStealRate"] = 1f;
             effects.Rows.Add(effect);
         }
-        game.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 1, "NpcParam.param", npcs.Write()));
-        game.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 2, "SpEffectParam.param", effects.Write()));
+        game.Files.Add(new Bnd4File(1, "NpcParam.param", npcs.Write()));
+        game.Files.Add(new Bnd4File(2, "SpEffectParam.param", effects.Write()));
         // Represents an already-suppressed, opaque binder member. Must be byte-identical.
-        game.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 3, "ItemLotParam.param", new byte[] {1,3,5,7}));
+        game.Files.Add(new Bnd4File(3, "ItemLotParam.param", new byte[] {1,3,5,7}));
         game.Write(gamePath); defs.Write(defsPath);
+        // Laurence at Micolash preserves the reference's distinct elemental
+        // rates. Exercise actual parameter writes and reject altered vectors.
+        byte[] nativeBaseline = File.ReadAllBytes(gamePath);
+        byte[] nativeNpcBaseline = game.Files.Single(f => f.Name == "NpcParam.param").Data;
+        byte[] nativeEffectBaseline = game.Files.Single(f => f.Name == "SpEffectParam.param").Data;
+        var laurence = donor.Clone(450000, "synthetic Laurence");
+        laurence["GameClearSpEffectID"] = 7494; laurence["spEffectID6"] = 7484;
+        var micolash = donor.Clone(6380, "synthetic Micolash");
+        micolash["GameClearSpEffectID"] = 7414; micolash["spEffectID6"] = 7611;
+        npcs.Rows.Add(laurence); npcs.Rows.Add(micolash);
+        var nativeSource = effects.Rows[0].Clone(7484, "synthetic source boost");
+        var nativeDestination = effects.Rows[0].Clone(7611, "synthetic elemental reference");
+        nativeSource["maxHpRate"] = 8f; nativeDestination["maxHpRate"] = 3.5f;
+        for (int i = 0; i < 4; i++) {
+            nativeSource[attack[i]] = 3f; nativeSource[defense[i]] = 4f;
+            nativeDestination[attack[i]] = i == 0 ? 1f : 1.5f;
+            nativeDestination[defense[i]] = 1f;
+        }
+        effects.Rows.Add(nativeSource); effects.Rows.Add(nativeDestination);
+        game.Files.Single(f => f.Name == "NpcParam.param").Data = npcs.Write();
+        game.Files.Single(f => f.Name == "SpEffectParam.param").Data = effects.Write(); game.Write(gamePath);
+        var nativeMap = new Msbb();
+        Syn.Enemy(nativeMap, "c1000_0000", 100, "c1000", npc: 6380, think: 42, chara: 0);
+        string nativeMapPath = Path.Combine(maps, "m26_00_00_00.msb");
+        string nativeScriptPath = Path.Combine(scripts, "m26_00_00_00.luabnd.dcx");
+        MapAccess.Save(nativeMap, nativeMapPath);
+        File.Copy(Path.Combine(scripts, "m99_00_00_00.luabnd.dcx"), nativeScriptPath);
+        var nativePlan = JsonNode.Parse("""
+            {"format":"bb-enemizer-plan-v2","dry_run":true,"swaps":[{
+              "logical_key":"m26_00_00_00:c1000_0000","destination_keys":["m26_00_00_00:c1000_0000"],
+              "destination_sources":{"m26_00_00_00:c1000_0000":{"model_name":"c1000","npc_param_id":6380,"think_param_id":42,"chara_init_id":0}},
+              "source":{"model_name":"c1000","npc_param_id":6380,"think_param_id":42,"chara_init_id":0},
+              "target":{"model_name":"c9000","npc_param_id":450000,"think_param_id":42,"chara_init_id":0}}],
+             "scaling":{"enabled":true,"mechanism":"inferred_static_npc_clone_sp_effect","change_count":1,"changes":[{
+              "logical_key":"m26_00_00_00:c1000_0000","source_npc_param_id":450000,"cloned_npc_param_id":6000000,
+              "sp_effect_slot":"spEffectID1","minted_sp_effect_id":60206,"have_soul_rate":1,"source_level":12,"destination_level":12,
+              "hp_multiplier":0.4375,"attack_multiplier":0.333333,"defense_multiplier":0.25,
+              "source_native_effect_id":7484,"destination_native_effect_id":7611,
+              "native_attack_multipliers":[0.333333,0.5,0.5,0.5],"native_defense_multipliers":[0.25,0.25,0.25,0.25]}]}}
+            """)!;
+        string nativePlanPath = Path.Combine(input, "native-elemental-plan.json");
+        File.WriteAllText(nativePlanPath, nativePlan.ToJsonString());
+        string nativeOutput = Path.Combine(root, "native-elemental-output");
+        ScalingTransplant.Run(nativePlanPath, gamePath, defsPath, maps, scripts, nativeOutput, bossPrepared: true);
+        var nativeWritten = Bnd4.Read(Path.Combine(nativeOutput, "dvdroot_ps4/param/gameparam/gameparam.parambnd.dcx"));
+        var nativeEffects = Param.Read(nativeWritten.Files.Single(f => f.Name == "SpEffectParam.param").Data);
+        nativeEffects.Bind(effectDef);
+        var mintedNative = nativeEffects.Rows.Single(r => r.Id == 60206);
+        Check(Math.Abs(Convert.ToDouble(mintedNative[attack[0]]) - 1.0/3) < 0.000001, "native physical ratio persisted");
+        for (int i = 1; i < 4; i++) Check(Convert.ToDouble(mintedNative[attack[i]]) == 0.5, "native magic/fire/thunder ratio persisted");
+        Check(Convert.ToDouble(mintedNative["maxHpRate"]) == 0.4375, "native HP ratio persisted");
+        var nativeChange = nativePlan["scaling"]!["changes"]![0]!;
+        void NativeRefused(Action action, string fragment, string path) {
+            bool refused = false;
+            try { action(); }
+            catch (InvalidDataException error) { Check(error.Message.Contains(fragment), "native refusal reason"); refused = true; }
+            Check(refused && !Directory.Exists(path), "native refusal publishes no overlay");
+        }
+        nativeChange["native_attack_multipliers"]![1] = 0.8;
+        File.WriteAllText(nativePlanPath, nativePlan.ToJsonString());
+        NativeRefused(() => ScalingTransplant.Run(nativePlanPath, gamePath, defsPath, maps, scripts,
+            Path.Combine(root, "native-elemental-drift"), bossPrepared: true), "elemental multiplier differs", Path.Combine(root, "native-elemental-drift"));
+        nativeChange["native_attack_multipliers"]![1] = 0.5;
+        nativeChange.AsObject().Remove("native_defense_multipliers");
+        File.WriteAllText(nativePlanPath, nativePlan.ToJsonString());
+        NativeRefused(() => ScalingTransplant.Run(nativePlanPath, gamePath, defsPath, maps, scripts,
+            Path.Combine(root, "native-elemental-missing"), bossPrepared: true), "requires four native rates", Path.Combine(root, "native-elemental-missing"));
+        npcs.Rows.Remove(laurence); npcs.Rows.Remove(micolash);
+        effects.Rows.Remove(nativeSource); effects.Rows.Remove(nativeDestination);
+        game.Files.Single(f => f.Name == "NpcParam.param").Data = nativeNpcBaseline;
+        game.Files.Single(f => f.Name == "SpEffectParam.param").Data = nativeEffectBaseline;
+        File.WriteAllBytes(gamePath, nativeBaseline);
+        File.Delete(nativeMapPath); File.Delete(nativeScriptPath);
         var source = new {model_name = "c1000", npc_param_id = 10, think_param_id = 42, chara_init_id = 0};
         string[] destinations = ["m24_01_00_00.msb:c1000_0000", "m24_01_00_01.msb:c1000_0000"];
         foreach (string map in new[] {"m24_01_00_00", "m24_01_00_01"}) {
-            var msb = new MSBB();
-            msb.Models.Enemies.Add(new MSBB.Model.Enemy {Name = "c1000", SibPath = ""});
-            foreach (string name in new[] {"c1000_0000", "c1000_0001"}) msb.Parts.Enemies.Add(new MSBB.Part.Enemy {
-                Name = name, ModelName = "c1000", NPCParamID = 10, ThinkParamID = 42, CharaInitID = 0,
-                EntityID = name.EndsWith("0") ? 100 : 101,
-            });
-            msb.Write(Path.Combine(maps, map + ".msb"));
+            var msb = new Msbb();
+            foreach (string name in new[] {"c1000_0000", "c1000_0001"})
+                Syn.Enemy(msb, name, name.EndsWith("0") ? 100 : 101, "c1000", npc: 10, think: 42, chara: 0);
+            MapAccess.Save(msb, Path.Combine(maps, map + ".msb"));
         }
         var plan = JsonNode.Parse(JsonSerializer.Serialize(new {
             format = "bb-enemizer-plan-v2", dry_run = true, swaps = new[] {new {
@@ -139,26 +207,24 @@ internal static class ScalingTests
             "unscaled route still composes AI");
         string output = Path.Combine(root, "scaled-output");
         ScalingTransplant.Run(planPath, gamePath, defsPath, maps, scripts, output, bossPrepared: true);
-        var written = BND4.Read(Path.Combine(output, "dvdroot_ps4/param/gameparam/gameparam.parambnd.dcx"));
-        PARAM Read(string name, PARAMDEF def) { var p = PARAM.Read(written.Files.Single(f => f.Name == name).Bytes); p.ApplyParamdef(def); return p; }
-        var cloned = Read("NpcParam.param", npcDef).Rows.Single(r => r.ID == 6000000);
-        Check(Read("NpcParam.param", npcDef).Rows.Select(r => r.ID).SequenceEqual(new[] {11,12,13,14,6000000,6000001,9000000}), "ordered NPC table stays ordered");
-        foreach (var c in donor.Cells) Check(Equals(cloned[c.Def.InternalName].Value,
-            c.Def.InternalName == "spEffectID1" ? 60013 : c.Value), "clone preserves donor " + c.Def.InternalName);
-        var helperClone = Read("NpcParam.param", npcDef).Rows.Single(r => r.ID == 6000001);
-        foreach (var c in helperDonor.Cells) Check(Equals(helperClone[c.Def.InternalName].Value,
-            c.Def.InternalName == "spEffectID2" ? 60013 : c.Value), "helper clone preserves donor " + c.Def.InternalName);
-        var minted = Read("SpEffectParam.param", effectDef).Rows.Single(r => r.ID == 60013);
-        Check((float)minted["haveSoulRate"].Value == 1f, "reward neutral");
-        Check((float)minted["staminaAttackRate"].Value == 1f, "stamina neutral");
-        Check((float)minted["bGameClearBonus"].Value == 0f, "not an NG-cycle bonus");
-        Check((float)minted["maxHpRate"].Value == 0.5f, "HP normalized");
-        foreach (string f in attack.Concat(defense)) Check((float)minted[f].Value == 0.75f, f);
-        Check(written.Files.Single(f => f.Name == "ItemLotParam.param").Bytes.SequenceEqual(new byte[] {1,3,5,7}), "suppression preserved");
+        var written = Bnd4.Read(Path.Combine(output, "dvdroot_ps4/param/gameparam/gameparam.parambnd.dcx"));
+        Param Read(string name, Paramdef def) { var p = Param.Read(written.Files.Single(f => f.Name == name).Data); p.Bind(def); return p; }
+        var cloned = Read("NpcParam.param", npcDef).Rows.Single(r => r.Id == 6000000);
+        Check(Read("NpcParam.param", npcDef).Rows.Select(r => r.Id).SequenceEqual(new[] {11,12,13,14,6000000,6000001,9000000}), "ordered NPC table stays ordered");
+        foreach (var (c, value) in donor.Values()) Check(Equals(cloned[c], c == "spEffectID1" ? 60013 : value), "clone preserves donor " + c);
+        var helperClone = Read("NpcParam.param", npcDef).Rows.Single(r => r.Id == 6000001);
+        foreach (var (c, value) in helperDonor.Values()) Check(Equals(helperClone[c], c == "spEffectID2" ? 60013 : value), "helper clone preserves donor " + c);
+        var minted = Read("SpEffectParam.param", effectDef).Rows.Single(r => r.Id == 60013);
+        Check((float)minted["haveSoulRate"] == 1f, "reward neutral");
+        Check((float)minted["staminaAttackRate"] == 1f, "stamina neutral");
+        Check((float)minted["bGameClearBonus"] == 0f, "not an NG-cycle bonus");
+        Check((float)minted["maxHpRate"] == 0.5f, "HP normalized");
+        foreach (string f in attack.Concat(defense)) Check((float)minted[f] == 0.75f, f);
+        Check(written.Files.Single(f => f.Name == "ItemLotParam.param").Data.SequenceEqual(new byte[] {1,3,5,7}), "suppression preserved");
         foreach (string path in Directory.GetFiles(Path.Combine(output, "dvdroot_ps4/map/MapStudio"))) {
-            var msb = MSBB.Read(path);
-            Check(msb.Parts.Enemies.Single(e => e.Name == "c1000_0000").NPCParamID == 6000000, "all alternate states retargeted");
-            Check(msb.Parts.Enemies.Single(e => e.Name == "c1000_0001").NPCParamID == 10, "unselected part unchanged");
+            var msb = Msbb.Read(path);
+            Check(Syn.EnemyOf(msb, "c1000_0000").NpcParamId == 6000000, "all alternate states retargeted");
+            Check(Syn.EnemyOf(msb, "c1000_0001").NpcParamId == 10, "unselected part unchanged");
         }
         Check(File.Exists(Path.Combine(output, "dvdroot_ps4/script/m24_01_00_00.luabnd.dcx")), "AI included");
         Check(File.Exists(Path.Combine(output, "scaling-report.json")), "receipt included");
@@ -174,7 +240,7 @@ internal static class ScalingTests
             string relative = Path.GetRelativePath(output, file);
             Check(File.ReadAllBytes(file).SequenceEqual(File.ReadAllBytes(Path.Combine(repeated, relative))), "deterministic " + relative);
         }
-        Check(File.ReadAllBytes(gamePath).SequenceEqual(game.Write()), "input binder untouched");
+        Check(File.ReadAllBytes(gamePath).SequenceEqual(game.WriteDcx()), "input binder untouched");
         string failure = Path.Combine(root, "scaled-failure");
         void Refused(Action action, string fragment) {
             try { action(); throw new Exception("expected refusal " + fragment); }
@@ -190,12 +256,11 @@ internal static class ScalingTests
         plan["boss_actor_additions"]![0]!["source_archetype"]!["npc_param_id"] = 11; Save();
         string sameNpcOutput = Path.Combine(root, "same-npc-helper-output");
         ScalingTransplant.Run(planPath, gamePath, defsPath, maps, scripts, sameNpcOutput, bossPrepared: true);
-        var sameNpcBinder = BND4.Read(Path.Combine(sameNpcOutput, "dvdroot_ps4/param/gameparam/gameparam.parambnd.dcx"));
-        var sameNpcTable = PARAM.Read(sameNpcBinder.Files.Single(f => f.Name == "NpcParam.param").Bytes);
-        sameNpcTable.ApplyParamdef(npcDef);
-        var sameNpcClone = sameNpcTable.Rows.Single(row => row.ID == 6000001);
-        foreach (var cell in donor.Cells) Check(Equals(sameNpcClone[cell.Def.InternalName].Value,
-            cell.Def.InternalName == "spEffectID2" ? 60013 : cell.Value), "same-NPC helper preserves original " + cell.Def.InternalName);
+        var sameNpcBinder = Bnd4.Read(Path.Combine(sameNpcOutput, "dvdroot_ps4/param/gameparam/gameparam.parambnd.dcx"));
+        var sameNpcTable = Param.Read(sameNpcBinder.Files.Single(f => f.Name == "NpcParam.param").Data);
+        sameNpcTable.Bind(npcDef);
+        var sameNpcClone = sameNpcTable.Rows.Single(row => row.Id == 6000001);
+        foreach (var (cell, value) in donor.Values()) Check(Equals(sameNpcClone[cell], cell == "spEffectID2" ? 60013 : value), "same-NPC helper preserves original " + cell);
         plan["boss_actor_additions"]![0]!["source_anchor_part"] = "c1000_0001"; Save();
         Refused(() => ScalingTransplant.Run(planPath, gamePath, defsPath, maps, scripts, failure, bossPrepared: true), "distinct original actor");
         plan["boss_actor_additions"]![0]!["source_anchor_part"] = "c1000_0000";
@@ -226,19 +291,19 @@ internal static class ScalingTests
         plan["scaling"]!["changes"]![0]!["sp_effect_slot"] = "spEffectID1"; Save();
         foreach (int id in new[] {60000, 6000000}) {
             var table = id == 60000 ? effects : npcs;
-            table.Rows.Add(new PARAM.Row(table.Rows[0]) {ID = id});
-            game.Files.Single(f => f.Name == (id == 60000 ? "SpEffectParam.param" : "NpcParam.param")).Bytes = table.Write();
+            table.Rows.Add(table.Rows[0].Clone(id, table.Rows[0].Name));
+            game.Files.Single(f => f.Name == (id == 60000 ? "SpEffectParam.param" : "NpcParam.param")).Data = table.Write();
             game.Write(gamePath);
             Refused(() => ScalingTransplant.Run(planPath, gamePath, defsPath, maps, scripts, failure, bossPrepared: true), "collision");
             table.Rows.RemoveAt(table.Rows.Count - 1);
-            game.Files.Single(f => f.Name == (id == 60000 ? "SpEffectParam.param" : "NpcParam.param")).Bytes = table.Write();
+            game.Files.Single(f => f.Name == (id == 60000 ? "SpEffectParam.param" : "NpcParam.param")).Data = table.Write();
         }
         game.Write(gamePath);
-        effects.Rows[0]["soulRate"].Value = 2f;
-        game.Files.Single(f => f.Name == "SpEffectParam.param").Bytes = effects.Write(); game.Write(gamePath);
+        effects.Rows[0]["soulRate"] = 2f;
+        game.Files.Single(f => f.Name == "SpEffectParam.param").Data = effects.Write(); game.Write(gamePath);
         Refused(() => ScalingTransplant.Run(planPath, gamePath, defsPath, maps, scripts, failure, bossPrepared: true), "unsafe scaling template");
-        effects.Rows[0]["soulRate"].Value = 1f;
-        game.Files.Single(f => f.Name == "SpEffectParam.param").Bytes = effects.Write(); game.Write(gamePath);
+        effects.Rows[0]["soulRate"] = 1f;
+        game.Files.Single(f => f.Name == "SpEffectParam.param").Data = effects.Write(); game.Write(gamePath);
         plan["scaling"]!["changes"]!.AsArray().Add(plan["scaling"]!["changes"]![0]!.DeepClone());
         plan["scaling"]!["change_count"] = 2; Save();
         Refused(() => ScalingTransplant.Run(planPath, gamePath, defsPath, maps, scripts, failure, bossPrepared: true), "duplicate scaling");

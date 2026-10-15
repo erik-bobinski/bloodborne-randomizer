@@ -79,4 +79,11 @@ def chalice_recipes() -> dict[tuple[str, str], EncounterRecipe]:
     from .beast_soul_expansion import recipes as soul_recipes
     for recipe in soul_recipes(set(result)):
         result[recipe.key] = recipe
+    from .all_boss_expansion import recipes as all_arena_recipes
+    # Chalice ports stay in the experimental registry, retaining constructor
+    # provenance verification in direct builds.
+    for recipe in all_arena_recipes(result):
+        if recipe.donor.key in {'rom', 'witch-of-hemwick'}:
+            continue
+        result[recipe.key] = recipe
     return result

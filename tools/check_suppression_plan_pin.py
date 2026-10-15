@@ -25,8 +25,11 @@ not content, are the identity (#104), so three more pins hold here:
 * the bundle's ``parambnd/gameparam.parambnd.dcx`` must hash to the installed
   patch layer (``EXPECTED_SOURCE_SHA256``);
 * the manifest's ``source_gameparam_sha256`` must equal that same pin;
-* the manifest's ``output_gameparam_sha256`` must equal the known-good manual
-  binder (``EXPECTED_OUTPUT_SHA256``) that playtesters live-validated.
+* the manifest's ``output_gameparam_body_sha256`` -- the binder's
+  decompressed body -- must equal the known-good binder's
+  (``EXPECTED_OUTPUT_BODY_SHA256``). The compressed bytes are not pinned: they
+  follow the zlib build inside the .NET runtime that wrote them, so the same
+  plan and source give different .dcx bytes on .NET 9 and .NET 10.
 
 Moving either constant is a deliberate act in the same commit as the bytes
 that justify it.
@@ -47,8 +50,9 @@ BUNDLE_MEMBER = "parambnd/gameparam.parambnd.dcx"
 # The installed CUSA03173 01.09 patch-layer gameparam, byte-for-byte -- the
 # bytes the launcher validates on every player machine (#104, #200).
 EXPECTED_SOURCE_SHA256 = "581e28302a231a10ad333806dfc90f41425db4f9f146799dca625f8d83c760c3"
-# The binder output CI reproduces from the pinned source + plan + the pinned
-# SoulsFormatsNEXT (7cef52a7). The operator's hand-built binder (195eb7cf...,
+# History of the output pin. It was the compressed binder CI reproduced from the
+# pinned source + plan with the writer then built on SoulsFormatsNEXT 7cef52a7.
+# The operator's hand-built binder (195eb7cf...,
 # live-validated) used a different SFN checkout and differs in bytes only:
 # the writer's byte-faithful round-trip verification guards content, and the
 # client checks a binder against its OWN manifest, so this value is playable
@@ -59,7 +63,11 @@ EXPECTED_SOURCE_SHA256 = "581e28302a231a10ad333806dfc90f41425db4f9f146799dca625f
 # plan grew by the Yahar'gul Black set (#391), the Mensis pellet, doorkeeper
 # corpse and Gaol pair (#394), and the avatar Beast rune lots (#396). The
 # binder job only runs on main, so those PRs could not move this pin.
-EXPECTED_OUTPUT_SHA256 = "675c29f148286872c1443d9f45d8c363c4568ff8f500d1fab6aa0c6c4d2927ca"
+# Moved 2026-10-13 from the compressed-file hash 675c29f1... to the body, when
+# the writer left SoulsFormatsNEXT for BBFormats. The body did not change: the
+# SFN-built and BBFormats-built binders decompress to these same bytes from the
+# same plan and source; only the deflate output differs.
+EXPECTED_OUTPUT_BODY_SHA256 = "82446863cea407c8939e7bad2d938aafb33979767a57b117cc965399bee8d426"
 
 
 def read_bundle_source_sha(bundle: Path) -> str:
@@ -154,12 +162,12 @@ def main(argv: list[str] | None = None) -> int:
             f"  EXPECTED_SOURCE_SHA256:           {EXPECTED_SOURCE_SHA256}\n"
         )
         return 1
-    output = manifest.get("output_gameparam_sha256")
-    if output != EXPECTED_OUTPUT_SHA256:
+    output = manifest.get("output_gameparam_body_sha256")
+    if output != EXPECTED_OUTPUT_BODY_SHA256:
         sys.stderr.write(
-            "ERROR: the binder output differs from the known-good manual binder.\n"
-            f"  manifest output_gameparam_sha256: {output}\n"
-            f"  EXPECTED_OUTPUT_SHA256:           {EXPECTED_OUTPUT_SHA256}\n"
+            "ERROR: the binder body differs from the known-good binder.\n"
+            f"  manifest output_gameparam_body_sha256: {output}\n"
+            f"  EXPECTED_OUTPUT_BODY_SHA256:           {EXPECTED_OUTPUT_BODY_SHA256}\n"
             "Same plan + same source bytes must reproduce the binder the\n"
             "playtesters validated; if the writer or plan changed on purpose,\n"
             "move the pin in the same commit.\n"

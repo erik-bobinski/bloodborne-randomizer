@@ -131,8 +131,7 @@ imported. No new live session is required to inspect these static findings.
 ## Reproduction and checks
 
 ```powershell
-dotnet run --project tests/bb_enemizer_writer -c Release `
-  -p:SoulsFormatsNextRoot=C:\path\to\pinned-SoulsFormatsNEXT
+dotnet run --project tests/bb_enemizer_writer -c Release
 python -m unittest tests.test_enemizer_ai tests.test_launcher_ui
 ```
 
@@ -149,8 +148,8 @@ It requires no licensed inputs.
 On the owner's real files, seeds `offline-audit-0` through `offline-audit-24`
 each produced 308 logical swaps. All 350 destination binders (14 per seed)
 were written with the repository-pinned SoulsFormatsNEXT revision
-`7cef52a7366678448d85930eeb8e94093b179d24`, reopened, and verified with zero
-requested goals missing afterward. Local, ignored reports are under
+`7cef52a7366678448d85930eeb8e94093b179d24` (before the move to BBFormats),
+reopened, and verified with zero requested goals missing afterward. Local, ignored reports are under
 `work/enemizer-ai-inspect/seed-audit/`. They are file-level evidence only.
 
 ## Live acceptance session

@@ -95,15 +95,18 @@ class LudwigDonorTests(unittest.TestCase):
                     f"CreateReferredDamagePair({arena.actor}, {ids.phase_entity})",
                     health,
                 )
-                # Like m34, the parked pool stays enabled to take referred damage.
+                # The hidden pool stays loaded on the destination floor.
                 self.assertLess(
                     health.index(f"ChangeCharacterEnableState({ids.phase_entity}, Enabled)"),
                     health.index("CreateReferredDamagePair("),
                 )
                 self.assertNotIn(f"ChangeCharacterEnableState({ids.phase_entity}, Disabled)", health)
                 self.assertNotIn(f"SetCharacterBackreadState({arena.actor},", health)
-                self.assertIn(f"if (EventFlag({ids.phase_25}))", health)
+                self.assertNotIn(f"if (EventFlag({ids.phase_25}))", health)
+                self.assertNotIn("451005", health)
                 transition = after[ids.phase_25]
+                self.assertNotIn("ThisEvent()", transition)
+                self.assertNotIn(f"HPRatio({ids.phase_entity})", transition)
                 phase_threshold = after[ids.phase_24]
                 self.assertLess(
                     phase_threshold.index(f"WaitFor(EventFlag({ids.readiness_event}))"),
@@ -117,8 +120,10 @@ class LudwigDonorTests(unittest.TestCase):
                         f"TargetEntityType.Character, {arena.actor}, -1, {arena.actor})")
                 self.assertLess(transition.index(warp), transition.index(
                     f"ChangeCharacterEnableState({arena.actor}, Disabled)", transition.index(warp)))
+                self.assertLess(transition.index("WaitFixedTimeFrames(1)", transition.index(warp)),
+                                transition.index(f"ChangeCharacterEnableState({arena.actor}, Disabled)"))
                 self.assertIn(
-                    f"ChangeCharacterEnableState({ids.phase_entity}, Enabled)", transition
+                    f"ChangeCharacterDispmask({ids.phase_entity}, 1, ON)", transition
                 )
                 for literal in ("PlayCutscene", "TargetEntityType.Area", "9180"):
                     self.assertNotIn(literal, transition)
@@ -135,16 +140,18 @@ class LudwigDonorTests(unittest.TestCase):
                                 f"WaitFor(EventFlag({ids.readiness_event}))") + 1),
                         )
 
-    def test_phase_two_opens_only_after_the_referred_pool_loses_half(self):
+    def test_phase_two_uses_retail_primary_health_threshold(self):
         for arena in ARENAS:
             with self.subTest(arena=arena.key):
                 ids = arena_ludwig_allocation(arena)
                 threshold = self.patched(arena)[ids.phase_24]
+                self.assertNotIn(f"HPRatio({ids.phase_entity})", threshold)
+                health = self.patched(arena)[arena.health_bar_event]
+                self.assertLess(health.index(f"SetCharacterInvincibility({ids.phase_entity}, Disabled)"), health.index("CreateReferredDamagePair("))
                 self.assertIn(
                     f"CharacterBackreadStatus({arena.actor}) && "
                     f"CharacterBackreadStatus({ids.phase_entity}) && "
-                    f"HPRatio({arena.actor}) < 0.5 && HPRatio({arena.actor}) > 0 && "
-                    f"HPRatio({ids.phase_entity}) < 0.5 && HPRatio({ids.phase_entity}) > 0",
+                    f"HPRatio({arena.actor}) < 0.5 && HPRatio({arena.actor}) > 0",
                     threshold,
                 )
 
@@ -284,7 +291,7 @@ class LudwigDonorTests(unittest.TestCase):
                 helpers = plan["boss_actor_additions"]
                 self.assertEqual(arena.destination_count, len(primary))
                 self.assertEqual(arena.destination_count, len(helpers))
-                self.assertEqual({"source-relative"},
+                self.assertEqual({"destination-anchor"},
                                  {row["placement_policy"] for row in helpers})
                 self.assertEqual(asdict(ids), plan["boss_contract"]["allocation"])
                 for row, entity, archetype in (

@@ -1,6 +1,5 @@
 param(
     [Parameter(Mandatory = $true)] [string] $MapStudio,
-    [Parameter(Mandatory = $true)] [string] $SoulsFormatsNext,
     [Parameter(Mandatory = $true)] [string] $ScriptRoot,
     [Parameter(Mandatory = $true)] [string] $Gameparam,
     [Parameter(Mandatory = $true)] [string] $Paramdef,
@@ -21,8 +20,7 @@ try {
     python tools/build_enemizer_catalog.py
     if ($LASTEXITCODE -ne 0) { throw "catalog generation failed" }
 
-    dotnet build tools/bb_enemizer_writer/BBEnemizerWriter.csproj -c Release `
-        -p:SoulsFormatsNextRoot=$SoulsFormatsNext
+    dotnet build tools/bb_enemizer_writer/BBEnemizerWriter.csproj -c Release
     if ($LASTEXITCODE -ne 0) { throw "enemizer writer build failed" }
     $writer = Join-Path $workspace "tools/bb_enemizer_writer/bin/Release/net9.0/BBEnemizerWriter.dll"
     python tools/audit_enemizer.py --seeds 25 --output $audit `
@@ -32,8 +30,7 @@ try {
     python -m tools.bb_enemizer.cli --seed $Seed --output $manifest
     if ($LASTEXITCODE -ne 0) { throw "manifest generation failed" }
 
-    dotnet run --project tools/bb_enemizer_writer/BBEnemizerWriter.csproj -c Release `
-        -p:SoulsFormatsNextRoot=$SoulsFormatsNext -- `
+    dotnet run --project tools/bb_enemizer_writer/BBEnemizerWriter.csproj -c Release -- `
         $manifest $MapStudio $mapOutput --apply
     if ($LASTEXITCODE -ne 0) { throw "MSBB write or persisted verification failed" }
     dotnet $writer --ai $manifest $Gameparam $Paramdef $ScriptRoot $scriptOutput --apply

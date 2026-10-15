@@ -167,7 +167,7 @@ from the plan. They share physical placements with the first-cycle rows.
 
 ## Guarded writer
 
-The v2 plan is consumed by both the CSV verifier and the SoulsFormatsNEXT native
+The v2 plan is consumed by both the CSV verifier and the BBFormats native
 writer. For each planned row they:
 
 1. require the exact row, acquisition flag, category, and item ID;
@@ -183,7 +183,6 @@ writes, refuses to overwrite output, and requires explicit `--apply`:
 
 ```powershell
 .\tools\build_vanilla_suppression.ps1 `
-  -SoulsFormatsNextRoot C:\path\to\SoulsFormatsNEXT `
   -OutputRoot .\work\vanilla-suppression-build `
   -Apply
 ```

@@ -82,8 +82,9 @@ def import_companion_state(*, state_root: Path | str, game_root: Path | str) -> 
             adopted.append({"kind": subdir, "source": str(path), "sha256": digest})
     # Refuse ambiguous standalone ownership: a standalone owner manifest
     # inside the game overlay must go through the explicit transition.
-    owner = Path(str(game_root)).expanduser().resolve() / "CUSA03173-mods" / ".bb-ap-owner.json"
-    standalone = owner.is_file() and not owner.is_symlink()
+    standalone = any(
+        owner.is_file() and not owner.is_symlink() for owner in _owner_manifests(game_root)
+    )
     record = {
         "format": IMPORT_FORMAT,
         "game_root": str(game_root),
@@ -96,6 +97,22 @@ def import_companion_state(*, state_root: Path | str, game_root: Path | str) -> 
     }
     _write_json_atomic(target_dir / f"import-{int(time.time())}.json", record)
     return record
+
+
+def _owner_manifests(game_root: Path | str) -> list[Path]:
+    """Standalone ownership manifests a supported install's overlay may hold.
+
+    The overlay is named after the game folder (``CUSA03173-mods`` or
+    ``CUSA00900-mods``); a root that is itself the serial folder resolves to
+    its sibling, exactly as ``GameInstall.from_root`` does.
+    """
+
+    from ..core import OWNER_NAME, SUPPORTED_SERIALS, mods_dir_name, supported_serial_dir
+
+    root = Path(str(game_root)).expanduser().resolve()
+    if supported_serial_dir(root.name) is not None:
+        return [root.with_name(mods_dir_name(root.name)) / OWNER_NAME]
+    return [root / mods_dir_name(serial) / OWNER_NAME for serial in SUPPORTED_SERIALS]
 
 
 def _sha256_file(path: Path) -> str:

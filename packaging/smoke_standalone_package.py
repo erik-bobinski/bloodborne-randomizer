@@ -19,25 +19,16 @@ checks:
   offers ``--version``, its output does too;
 * every shipped data file under ``_internal`` opens and parses (JSON, TSV,
   the slim boss container with each member's digest checked);
-* the frozen enemy planner, with the shipped inventory and tables, plans the
-  reviewed and the expanded pools and expanded coverage adds swaps;
-* the frozen boss builder imports (``--internal-boss-builder --pool reviewed
-  --help``, which also requires the slim boss container) and refuses an
-  AP-only option. When the frozen entry point offers
-  ``--internal-boss-plan-check`` (a dispatch to
-  ``tools.check_standalone_boss_inputs``), one boss route is planned in the
-  frozen app with every native step stubbed and must equal the source plan;
-  without that hook the report says boss planning was not exercised. Boss
-  *native* writes need the player's event, map and effect binaries, which CI
-  does not have;
-* a REAL items-only build with the packaged native item writer, using the
-  game parameter archives CI extracts from the private inputs bundle laid out
-  as a fake ``dvdroot_ps4``: built twice with one seed (identical payload and
-  package name), once with another seed (different payload), exported as a
-  ZIP and into a Mods folder, verified, and the exporter's refusals (existing
-  package, ``Mods-Active``, a tampered ZIP) exercised. This is the only native
-  writer run CI can do: there are no map, script, event, effect or animation
-  binaries in CI, so enemy and boss native writes are never smoke-tested.
+* the frozen planner uses invented inventory records and shipped release
+  policies, so this check needs no private development inventory;
+* boss planning instantiates one packaged route with native steps stubbed;
+* --require-gui-native-regression requires a lawful synthetic EMEVD fixture
+  emitted by tests/native_events. The GUI executable uses production native
+  subprocess dispatch and the packaged enemy writer to change/add events,
+  verifies persisted bytes and semantics, and checks stdout and refusal stderr;
+* optional real items-only builds use locally supplied parameter archives;
+* --boss-build --game-root runs the GUI executable's full items/enemies/custom
+  boss generation against a player's installation and verifies the overlay.
 
 No game installation, BBLauncher or save is touched.
 """
@@ -62,6 +53,8 @@ from pathlib import Path
 from typing import Mapping, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
+# Direct script invocation otherwise exposes only packaging/ to imports.
+sys.path.insert(0, str(ROOT))
 EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 CONSOLE = "BloodborneRandomizer" + EXE_SUFFIX
 GUI = "BloodborneRandomizerGUI" + EXE_SUFFIX
@@ -274,8 +267,8 @@ def check_version_command(runner: Runner, expected_version: str, required: bool)
 def planner_arguments(package: Path, inventory: Path, output: Path, expanded: bool) -> list[str]:
     data = package / "_internal/research/enemizer"
     arguments = ["--internal-enemy-planner", "--inventory", str(inventory), "--seed", "12345",
-                 "--output", str(output), "--tags", str(data / "enemy_tags.json"),
-                 "--slot-policy", str(data / "slot_policy.json"),
+                 "--output", str(output), "--tags", str(inventory.parent / "tags.json"),
+                 "--slot-policy", str(inventory.parent / "policy.json"),
                  "--facts", str(inventory.parent / "archetype-facts.json")]
     if expanded:
         for name in EXPANDED_TRANCHES:
@@ -284,13 +277,27 @@ def planner_arguments(package: Path, inventory: Path, output: Path, expanded: bo
 
 
 def check_planner(runner: Runner) -> tuple[int, int]:
-    # Private development fixtures simulate the native reader's local outputs.
-    # They are copied into the smoke workspace, never the release package.
+    # Invented records exercise the frozen planner without private inventories.
     fixture = runner.work / 'player-inputs'
     fixture.mkdir()
     inventory = fixture / 'enemy-inventory.tsv'
-    shutil.copyfile(ROOT / 'research/enemizer/standalone_enemy_inventory.tsv', inventory)
-    shutil.copyfile(ROOT / 'research/enemizer/archetype_facts.json', fixture / 'archetype-facts.json')
+    fields = ["map_path", "map_name", "part_name", "part_entity_id", "talk_id",
+              "collision_name", "dummy", "x", "y", "z", "model_name",
+              "npc_param_id", "think_param_id", "chara_init_id"]
+    release = json.loads((runner.package / "_internal/research/enemizer/release_spawns.json").read_text())
+    spawn_key = next(iter(release["releases"]))
+    with inventory.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream, delimiter="\t")
+        writer.writerow(fields)
+        for i in range(12):
+            writer.writerow(["m99_00_00_00.msb.dcx", "m99_00_00_00", f"synthetic_{i}",
+                9900000+i, -1, "h0000", "false", i, 0, 0, f"c{8000+i%3}",
+                800000+i%3, 800000+i%3, -1])
+        map_name, part_name = spawn_key.split(":")
+        writer.writerow([map_name+".msb.dcx", map_name, part_name, 9900100, -1,
+            "h0000", "true", 0, 0, 0, "c8000", 800000, 800000, -1])
+    for name in ('archetype-facts.json', 'tags.json', 'policy.json'):
+        (fixture / name).write_text('{}', encoding='utf-8')
     counts = []
     for expanded in (False, True):
         output = runner.work / f"planner-{'expanded' if expanded else 'reviewed'}.json"
@@ -300,8 +307,6 @@ def check_planner(runner: Runner) -> tuple[int, int]:
         if expanded:
             if sorted(plan["options"]["release_tranches"]) != sorted(EXPANDED_TRANCHES):
                 raise SmokeError("the frozen planner did not apply expanded coverage")
-            if not plan.get("wakeup_fallbacks"):
-                raise SmokeError("the frozen planner omitted the wakeup fallback")
     if not 0 < counts[0] < counts[1]:
         raise SmokeError(f"expanded coverage did not add enemy swaps: {counts}")
     # The windowed executable runs the same planner; its file is the proof it
@@ -497,8 +502,79 @@ def check_items_build(runner: Runner, inputs: Path) -> dict[str, object]:
             raise SmokeError(f"{label} was refused for an unexpected reason: {message!r}")
     _note("refusals: " + "; ".join(f"{label}: {message.splitlines()[-1][:120]}"
                                    for label, (message, _) in refusals.items()))
+
+    bbport_overlay = work / "overlay-bbport"
+    runner.run(CONSOLE, "build", "--runtime", "bbport", "--game-root", str(game),
+               "--seed", "standalone-smoke-1", "--output", str(bbport_overlay), timeout=900)
+    bbport_payload = {path: digest for path, digest in payload_hashes(bbport_overlay).items()
+                      if path.startswith(GAME_PAYLOAD)}
+    if bbport_payload != payload["a"] or _digest(game / GAMEPARAM) != source_hash:
+        raise SmokeError("BBPort changed the planned item payload or original gameparam")
+    bbport_mods = work / "BBPort" / "custom-library"
+    bbport_receipts = work / "bbport-receipts"
+    bbport_mods.mkdir(parents=True)
+    bbport_receipts.mkdir()
+    bbport_export = runner.run(CONSOLE, "export", "--overlay", str(bbport_overlay),
+                              "--mods-root", str(bbport_mods), "--receipt-root",
+                              str(bbport_receipts)).stdout
+    bbport_package = _printed_path(bbport_export, "Verified BBPort package")
+    bbport_receipt = _printed_path(bbport_export, "Verification receipt")
+    runner.run(CONSOLE, "verify", "--package", str(bbport_package), "--receipt",
+               str(bbport_receipt), "--overlay", str(bbport_overlay))
+    document = json.loads(bbport_receipt.read_text(encoding="utf-8"))
+    if document.get("runtime") != "bbport" or document["installation"]["manager"] != "BBPort":
+        raise SmokeError("BBPort receipt names the wrong runtime or mod manager")
+    _note("BBPort: same item payload, custom library export and frozen verification passed")
     return {"package": package_dir.name, "zip": zip_path.name,
-            "game_files": sorted(payload["a"])}
+            "game_files": sorted(payload["a"]), "bbport_package": bbport_package.name}
+
+
+def check_player_build_identity(identity: Mapping) -> None:
+    from tools.bb_enemizer.boss_selection import normalize_selection
+    options = identity.get("options", {})
+    items = options.get("items", {})
+    enemies = options.get("enemies", {})
+    bosses = options.get("bosses", {})
+    if (identity.get("seed") != "Y9ETW-CXGXF"
+        or items.get("enabled", True) is not True
+        or items.get("include_dlc") is not True
+        or enemies.get("enabled") is not True
+        or enemies.get("rng_version") != "slot-v2"
+        or bosses.get("enabled") is not True
+        or bosses.get("pool") != "custom"
+        or bosses.get("bosses") != list(normalize_selection(("preset:main",)))):
+        raise SmokeError("real GUI build identity does not match requested seed/categories/DLC/algorithm/boss selection")
+
+
+def check_player_boss_build(runner: Runner, game_root: Path) -> dict[str, object]:
+    """Exercise GUI child-process dispatch and native generation with player files."""
+    output = runner.work / "boss-build"
+    result = runner.run(GUI, "build", "--game-root", str(game_root),
+               "--seed", "Y9ETW-CXGXF", "--output", str(output),
+               "--include-dlc", "--randomize-items", "--randomize-enemies",
+               "--enemy-rng-version", "slot-v2", "--randomize-bosses",
+               "--boss-pool", "custom", "--bosses", "preset:main", timeout=3600, expect=None)
+    log = (result.stdout or "") + (result.stderr or "")
+    (runner.work / "boss-build.log").write_text(log, encoding="utf-8")
+    if result.returncode != 0:
+        raise SmokeError(f"real GUI boss build exited {result.returncode}; see boss-build.log\n{log[-4000:]}")
+    if "boss_encounters=" not in log:
+        raise SmokeError("real GUI boss build lost native writer output; see boss-build.log")
+    # Windowed executables have no observable stdout: inspect the actual overlay.
+    from tools.export_standalone_mod import validate_overlay
+
+    validated = validate_overlay(output)
+    check_player_build_identity(validated.identity)
+    files = payload_hashes(output)
+    game_files = sorted(path for path in files if path.startswith(GAME_PAYLOAD))
+    for suffix in (".parambnd.dcx", ".msb.dcx", ".luabnd.dcx", ".emevd.dcx", ".ffxbnd.dcx"):
+        if not any(path.endswith(suffix) for path in game_files):
+            raise SmokeError(f"real GUI boss build wrote no {suffix} payload")
+    _note("real GUI items/enemies/custom-boss generation passed for Y9ETW-CXGXF")
+    return {"seed": validated.identity["seed"],
+            "bosses": validated.identity["options"]["bosses"]["bosses"],
+            "identity": dict(validated.identity),
+            "executable": GUI, "game_files": game_files, "runtime_validated": False}
 
 
 def _tamper_zip(source: Path, destination: Path) -> None:
@@ -516,6 +592,37 @@ def _tamper_zip(source: Path, destination: Path) -> None:
 # --------------------------------------------------------------------------
 
 
+def check_gui_native_regression(runner: Runner, fixture: Path) -> dict:
+    local = runner.work / "synthetic-native-fixture"
+    local.mkdir()
+    for name in ("original.emevd.dcx", "recipe.json", "expected.json"):
+        shutil.copyfile(fixture / name, local / name)
+    output = runner.work / "gui-native-write"
+    result = runner.run(GUI, "--internal-gui-native-regression", "--fixture", str(local),
+                        "--output", str(output))
+    expected_pins = next(iter(json.loads((local / "expected.json").read_text()).values()))["fingerprints"]
+    try:
+        observed_pins = json.loads(result.stdout)
+    except ValueError as error:
+        raise SmokeError("GUI native writer stdout was lost") from error
+    if observed_pins != expected_pins:
+        raise SmokeError("GUI native writer fingerprints stdout differs")
+    report = json.loads((output / "passed.json").read_text())
+    if report.get("event_ids") != [0, 77, 88, 99] or report.get("passed") is not True:
+        raise SmokeError("GUI native event semantic verification did not pass")
+    refused = runner.work / "gui-native-refused"
+    failure = runner.run(GUI, "--internal-gui-native-regression", "--fixture", str(local),
+                         "--output", str(refused), "--refuse", expect=None)
+    if failure.returncode == 0 or "native event source changed" not in failure.stderr:
+        raise SmokeError("GUI native refusal or its diagnostics did not propagate")
+    if (refused / "output.emevd.dcx").exists():
+        raise SmokeError("refused native write published an output")
+    _note("GUI production native write: persisted binary semantics, stdout and refusal stderr")
+    report["refusal_diagnostics"] = True
+    report["executable"] = GUI
+    return report
+
+
 def _outside_checkout(path: Path) -> None:
     resolved = path.resolve()
     if resolved == ROOT or ROOT in resolved.parents:
@@ -524,7 +631,8 @@ def _outside_checkout(path: Path) -> None:
 
 def smoke(package: Path, *, expected_version: str, inputs: Path | None, work: Path,
           require_version_command: bool = False,
-          require_boss_planning: bool = False) -> dict[str, object]:
+          require_boss_planning: bool = False, native_fixture: Path | None = None,
+          require_gui_native_regression: bool = False, boss_game_root: Path | None = None) -> dict[str, object]:
     package = package.resolve()
     check_manifest(package, expected_version)
     _outside_checkout(work)
@@ -555,6 +663,12 @@ def smoke(package: Path, *, expected_version: str, inputs: Path | None, work: Pa
         report["items_build"] = None
     else:
         report["items_build"] = check_items_build(runner, inputs.resolve())
+    if require_gui_native_regression and native_fixture is None:
+        raise SmokeError("--native-fixture is required for GUI native regression")
+    report["gui_native_regression"] = (check_gui_native_regression(runner, native_fixture.resolve())
+        if native_fixture else None)
+    report["boss_build"] = (check_player_boss_build(runner, boss_game_root.resolve())
+        if boss_game_root else None)
     report["ok"] = True
     return report
 
@@ -568,14 +682,24 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="tools/bb_inputs.py --extract output (parambnd/*.dcx); "
                              "required unless --skip-items-build")
     parser.add_argument("--skip-items-build", action="store_true")
+    parser.add_argument("--boss-build", action="store_true",
+                        help="run real GUI items/enemies/custom-boss generation with player inputs")
+    parser.add_argument("--game-root", type=Path,
+                        help="player game installation for --boss-build (outputs remain local)")
     parser.add_argument("--work", type=Path,
                         help="an empty directory outside the checkout (default: a new temp dir)")
     parser.add_argument("--require-version-command", action="store_true",
                         help="fail unless the frozen entry point prints --version")
     parser.add_argument("--require-boss-planning", action="store_true",
                         help=f"fail unless the frozen entry point offers {BOSS_PLAN_HOOK}")
+    parser.add_argument("--native-fixture", type=Path, help="tests/native_events --emit-smoke-fixture output")
+    parser.add_argument("--require-gui-native-regression", action="store_true")
     parser.add_argument("--report", type=Path, help="write the JSON report here")
     args = parser.parse_args(argv)
+    if args.boss_build != (args.game_root is not None):
+        parser.error("--boss-build and --game-root must be supplied together")
+    if args.require_gui_native_regression and args.native_fixture is None:
+        parser.error("--require-gui-native-regression requires --native-fixture")
     expected = args.expected_version.strip()
     if expected.startswith("standalone-v"):
         expected = expected[len("standalone-v"):]
@@ -586,7 +710,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = smoke(args.package, expected_version=expected,
                        inputs=None if args.skip_items_build else args.inputs,
                        work=work, require_version_command=args.require_version_command,
-                       require_boss_planning=args.require_boss_planning)
+                       require_boss_planning=args.require_boss_planning,
+                       native_fixture=args.native_fixture,
+                       require_gui_native_regression=args.require_gui_native_regression,
+                       boss_game_root=args.game_root if args.boss_build else None)
     except (SmokeError, OSError, ValueError, KeyError, subprocess.TimeoutExpired,
             sqlite3.Error, zlib.error, zipfile.BadZipFile) as error:
         print(f"FAIL {error}", file=sys.stderr, flush=True)

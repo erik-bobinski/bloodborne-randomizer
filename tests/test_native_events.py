@@ -4,6 +4,7 @@ import base64
 import copy
 import hashlib
 import json
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,6 +29,31 @@ class NativeEventTests(unittest.TestCase):
         path.write_text(json.dumps({'format': 'bb-native-event-catalog-v1', 'sources': {},
                                     'events': events or {}, 'statements': statements or {}}))
         return NativeEventCatalog(path)
+
+    def test_terminal_export_preserves_named_condition_and_original_branches(self):
+        before = '$Event(10, Default, function() {\n    dead = CharacterDead(100);\n    WaitFor(dead);\n    AwardItemLot(42);\n});'
+        bridge = '$Event(20, Default, function() {\n    WaitFor(HPRatio(200) == 0);\n});'
+        after = before.replace('CharacterDead(100)', 'EventFlag(20)') + '\n' + bridge
+        original = event(10, [7, 8])
+        death = bytearray(12)
+        death[0] = 1
+        struct.pack_into('<I', death, 4, 100)
+        death[8] = 1
+        original['instructions'].insert(1, {'bank': 4, 'id': 0,
+            'arg_data': base64.b64encode(death).decode(), 'layer': None})
+        catalog = self.catalog(events={hashlib.sha256(bridge.encode()).hexdigest(): event(20, [9])})
+        terminal = {'event_id': 10, 'original_actor': 100, 'bridge_event_id': 20}
+        native = {'sha256': 'a' * 64, 'events': [original]}
+        recipe = catalog.recipe(native, before, after, [], [terminal])
+        changed = next(e for e in recipe['events'] if e['id'] == 10)
+        flag = base64.b64decode(changed['instructions'][1]['arg_data'])
+        self.assertEqual((1, 1, 20), (flag[0], flag[1], struct.unpack_from('<I', flag, 4)[0]))
+        restored = copy.deepcopy(changed)
+        restored['instructions'][1] = original['instructions'][1]
+        self.assertEqual(fingerprint(original), fingerprint(restored))
+        self.assertEqual(base64.b64encode(death).decode(), original['instructions'][1]['arg_data'])
+        with self.assertRaisesRegex(ValueError, 'non-predicate progression'):
+            catalog.recipe(native, before, after.replace('AwardItemLot(42)', 'AwardItemLot(43)'), [], [terminal])
 
     @private_inputs
     def test_catalog_covers_every_current_boss_route(self):

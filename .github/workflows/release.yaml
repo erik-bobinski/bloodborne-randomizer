@@ -1,4 +1,3 @@
-# Manual review candidate: automatic push, PR, schedule, and tag triggers are disabled.
 name: release
 
 # Tag-triggered player release: pushing v* builds the full Windows launcher
@@ -17,20 +16,18 @@ name: release
 # Neither the regression binder nor extracted research inputs may be shipped.
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
         description: "Release tag to create (e.g. v0.1.0.0 or v0.1.0-beta.1)"
         required: true
       client_ref:
-        description: "Reviewed client source commit SHA (blank: packaging/client-public-source.json)"
+        description: "from-software-archipelago-clients ref to build (blank: the pin in packaging/client-ref.txt)"
         default: ""
-      client_repository:
-        description: "Owner/repository containing the reviewed Bloodborne client source branch"
-        required: true
-        default: "alaric/from-software-archipelago-clients-public"
       allow_stale_client:
-        description: "Build even though the pin is behind the reviewed bb-release-source branch"
+        description: "Build even though the pin is behind the clients repo's main"
         type: boolean
         default: false
       scan_only:
@@ -151,46 +148,27 @@ jobs:
             exit 1
           }
 
-      - name: Fetch the pinned SoulsFormatsNEXT packaging dependency
-        shell: pwsh
-        run: |
-          git clone https://github.com/soulsmods/SoulsFormatsNEXT.git _soulsformats
-          git -C _soulsformats checkout f2192ec0de9ec81b975cc5e622481daad0945d67
-
       # The client commit a release ships is chosen in this repository, in a
-      # reviewed mapping: packaging/client-public-source.json. A manual dispatch may
+      # reviewed commit: packaging/client-ref.txt. A manual dispatch may
       # override it for an experiment; the package manifest records whichever
       # was used.
       - name: Resolve the pinned AP client ref
         id: client-pin
         shell: pwsh
         run: |
-          $mapping = Get-Content -LiteralPath packaging/client-public-source.json -Raw | ConvertFrom-Json
-          $pin = $mapping.public_source_revision
-          if ($pin -notmatch '^[0-9a-f]{40}$') { throw 'Public client source mapping must hold one full commit SHA' }
-          if ($mapping.public_source_branch -ne 'bb-release-source') { throw 'Unexpected public client source branch' }
-          if (-not "${{ inputs.client_repository }}") { throw 'Publish the clean client source and supply client_repository before building' }
+          $pin = (Get-Content -LiteralPath packaging/client-ref.txt -Raw).Trim()
+          if ($pin -notmatch '^[0-9a-f]{40}$') { throw "packaging/client-ref.txt must hold one full commit SHA, found '$pin'" }
           $override = "${{ github.event.inputs.client_ref }}"
           $ref = if ($override) { $override } else { $pin }
-          if ($ref -notmatch '^[0-9a-f]{40}$') { throw 'Client source ref must be a full reviewed commit SHA' }
           "pin=$pin" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "ref=$ref" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "branch=$($mapping.public_source_branch)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Check out the AP client
-        shell: pwsh
-        env:
-          CLIENT_REPOSITORY: ${{ inputs.client_repository }}
-          CLIENT_REF: ${{ steps.client-pin.outputs.ref }}
-          CLIENT_BRANCH: ${{ steps.client-pin.outputs.branch }}
-          GIT_TERMINAL_PROMPT: '0'
-        run: |
-          if ($env:CLIENT_REPOSITORY -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'client_repository must be owner/repository' }
-          if ($env:CLIENT_BRANCH -ne 'bb-release-source' -or $env:CLIENT_REF -notmatch '^[0-9a-f]{40}$') { throw 'Client source branch/ref is not reviewed' }
-          git clone --single-branch --branch $env:CLIENT_BRANCH "https://git.peliarch.ca/$env:CLIENT_REPOSITORY.git" _client
-          if ($LASTEXITCODE -ne 0) { throw 'Public Forgejo client source checkout failed' }
-          git -C _client checkout --detach $env:CLIENT_REF
-          if ($LASTEXITCODE -ne 0 -or "$(git -C _client rev-parse HEAD)".Trim() -ne $env:CLIENT_REF) { throw 'Public Forgejo client source revision differs from the reviewed ref' }
+        uses: actions/checkout@v4
+        with:
+          repository: 4laric/from-software-archipelago-clients
+          ref: ${{ steps.client-pin.outputs.ref }}
+          path: _client
 
       - name: Resolve the AP client build stamp
         id: client-sha
@@ -204,8 +182,8 @@ jobs:
 
       # Shipping the pinned commit is not enough: the pin also has to be
       # current. v0.1.0-beta.6 shipped the beta.5 client because nobody bumped
-      # the pin, and nothing in the release noticed. A pin behind the reviewed
-      # Bloodborne client branch head is now a loud failure. A manual
+      # packaging/client-ref.txt, and nothing in the release noticed. A pin
+      # behind the clients repo's main head is now a loud failure. A manual
       # client_ref is an explicit experiment, and allow_stale_client is the
       # deliberate escape hatch for re-cutting an old client on purpose.
       - name: The client pin is current
@@ -214,21 +192,21 @@ jobs:
         env:
           PIN: ${{ steps.client-pin.outputs.pin }}
         run: |
-          git -C _client fetch --depth=1 origin "${{ steps.client-pin.outputs.branch }}"
+          git -C _client fetch --depth=1 origin main
           if ($LASTEXITCODE -ne 0) {
-            throw "could not fetch the reviewed Bloodborne client source branch to check the pin"
+            throw "could not fetch from-software-archipelago-clients main to check the pin"
           }
           $head = "$(git -C _client rev-parse FETCH_HEAD)".Trim()
           if ($head -ne $env:PIN) {
             $lines = @(
-              "packaging/client-public-source.json is behind the reviewed client source branch.",
-              "  reviewed public client source: $env:PIN",
-              "  client source branch head: $head",
+              "packaging/client-ref.txt is stale, so this release would ship an old client.",
+              "  packaging/client-ref.txt: $env:PIN",
+              "  clients repo main head:   $head",
               "",
               "Fix it before tagging:",
-              "  1. Review and update packaging/client-public-source.json in its own pull request and let",
+              "  1. Put $head in packaging/client-ref.txt in its own pull request and let",
               "     the packaging smoke prove the world/client pair before it merges.",
-              "  2. Re-tag the next beta once that pull request has landed.",
+              "  2. Re-tag the next beta from main once that pull request has landed.",
               "     Never move a tag that has already been published.",
               "",
               "To ship the older client on purpose, dispatch this workflow with",
@@ -249,6 +227,19 @@ jobs:
           python packaging/build_client_materials.py --repository _client --work build/client-evidence --output build/client-materials
           if ($LASTEXITCODE -ne 0) { throw 'Client build/material collection failed' }
 
+      # The in-game tracker overlay (docs/SPEC-in-game-tracker.md section 4): the
+      # Vulkan layer and its manifest, from the same pinned clients commit.
+      - name: Build the in-game overlay layer
+        shell: pwsh
+        env:
+          BB_BUILD_SHA: ${{ steps.client-sha.outputs.sha }}
+        run: |
+          cargo build --release -p bb-tracker-layer --manifest-path _client/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "overlay layer build failed" }
+          New-Item -ItemType Directory -Path _overlay -Force | Out-Null
+          Copy-Item -LiteralPath _client\target\release\bb_tracker_layer.dll -Destination _overlay
+          Copy-Item -LiteralPath _client\crates\bb-tracker-layer\VK_LAYER_BB_tracker_overlay.json -Destination _overlay
+
       - name: The built client carries the commit it was built from
         shell: pwsh
         run: |
@@ -260,27 +251,8 @@ jobs:
       - name: Install the pinned Windows packager
         run: python -m pip install --disable-pip-version-check -r packaging/requirements-build.txt
 
-      - name: Restore reviewed private research inputs
-        env:
-          BB_PRIVATE_INPUTS_ZIP_URL: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_URL }}
-          BB_PRIVATE_INPUTS_ZIP_SHA256: ${{ secrets.BB_PRIVATE_INPUTS_ZIP_SHA256 }}
-        run: python tools/fetch_private_ci_inputs.py
-      - name: Build the suppression binder from the inputs bundle
-        shell: pwsh
-        run: |
-          python tools/bb_inputs.py --verify
-          python tools/bb_inputs.py --extract work/inputs
-          ./tools/build_vanilla_suppression.ps1 `
-            -GameParam work/inputs/parambnd/gameparam.parambnd.dcx `
-            -Paramdef work/inputs/parambnd/paramdef.paramdefbnd.dcx `
-            -OutputRoot work/release-binder `
-            -SoulsFormatsNextRoot $PWD\_soulsformats `
-            -Apply
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
-      - name: The binder plan matches the pin the world ships
-        shell: pwsh
-        run: python tools/check_suppression_plan_pin.py --manifest work/release-binder/build-manifest.json
+      # Original-input binder regressions run in private-validation.yaml.
+      # Player packages reconstruct their binders and do not consume this corpus.
 
       # Before the launcher package, not after it: the package carries this file
       # at worlds/bloodborne.apworld so the launcher can install it into a
@@ -294,10 +266,10 @@ jobs:
         shell: pwsh
         run: >-
           ./packaging/build_launcher.ps1
-          -SoulsFormatsNextRoot $PWD\_soulsformats
           -ClientPath $PWD\_client\target\release\bb-ap-client.exe
           -ClientMaterials $PWD\build\client-materials
           -ClientRef ${{ steps.client-sha.outputs.sha }}
+          -OverlayLayerPath $PWD\_overlay
           -ApworldPath $PWD\build\bloodborne.apworld
           -ReleaseVersion $env:RELEASE_TAG
           -NoArchive
@@ -538,12 +510,14 @@ jobs:
           $lines += @("", "## Source and build instructions",
             "- [Backend and release build scripts](https://github.com/${{ github.repository }}/tree/$env:GITHUB_SHA)",
             "- [BBLauncher source](https://github.com/4laric/BB_Launcher-AP/tree/${{ steps.bblauncher.outputs.ref }}) (including pinned submodules)",
-            "- [AP client source](https://git.peliarch.ca/${{ inputs.client_repository }}/src/commit/${{ steps.client-sha.outputs.sha }})")
+            "- [AP client source](https://github.com/4laric/from-software-archipelago-clients/tree/${{ steps.client-sha.outputs.sha }})")
           Add-Content packaging\PACKAGE-README.txt ($lines -join "`n")
 
       - name: Publish the release with the package zip
         shell: pwsh
         run: |
+          python packaging/release_guard.py build/BloodborneAPLauncher-win-x64.zip build/BBLauncher-AP-win-x64.zip build/bloodborne.apworld
+          if ($LASTEXITCODE -ne 0) { throw "Public release content check failed" }
           # A four-part vV.R.M.F tag is a player release: not a prerelease, and
           # marked latest. Every other tag form stays a prerelease.
           #

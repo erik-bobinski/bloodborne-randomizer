@@ -1,13 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using SoulsFormats;
+using BBFormats;
 
 namespace BBEventWriter;
 
 /// <summary>
 /// Writes the Archipelago event overlays for Bloodborne (CUSA03173 01.09)
-/// directly with SoulsFormats, without a script compiler.
+/// directly with BBFormats, without a script compiler.
 ///
 /// Every emitted instruction is cloned from a vanilla instruction of the same
 /// bank/id in the same licensed file, so no instruction table ships with this
@@ -70,13 +70,15 @@ internal static class Program
         return options;
     }
 
-    private static EMEVD Load(string path)
+    private static Emevd Load(string path) => Emevd.Read(path); // throws unless it is a Bloodborne EMEVD
+
+    /// <summary>The container name the dump header prints (the common template's name is the one our fixtures record).</summary>
+    private static string ContainerName(Emevd emevd) => emevd.DcxTemplate switch
     {
-        var emevd = EMEVD.Read(path);
-        if (emevd.Format != EMEVD.Game.Bloodborne)
-            throw new InvalidDataException($"{path}: not a Bloodborne EMEVD (format {emevd.Format})");
-        return emevd;
-    }
+        null => "None",
+        DcxTemplate.Common => "DCX_DFLT_10000_44_9",
+        _ => "DCX_DFLT_alt_template",
+    };
 
     private static string Sha256(string path)
     {
@@ -99,19 +101,18 @@ internal static class Program
         if (args.Length == 0) throw new UsageException();
         var emevd = Load(args[0]);
         var wanted = args.Skip(1).Select(long.Parse).ToHashSet();
-        Console.WriteLine($"format={emevd.Format} events={emevd.Events.Count} compression={emevd.Compression}");
+        Console.WriteLine($"format=Bloodborne events={emevd.Events.Count} compression={ContainerName(emevd)}");
         foreach (var e in emevd.Events)
         {
-            if (wanted.Count > 0 && !wanted.Contains(e.ID)) continue;
-            Console.WriteLine($"event {e.ID} rest={e.RestBehavior} instructions={e.Instructions.Count} parameters={e.Parameters.Count}");
+            if (wanted.Count > 0 && !wanted.Contains(e.Id)) continue;
+            Console.WriteLine($"event {e.Id} rest={e.Rest} instructions={e.Instructions.Count} parameters={e.Parameters.Count}");
             for (var i = 0; i < e.Instructions.Count; i++)
             {
                 var ins = e.Instructions[i];
-                var layer = ins.Layer.HasValue ? $" layer={ins.Layer.Value:x8}" : "";
-                Console.WriteLine($"  [{i}] {ins.Bank}[{ins.ID}] {Hex(ins.ArgData)}{layer}");
+                Console.WriteLine($"  [{i}] {ins.Bank}[{ins.Id}] {Hex(ins.Args)}"); // Bloodborne has no layers
             }
             foreach (var p in e.Parameters)
-                Console.WriteLine($"  param instr={p.InstructionIndex} target={p.TargetStartByte} source={p.SourceStartByte} bytes={p.ByteCount} unk={p.UnkID}");
+                Console.WriteLine($"  param instr={p.InstructionIndex} target={p.TargetStartByte} source={p.SourceStartByte} bytes={p.ByteCount} unk={p.Reserved}");
         }
         return 0;
     }
@@ -119,33 +120,33 @@ internal static class Program
     private static int Decompress(string[] args)
     {
         if (args.Length != 2) throw new UsageException();
-        File.WriteAllBytes(args[1], DCX.Decompress(args[0]));
+        File.WriteAllBytes(args[1], Dcx.Decompress(File.ReadAllBytes(args[0])));
         Console.WriteLine($"in={Sha256(args[0])} out={Sha256(args[1])}");
         return 0;
     }
 
     // -------------------------------------------------------------- helpers
 
-    private static EMEVD.Event EventById(EMEVD emevd, long id) =>
-        emevd.Events.SingleOrDefault(e => e.ID == id)
+    private static EmevdEvent EventById(Emevd emevd, long id) =>
+        emevd.Events.SingleOrDefault(e => e.Id == id)
         ?? throw new InvalidDataException($"event {id} is absent or ambiguous");
 
     /// <summary>
     /// A vanilla instruction of the given bank/id, used as the shape witness
     /// for a new instruction: it proves the game exercises that instruction
-    /// and fixes its argument length. Layered instructions are skipped so
-    /// the clone carries no layer mask.
+    /// and fixes its argument length. (Bloodborne instructions never carry
+    /// a layer mask, so neither do the clones.)
     /// </summary>
-    private static EMEVD.Instruction Template(EMEVD emevd, int bank, int id, int argLength)
+    private static EmevdInstruction Template(Emevd emevd, int bank, int id, int argLength)
     {
         foreach (var e in emevd.Events)
             foreach (var ins in e.Instructions)
-                if (ins.Bank == bank && ins.ID == id && !ins.Layer.HasValue && ins.ArgData.Length == argLength)
+                if (ins.Bank == bank && ins.Id == id && ins.Args.Length == argLength)
                     return ins;
         throw new InvalidDataException($"no vanilla instruction {bank}[{id}] with {argLength} argument bytes to clone");
     }
 
-    private static EMEVD.Instruction Clone(EMEVD emevd, int bank, int id, byte[] args) =>
+    private static EmevdInstruction Clone(Emevd emevd, int bank, int id, byte[] args) =>
         new(Template(emevd, bank, id, args.Length).Bank, id, args);
 
     private static byte[] Args(params object[] values)
@@ -166,22 +167,22 @@ internal static class Program
         return stream.ToArray();
     }
 
-    private static string Fingerprint(EMEVD.Event e)
+    private static string Fingerprint(EmevdEvent e)
     {
         var text = new StringBuilder();
-        text.Append(e.ID).Append('|').Append(e.RestBehavior).Append('|');
+        text.Append(e.Id).Append('|').Append(e.Rest).Append('|');
         foreach (var ins in e.Instructions)
-            text.Append(ins.Bank).Append(':').Append(ins.ID).Append(':').Append(Hex(ins.ArgData)).Append(':').Append(ins.Layer).Append(';');
+            text.Append(ins.Bank).Append(':').Append(ins.Id).Append(':').Append(Hex(ins.Args)).Append(':').Append(';'); // empty = no layer
         foreach (var p in e.Parameters)
-            text.Append(p.InstructionIndex).Append(',').Append(p.TargetStartByte).Append(',').Append(p.SourceStartByte).Append(',').Append(p.ByteCount).Append(',').Append(p.UnkID).Append(';');
+            text.Append(p.InstructionIndex).Append(',').Append(p.TargetStartByte).Append(',').Append(p.SourceStartByte).Append(',').Append(p.ByteCount).Append(',').Append(p.Reserved).Append(';');
         return text.ToString();
     }
 
-    private static void Expect(EMEVD.Instruction ins, int bank, int id, string argHex, string what)
+    private static void Expect(EmevdInstruction ins, int bank, int id, string argHex, string what)
     {
-        if (ins.Bank != bank || ins.ID != id || Hex(ins.ArgData) != argHex || ins.Layer.HasValue)
+        if (ins.Bank != bank || ins.Id != id || Hex(ins.Args) != argHex)
             throw new InvalidDataException(
-                $"{what}: expected {bank}[{id}] {argHex}, found {ins.Bank}[{ins.ID}] {Hex(ins.ArgData)}");
+                $"{what}: expected {bank}[{id}] {argHex}, found {ins.Bank}[{ins.Id}] {Hex(ins.Args)}");
     }
 
     private static void WriteManifest(string path, object document)
@@ -216,8 +217,8 @@ internal static class Program
             throw new InvalidDataException($"unsupported Hemwick access flag {requestedFlag}");
         var owned = new HashSet<long> { LaurenceEvent, EmblemEvent, WorkshopDoorEvent, 0 };
         if (gateEnabled) owned.Add(CathedralHemwickGateEvent);
-        var untouched = emevd.Events.Where(e => !owned.Contains(e.ID))
-            .Select(e => (e.ID, Fingerprint(e))).ToList();
+        var untouched = emevd.Events.Where(e => !owned.Contains(e.Id))
+            .Select(e => (e.Id, Fingerprint(e))).ToList();
         var eventCount = emevd.Events.Count;
 
         PatchLaurence(emevd);
@@ -263,7 +264,7 @@ internal static class Program
     /// so a witnessed event remains alive across restart/reload and never awards
     /// password flag 12401803 through implicit event completion.
     /// </summary>
-    private static void PatchLaurence(EMEVD emevd)
+    private static void PatchLaurence(Emevd emevd)
     {
         var e = EventById(emevd, LaurenceEvent);
         if (e.Instructions.Count != 16 || e.Parameters.Count != 0)
@@ -296,9 +297,9 @@ internal static class Program
 
         var passwordOn = Hex(Args(PasswordFlag, (byte)1));
         foreach (var ins in e.Instructions)
-            if (ins.Bank == 2003 && ins.ID == 2 && Hex(ins.ArgData) == passwordOn)
+            if (ins.Bank == 2003 && ins.Id == 2 && Hex(ins.Args) == passwordOn)
                 throw new InvalidDataException("altar patch must not write the shuffled password flag");
-        if (e.Instructions.Count(ins => ins.Bank == 2003 && ins.ID == 2 && Hex(ins.ArgData) == Hex(setWitness.ArgData)) != 1)
+        if (e.Instructions.Count(ins => ins.Bank == 2003 && ins.Id == 2 && Hex(ins.Args) == Hex(setWitness.Args)) != 1)
             throw new InvalidDataException("altar patch must write exactly one synthetic witness");
     }
 
@@ -308,7 +309,7 @@ internal static class Program
     /// <c>WaitFor(itemAct || itemAct2 || ...)</c> is removed, which drops the
     /// condition instruction and its OR-group compile.
     /// </summary>
-    private static void PatchEmblem(EMEVD emevd)
+    private static void PatchEmblem(Emevd emevd)
     {
         var e = EventById(emevd, EmblemEvent);
         if (e.Instructions.Count != 58 || e.Parameters.Count != 0)
@@ -321,7 +322,7 @@ internal static class Program
         e.Instructions.RemoveAt(11);
         var farSide = Hex(Args(FarSideFlag));
         foreach (var ins in e.Instructions)
-            if (ins.Bank == 5 && ins.ID == 2 && Hex(ins.ArgData).EndsWith(farSide, StringComparison.Ordinal))
+            if (ins.Bank == 5 && ins.Id == 2 && Hex(ins.Args).EndsWith(farSide, StringComparison.Ordinal))
                 throw new InvalidDataException("gate patch left a far-side success path");
     }
 
@@ -336,8 +337,8 @@ internal static class Program
         if (o["access-flag"] != HemwickAccessFlag.ToString())
             throw new InvalidDataException($"unsupported Hemwick access flag {o["access-flag"]}");
         var emevd = Load(o["source"]);
-        var untouched = emevd.Events.Where(e => e.ID != 0 && e.ID != HemwickGateEvent)
-            .Select(e => (e.ID, Fingerprint(e))).ToList();
+        var untouched = emevd.Events.Where(e => e.Id != 0 && e.Id != HemwickGateEvent)
+            .Select(e => (e.Id, Fingerprint(e))).ToList();
         var count = emevd.Events.Count;
         PatchHemwickBoundary(emevd, HemwickGateEvent, 0, 2201999, 2203999);
         if (emevd.Events.Count != count + 1)
@@ -357,24 +358,24 @@ internal static class Program
         return 0;
     }
 
-    private static void PatchHemwickBoundary(EMEVD emevd, long eventId, int slot, int obj, int sfx)
+    private static void PatchHemwickBoundary(Emevd emevd, long eventId, int slot, int obj, int sfx)
     {
-        if (emevd.Events.Any(e => e.ID == eventId))
+        if (emevd.Events.Any(e => e.Id == eventId))
             throw new InvalidDataException($"Hemwick gate event {eventId} is already present");
         var constructor = EventById(emevd, 0);
         var vanilla = Hex(Args(slot, 7600, obj, sfx));
         var matches = constructor.Instructions
             .Select((ins, index) => (ins, index))
-            .Where(pair => pair.ins.Bank == 2000 && pair.ins.ID == 0 && Hex(pair.ins.ArgData) == vanilla)
+            .Where(pair => pair.ins.Bank == 2000 && pair.ins.Id == 0 && Hex(pair.ins.Args) == vanilla)
             .ToList();
         if (matches.Count != 1)
             throw new InvalidDataException("map does not contain exactly one supported Hemwick boundary initializer");
         // InitializeEvent uses a variable-width argument record; this no-argument
         // instance is eight bytes even when the source map has no such template.
-        constructor.Instructions[matches[0].index] = new EMEVD.Instruction(
+        constructor.Instructions[matches[0].index] = new EmevdInstruction(
             2000, 0, Args(0, (int)eventId));
 
-        var gate = new EMEVD.Event(eventId, EMEVD.Event.RestBehaviorType.Restart);
+        var gate = new EmevdEvent(eventId, EmevdRest.Restart);
         var instructions = new (int bank, int id, byte[] args)[] {
             (2000, 2, Args((byte)0)),
             (2005, 3, Args(obj, (byte)0)),
@@ -394,7 +395,7 @@ internal static class Program
             (1000, 4, Args((byte)1)),
         };
         foreach (var (bank, id, args) in instructions)
-            gate.Instructions.Add(new EMEVD.Instruction(bank, id, args));
+            gate.Instructions.Add(new EmevdInstruction(bank, id, args));
         emevd.Events.Add(gate);
     }
 
@@ -404,7 +405,7 @@ internal static class Program
     /// Blood-starved Beast mirror flag is set. Door animation, collision,
     /// persistence and the locked interaction remain vanilla-owned.
     /// </summary>
-    private static void PatchWorkshopDoor(EMEVD emevd)
+    private static void PatchWorkshopDoor(Emevd emevd)
     {
         var e = EventById(emevd, WorkshopDoorEvent);
         if (e.Instructions.Count != 9 || e.Parameters.Count != 0)
@@ -491,10 +492,10 @@ internal static class Program
         var emevd = Load(o["source"]);
         var bridgeEventIds = rows.Select((_, index) => BridgeEvent + index).ToHashSet();
         var cleanupEventIds = toastRows.Select((_, index) => ToastCleanupEvent + index).ToHashSet();
-        if (emevd.Events.Any(e => bridgeEventIds.Contains(e.ID) || cleanupEventIds.Contains(e.ID)))
+        if (emevd.Events.Any(e => bridgeEventIds.Contains(e.Id) || cleanupEventIds.Contains(e.Id)))
             throw new InvalidDataException("Archipelago common event bridge is already present");
         var constructor = EventById(emevd, 0);
-        var untouched = emevd.Events.Where(e => e.ID != 0).Select(e => (e.ID, Fingerprint(e))).ToList();
+        var untouched = emevd.Events.Where(e => e.Id != 0).Select(e => (e.Id, Fingerprint(e))).ToList();
         var constructorBefore = constructor.Instructions.ToList();
 
         // Give every row an isolated event ID. The two-row pilot happened to work
@@ -502,14 +503,14 @@ internal static class Program
         // inert even though their arguments decompile correctly.
         Template(emevd, 2000, 0, 12); // the game exercises InitializeEvent
         var initializers = rows.Select((row, index) =>
-            new EMEVD.Instruction(2000, 0, Args(0, (int)(BridgeEvent + index), row.token_goods_id, row.item_lot_id, row.ack_flag))).ToList();
+            new EmevdInstruction(2000, 0, Args(0, (int)(BridgeEvent + index), row.token_goods_id, row.item_lot_id, row.ack_flag))).ToList();
         initializers.AddRange(toastRows.Select((row, index) =>
-            new EMEVD.Instruction(2000, 0, Args(0, (int)(ToastCleanupEvent + index), row.goods_id))));
+            new EmevdInstruction(2000, 0, Args(0, (int)(ToastCleanupEvent + index), row.goods_id))));
         constructor.Instructions.InsertRange(0, initializers);
 
         foreach (var (row, index) in rows.Select((row, index) => (row, index)))
         {
-            var bridge = new EMEVD.Event(BridgeEvent + index, EMEVD.Event.RestBehaviorType.Restart);
+            var bridge = new EmevdEvent(BridgeEvent + index, EmevdRest.Restart);
             // Instruction encodings and parameter order are those DarkScript3 3.6.3
             // emits for tools/patch_category8_awards.py (see docs/EVENT-WRITER.md).
             bridge.Instructions.Add(Clone(emevd, 2000, 2, Args((byte)0)));
@@ -524,18 +525,18 @@ internal static class Program
             bridge.Instructions.Add(Clone(emevd, 2003, 4, Args(0)));
             bridge.Instructions.Add(Clone(emevd, 2003, 2, Args(0, (byte)1)));
             bridge.Instructions.Add(Clone(emevd, 1000, 4, Args((byte)1)));
-            bridge.Parameters.Add(new EMEVD.Parameter(1, 4, 0, 4));
-            bridge.Parameters.Add(new EMEVD.Parameter(5, 4, 0, 4));
-            bridge.Parameters.Add(new EMEVD.Parameter(7, 4, 0, 4));
-            bridge.Parameters.Add(new EMEVD.Parameter(9, 0, 4, 4));
-            bridge.Parameters.Add(new EMEVD.Parameter(2, 0, 8, 4));
-            bridge.Parameters.Add(new EMEVD.Parameter(10, 0, 8, 4));
+            bridge.Parameters.Add(new EmevdParameter(1, 4, 0, 4));
+            bridge.Parameters.Add(new EmevdParameter(5, 4, 0, 4));
+            bridge.Parameters.Add(new EmevdParameter(7, 4, 0, 4));
+            bridge.Parameters.Add(new EmevdParameter(9, 0, 4, 4));
+            bridge.Parameters.Add(new EmevdParameter(2, 0, 8, 4));
+            bridge.Parameters.Add(new EmevdParameter(10, 0, 8, 4));
             emevd.Events.Add(bridge);
         }
 
         foreach (var (row, index) in toastRows.Select((row, index) => (row, index)))
         {
-            var cleanup = new EMEVD.Event(ToastCleanupEvent + index, EMEVD.Event.RestBehaviorType.Restart);
+            var cleanup = new EmevdEvent(ToastCleanupEvent + index, EmevdRest.Restart);
             cleanup.Instructions.Add(Clone(emevd, 2000, 2, Args((byte)0)));
             cleanup.Instructions.Add(Clone(emevd, 3, 16, Args((byte)0, (byte)3, (byte)0, (byte)0, 0, (byte)1)));
             cleanup.Instructions.Add(Clone(emevd, 2003, 2, Args(0, (byte)0)));
@@ -544,9 +545,9 @@ internal static class Program
             cleanup.Instructions.Add(Clone(emevd, 3, 16, Args((byte)1, (byte)3, (byte)0, (byte)0, 0, (byte)1)));
             cleanup.Instructions.Add(Clone(emevd, 1000, 101, Args((byte)0, (byte)1, (byte)1, (byte)0)));
             cleanup.Instructions.Add(Clone(emevd, 1000, 4, Args((byte)1)));
-            cleanup.Parameters.Add(new EMEVD.Parameter(1, 4, 0, 4));
-            cleanup.Parameters.Add(new EMEVD.Parameter(3, 4, 0, 4));
-            cleanup.Parameters.Add(new EMEVD.Parameter(5, 4, 0, 4));
+            cleanup.Parameters.Add(new EmevdParameter(1, 4, 0, 4));
+            cleanup.Parameters.Add(new EmevdParameter(3, 4, 0, 4));
+            cleanup.Parameters.Add(new EmevdParameter(5, 4, 0, 4));
             emevd.Events.Add(cleanup);
         }
 

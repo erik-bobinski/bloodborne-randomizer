@@ -9,19 +9,20 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 from pathlib import Path
 
 # The Archipelago integration job copies this suite into _ap without .github.
 ROOT = next(path for path in Path(__file__).resolve().parents
             if (path / ".github/workflows/release.yaml").is_file())
 PACKAGING = ROOT / "packaging"
-SOULS_PIN = "f2192ec0de9ec81b975cc5e622481daad0945d67"
 SIGNED = ("BloodborneRandomizer.exe", "BloodborneRandomizerGUI.exe",
           "tools/BBStandaloneItemWriter.exe", "tools/BBStandaloneEnemyWriter.exe")
 
@@ -42,6 +43,7 @@ standalone_version = _load("standalone_version", PACKAGING / "standalone_version
 finalize = _load("finalize_standalone_package", PACKAGING / "finalize_standalone_package.py")
 notes = _load("standalone_release_notes", PACKAGING / "standalone_release_notes.py")
 smoke = _load("smoke_standalone_package", PACKAGING / "smoke_standalone_package.py")
+cusa_smoke = _load("smoke_cusa00900", PACKAGING / "smoke_cusa00900.py")
 ap_version = _load("version_metadata", PACKAGING / "version_metadata.py")
 entry = _load("standalone_entry_for_release_tests", PACKAGING / "standalone_entry.py")
 seam = _load("standalone_version_seam_for_tests", ROOT / "tools/bb_standalone_app/version.py")
@@ -223,7 +225,7 @@ class ReleaseNotesTests(unittest.TestCase):
                                 standalone_version.parse(version).product_version),
                             sha256="a" * 64, repository="4laric/bb-archipelago",
                             commit="b" * 40, run_url="https://example.invalid/run",
-                            souls_pin=SOULS_PIN, attested=attested)
+                            attested=attested)
 
     def test_notes_carry_the_section_checksum_attestation_and_source(self):
         text = self.render("standalone-v1.0.0")
@@ -231,8 +233,9 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertNotIn("Next.", text)
         self.assertIn(f"{'a' * 64}  BloodborneStandaloneRandomizer-1.0.0-win-x64.zip", text)
         self.assertIn("gh attestation verify BloodborneStandaloneRandomizer-1.0.0-win-x64.zip", text)
-        self.assertIn(SOULS_PIN, text)
-        self.assertIn("GPL-3.0", text)
+        self.assertIn("BBFormats", text)
+        self.assertNotIn("SoulsFormats", text)
+        self.assertNotIn("GPL", text)
         self.assertNotIn("gh attestation", self.render("1.0.0", attested=False))
 
     def test_candidates_are_labelled_and_finals_need_a_dated_section(self):
@@ -254,6 +257,77 @@ class ReleaseNotesTests(unittest.TestCase):
 
 
 class SmokeHelperTests(unittest.TestCase):
+    def test_regional_chalice_smoke_requires_every_family_and_reports_variants(self):
+        from tools.bb_enemizer.boss_selection import CHALICE_FAMILIES, RELEASE_ARENAS
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            donors = {arena: CHALICE_FAMILIES[index % len(CHALICE_FAMILIES)]
+                      for index, arena in enumerate(RELEASE_ARENAS)}
+            donors[RELEASE_ARENAS[-1]] = "headless-bloodletting-beast"
+            assignment = {"selected_families": list(CHALICE_FAMILIES), "arena_to_donor": donors}
+            plan = {"boss_contract": {"boss_selection_assignment": assignment}}
+            path = root / "source-enemizer-plan.json"
+            path.write_text(json.dumps(plan))
+            coverage = cusa_smoke.chalice_coverage(root)
+            self.assertIn("bloodletting-beast", coverage)
+            self.assertIn("headless-bloodletting-beast", coverage)
+            donors.pop(RELEASE_ARENAS[-1])
+            path.write_text(json.dumps(plan))
+            with self.assertRaisesRegex(cusa_smoke.SmokeFailure, "every release arena"):
+                cusa_smoke.chalice_coverage(root)
+
+    def test_boss_build_requires_explicit_game_root(self):
+        common = ["package", "--expected-version", "dev", "--skip-items-build"]
+        for arguments in (["--boss-build"], ["--game-root", "game"]):
+            with self.subTest(arguments=arguments), self.assertRaises(SystemExit) as error:
+                smoke.main(common + arguments)
+            self.assertEqual(error.exception.code, 2)
+        with mock.patch.object(smoke, "smoke", return_value={"ok": True}) as run:
+            self.assertEqual(smoke.main(common + ["--boss-build", "--game-root", "game"]), 0)
+            self.assertEqual(run.call_args.kwargs["boss_game_root"], Path("game"))
+        with mock.patch.object(smoke, "smoke", return_value={"ok": True}) as run:
+            self.assertEqual(smoke.main(common), 0)
+            self.assertIsNone(run.call_args.kwargs["boss_game_root"])
+
+    def test_real_boss_smoke_runs_windowed_full_generation_and_checks_payload(self):
+        from tools import export_standalone_mod
+        from tools.bb_enemizer.boss_selection import normalize_selection
+        identity = {"seed": "Y9ETW-CXGXF", "options": {
+            "items": {"enabled": True, "include_dlc": True},
+            "enemies": {"enabled": True, "rng_version": "slot-v2"},
+            "bosses": {"enabled": True, "pool": "custom",
+                       "bosses": list(normalize_selection(("preset:main",)))}}}
+
+        with tempfile.TemporaryDirectory() as raw:
+            runner = mock.Mock(work=Path(raw))
+            runner.run.return_value = subprocess.CompletedProcess(
+                [], 0, "boss_encounters=21\n", "native warning\n")
+            files = {"dvdroot_ps4/" + str(i) + suffix: "digest"
+                     for i, suffix in enumerate((".parambnd.dcx", ".msb.dcx",
+                                                 ".luabnd.dcx", ".emevd.dcx", ".ffxbnd.dcx"))}
+            with mock.patch.object(export_standalone_mod, "validate_overlay") as validate, \
+                    mock.patch.object(smoke, "payload_hashes", return_value=files):
+                validate.return_value.identity = identity
+                report = smoke.check_player_boss_build(runner, Path("game"))
+            command = runner.run.call_args.args
+            self.assertEqual(command[:2], (smoke.GUI, "build"))
+            for option in ("--include-dlc", "--randomize-items", "--randomize-enemies",
+                           "--randomize-bosses", "Y9ETW-CXGXF", "preset:main", "slot-v2"):
+                self.assertIn(option, command)
+            validate.assert_called_once_with(Path(raw) / "boss-build")
+            self.assertFalse(report["runtime_validated"])
+            self.assertEqual((Path(raw) / "boss-build.log").read_text(),
+                             "boss_encounters=21\nnative warning\n")
+            with mock.patch.object(export_standalone_mod, "validate_overlay") as validate, \
+                    mock.patch.object(smoke, "payload_hashes", return_value={}):
+                validate.return_value.identity = identity
+                with self.assertRaisesRegex(smoke.SmokeError, "payload"):
+                    smoke.check_player_boss_build(runner, Path("game"))
+            runner.run.return_value = subprocess.CompletedProcess([], 0, "", "")
+            with self.assertRaisesRegex(smoke.SmokeError, "lost native writer output"):
+                smoke.check_player_boss_build(runner, Path("game"))
+
     def test_restricted_environment_drops_python_and_dotnet(self):
         environment = smoke.restricted_environment({
             "PATH": "/opt/python/bin:/usr/bin", "Path": "x", "PYTHONPATH": "x",
@@ -292,7 +366,7 @@ class SmokeHelperTests(unittest.TestCase):
             root = folders.base / "dvdroot_ps4"
             self.assertEqual(b"g", (root / smoke.GAMEPARAM).read_bytes())
             self.assertEqual(b"d", (root / smoke.PARAMDEF).read_bytes())
-            self.assertEqual(smoke.ITEM_WRITER, "tools/BBStandaloneItemWriter.exe")
+            self.assertEqual(smoke.ITEM_WRITER, "tools/BBStandaloneItemWriter" + (".exe" if os.name == "nt" else ""))
 
     def test_manifest_and_version_checks_refuse_drift(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -337,8 +411,7 @@ class BuildScriptTests(unittest.TestCase):
         for prop in ("Version", "FileVersion", "AssemblyVersion", "InformationalVersion",
                      "Product", "Company", "Copyright", "Description"):
             self.assertIn(f'"-p:{prop}=', script)
-        self.assertIn(") + $versionProperties + @(", script)
-        self.assertIn("& dotnet @publishArgs", script)
+        self.assertIn("@versionProperties", script)
         self.assertIn("product_version = $productVersion", script)
         self.assertIn("version = $versionMetadata", script)
         self.assertIn('$productVersion = "dev"', script)
@@ -381,9 +454,11 @@ class StandaloneReleaseWorkflowTests(unittest.TestCase):
         cls.workflow = workflow("standalone-release.yaml")
         cls.release = workflow("release.yaml")
         cls.package = job(cls.workflow, "package")
+        cls.publish = job(cls.workflow, "publish")
+        cls.validation = job(cls.workflow, "validate-gui-generation")
 
-    def test_release_is_manual_with_a_draft_by_default_dispatch(self):
-        self.assertNotIn('  push:', self.workflow.split("\njobs:")[0])
+    def test_triggers_are_standalone_tags_and_a_draft_by_default_dispatch(self):
+        self.assertIn('  push:\n    tags: ["standalone-v*"]\n', self.workflow)
         dispatch = self.workflow[self.workflow.index("  workflow_dispatch:"):
                                  self.workflow.index("\npermissions:")]
         self.assertIn("      version:\n", dispatch)
@@ -391,13 +466,12 @@ class StandaloneReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn("branches", self.workflow[:self.workflow.index("\npermissions:")])
 
     def test_the_two_products_tags_cannot_cross(self):
-        self.assertNotIn('    tags: ["v*"]\n', self.release)
-        self.assertIn('  workflow_dispatch:', self.release.split("\njobs:")[0])
+        self.assertIn('    tags: ["v*"]\n', self.release)
         self.assertIn('if (-not $tag.StartsWith("v")) { throw "release tags must start with v: $tag" }',
                       self.release)
         self.assertFalse("standalone-v1.0.0".startswith("v"))
         self.assertNotIn("tags:", workflow("tests.yaml").split("\njobs:")[0])
-        for name in ("bblauncher-check.yaml", "site-checks.yaml"):
+        for name in ("bblauncher-check.yaml", "client-pin-check.yaml", "site-checks.yaml"):
             self.assertNotIn("tags:", workflow(name).split("\njobs:")[0], name)
         resolve = step(self.package, "Resolve the release version")
         self.assertIn("packaging/standalone_version.py --release-version", resolve)
@@ -408,11 +482,12 @@ class StandaloneReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("    environment: release-signing\n", self.package)
         self.assertIn("    permissions:\n      contents: write\n      id-token: write\n"
                       "      attestations: write\n", self.package)
-        self.assertEqual(1, self.workflow.count("environment:"))
+        self.assertEqual(2, self.workflow.count("environment:"))
+        self.assertIn("bloodborne-private-windows", self.validation)
         release_uses = set(re.findall(r"uses: (\S+)", self.release)) | set(
             re.findall(r"uses: (\S+)", workflow("tests.yaml")))
         for action in set(re.findall(r"uses: (\S+)", self.workflow)):
-            self.assertIn(action, release_uses, action)
+            self.assertIn(action, release_uses | {"actions/download-artifact@v4"}, action)
         for pinned in ("azure/login@", "azure/artifact-signing-action@"):
             ours = re.search(re.escape(pinned) + r"([0-9a-f]{40})", self.workflow).group(1)
             theirs = re.search(re.escape(pinned) + r"([0-9a-f]{40})", self.release).group(1)
@@ -424,7 +499,8 @@ class StandaloneReleaseWorkflowTests(unittest.TestCase):
                         r"timestamp-|exclude-|client-id)", line):
                 self.assertIn(line, signing)
         for secret in re.findall(r"\$\{\{ (?:secrets|vars)\.\w+ \}\}", self.workflow):
-            self.assertIn(secret, self.release)
+            if "BB_CUSA00900_ROOT" not in secret:
+                self.assertIn(secret, self.release)
 
     def test_build_smoke_sign_finalize_attest_publish_order(self):
         names = ["Build the standalone package",
@@ -434,17 +510,19 @@ class StandaloneReleaseWorkflowTests(unittest.TestCase):
                  "Verify signatures and create the final signed archive",
                  "Packaging smoke - the signed archive as extracted by a player",
                  "Attest the release artifacts",
-                 "Write the release notes",
-                 "Publish the release with the package zip"]
+                 "Write the release notes"]
         positions = [self.package.index(f"- name: {name}\n") for name in names]
         self.assertEqual(sorted(positions), positions)
+        self.assertIn("needs: [package, validate-gui-generation]", self.publish)
+        self.assertIn("--verify-only", self.publish)
+        self.assertIn("--game-root", self.validation)
         build = step(self.package, names[0])
         self.assertIn("-NoArchive", build)
         self.assertIn("-ReleaseVersion $env:RELEASE_TAG", build)
-        self.assertIn('-SoulsFormatsNextRoot "$env:RUNNER_TEMP\\soulsformats"', build)
         self.assertIn('python-version: "3.12"', self.package)
-        self.assertIn(f"checkout {SOULS_PIN}", self.package)
-        self.assertIn(SOULS_PIN, (PACKAGING / "build_standalone.ps1").read_text(encoding="utf-8"))
+        # The writers build from the repo alone; no external format library is fetched.
+        self.assertNotIn("SoulsFormats", self.package)
+        self.assertNotIn("SoulsFormats", (PACKAGING / "build_standalone.ps1").read_text(encoding="utf-8"))
         clean = step(self.package, "The package was built from this clean commit")
         self.assertIn("dirty_worktree", clean)
 
@@ -462,10 +540,11 @@ class StandaloneReleaseWorkflowTests(unittest.TestCase):
         extracted = step(self.package, "Packaging smoke - the signed archive as extracted by a player")
         self.assertIn("Expand-Archive", extracted)
         self.assertIn("verify_standalone_version.ps1", extracted)
-        self.assertIn("--inputs work\\inputs", extracted)
+        self.assertIn("--require-gui-native-regression", extracted)
+        self.assertIn("--native-fixture work\\native-fixture", extracted)
 
     def test_rc_is_a_prerelease_and_a_final_release_is_never_latest(self):
-        publish = step(self.package, "Publish the release with the package zip")
+        publish = step(self.publish, "Publish the release with the package zip")
         commands, current = [], None
         for line in publish.splitlines():
             stripped = line.strip()
@@ -515,18 +594,17 @@ class StandaloneReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("subject-path: build/${{ env.RELEASE_ARCHIVE }}", attest)
         notes_step = step(self.package, "Write the release notes")
         self.assertIn("packaging/standalone_release_notes.py", notes_step)
-        self.assertIn(f"--souls-pin {SOULS_PIN}", notes_step)
+        self.assertNotIn("--souls-pin", notes_step)
         tests = job(self.workflow, "tests")
         self.assertIn('--pattern "test_standalone*.py"', tests)
         self.assertIn('--tier public', tests)
         self.assertIn('tests/expected_counts_standalone_public.tsv', tests)
-        self.assertIn("tools/build_standalone_enemy_data.py --check", tests)
+        self.assertNotIn("tools/build_standalone_enemy_data.py --check", tests)
+        self.assertIn("tools/build_standalone_enemy_data.py --check", workflow("private-validation.yaml"))
         self.assertIn("    needs: [tests, source-compliance]\n", self.package)
-        smoke_doc = " ".join((PACKAGING / "smoke_standalone_package.py").read_text(
-            encoding="utf-8").split())
-        for text in (smoke_doc, " ".join(self.workflow.replace("#", " ").split()),
-                     " ".join(workflow("tests.yaml").replace("#", " ").split())):
-            self.assertIn("the only native writer run CI can do", text)
+        for text in (self.package, job(workflow("tests.yaml"), "standalone-package")):
+            self.assertIn("--require-gui-native-regression", text)
+            self.assertNotIn("tools/bb_inputs.py --extract", text)
 
     def test_untrusted_inputs_reach_scripts_only_through_the_environment(self):
         for line in self.workflow.splitlines():
@@ -552,6 +630,11 @@ class TestsWorkflowStandaloneTests(unittest.TestCase):
                    "packaging/standalone_version.py", "packaging/standalone_release_notes.py",
                    "packaging/smoke_standalone_package.py", "packaging/merge_windowed_twin.py",
                    "packaging/finalize_standalone_package.py",
+                   "tools/bb_formats/Emevd.cs", "tools/bbhost_compat.py",
+                   "tools/bb_event_writer/NativeEvents.cs", "tools/check_standalone_boss_inputs.py",
+                   "tools/native_subprocess.py", "tools/packaged_native_probe.py",
+                   "packaging/run_pyinstaller.py", "packaging/copy_vc_runtime.ps1",
+                   "tests/native_events/Program.cs",
                    "packaging/verify_standalone_version.ps1", "packaging/STANDALONE-README.txt",
                    "tools/bb_standalone_app/gui.py", "tools/bb_standalone/catalog.py",
                    "tools/build_standalone_randomizer.py", "tools/export_standalone_mod.py",
@@ -569,7 +652,7 @@ class TestsWorkflowStandaloneTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIsNone(regex.search(path))
 
-    def test_the_package_job_builds_smokes_and_uploads_without_private_inputs(self):
+    def test_the_package_job_builds_smokes_and_uploads_without_secrets(self):
         self.assertIn("needs: [standalone-inputs, source-compliance]", self.package)
         self.assertIn("github.event_name == 'workflow_dispatch'", self.package)
         self.assertIn("needs.standalone-inputs.outputs.changed == 'true'", self.package)
@@ -578,15 +661,11 @@ class TestsWorkflowStandaloneTests(unittest.TestCase):
         self.assertIn("./packaging/build_standalone.ps1 @arguments", self.package)
         self.assertNotIn("NoArchive", self.package)
         self.assertIn("packaging/smoke_standalone_package.py", self.package)
-        self.assertIn("--inputs work\\inputs", self.package)
+        self.assertIn("--require-gui-native-regression", self.package)
+        self.assertNotIn("tools/bb_inputs.py --extract", self.package)
         self.assertIn("actions/upload-artifact@v4", self.package)
         self.assertIn("-win-x64.zip.sha256", self.package)
-        self.assertIn("Restore reviewed private research inputs", self.package)
-        self.assertIn("secrets.BB_PRIVATE_INPUTS_ZIP_SHA256", self.package)
-        upload = self.package.split("- uses: actions/upload-artifact@v4", 1)[1]
-        self.assertNotIn("work/inputs", upload)
-        self.assertNotIn("bb_inputs.db", upload)
-        for forbidden in ("environment:", "azure/", "gh release"):
+        for forbidden in ("secrets.", "environment:", "azure/", "gh release"):
             self.assertNotIn(forbidden, self.package)
         self.assertIn("standalone_version:", self.workflow.split("\njobs:")[0])
         self.assertIn("github.event.inputs.standalone_version", self.package)
@@ -596,7 +675,7 @@ class ReleaseDocsTests(unittest.TestCase):
     def test_release_procedure_and_playtest_checklist(self):
         text = (ROOT / "docs/STANDALONE-RELEASE.md").read_text(encoding="utf-8")
         for needle in ("standalone-v1.0.0-rc.1", "SmartScreen", "CUSA03173-UPDATE",
-                       "No Winter Lanterns", "Only the good bosses", "Expanded coverage",
+                       "No Winter Lanterns", "Choose bosses", "Expanded coverage",
                        "same seed", "Mods-Active", "BBLauncher", "uninstall",
                        "source tier drift", "7420", "ScalingTransplant.NativeLevel",
                        "npc_native_level", "--latest=false", "Set as the latest release",

@@ -81,6 +81,16 @@ class NativeRouteTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'constructor operations differ'):
             self.compose()
 
+    def test_repeated_placement_remap_rewrites_events_and_witnesses(self):
+        result = NativeRoutes(self.data, self.originals).compose(
+            ['a/donor', 'b/donor'], {'b/donor': {9: 7}})
+        self.assertEqual([event(0, [1, 2, 7, 8])], result['map.emevd.dcx']['recipe']['events'])
+        self.assertEqual(9, self.routes['b/donor']['constructor_operations'][0]['identities'][0][2])
+
+    def test_remap_for_an_unselected_route_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'unselected route'):
+            NativeRoutes(self.data, self.originals).compose(['a/donor'], {'b/donor': {9: 7}})
+
     def test_protected_completion_edit_is_rejected(self):
         # Build a valid delta so the protection check, not a bad fingerprint,
         # catches the attempted completion change.

@@ -1,7 +1,5 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$SoulsFormatsNextRoot,
     [string]$OutputRoot,
     [string]$PythonExecutable,
     # The release version from the tag: standalone-vX.Y.Z or
@@ -9,6 +7,14 @@ param(
     # for a local build, which stays "dev": no standalone-version.json is
     # bundled, so tools/bb_standalone_app/version.py shows "dev".
     [string]$ReleaseVersion,
+    # bb-tracker.exe from from-software-archipelago-clients, for
+    # `BloodborneRandomizer.exe track` (docs/SPEC-in-game-tracker.md section 6).
+    # It reads game flags and draws a window; it has no network code, unlike
+    # bb-ap-client, which this package still refuses. Omitted, the package
+    # ships without a tracker and `track` says so.
+    [string]$TrackerPath,
+    # The clients commit bb-tracker.exe was built from, when the caller knows it.
+    [string]$TrackerRef,
     [switch]$NoArchive
 )
 
@@ -30,20 +36,6 @@ if (-not ($resolvedOutput + [IO.Path]::DirectorySeparatorChar).StartsWith(
 if ($ReleaseVersion -and
     $ReleaseVersion.Trim() -cnotmatch '^(standalone-v)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.[1-9]\d*)?$') {
     throw "ReleaseVersion must be standalone-vX.Y.Z or standalone-vX.Y.Z-rc.N (found '$ReleaseVersion')"
-}
-
-$soulsPin = "f2192ec0de9ec81b975cc5e622481daad0945d67"
-$soulsRoot = [IO.Path]::GetFullPath($SoulsFormatsNextRoot)
-$soulsProject = Join-Path $soulsRoot "SoulsFormats\SoulsFormats.csproj"
-if (-not (Test-Path -LiteralPath $soulsProject -PathType Leaf)) {
-    throw "SoulsFormatsNEXT project not found: $soulsProject"
-}
-$soulsHead = (& git -C $soulsRoot rev-parse HEAD 2>$null)
-if ($LASTEXITCODE -ne 0 -or -not $soulsHead) {
-    throw "SoulsFormatsNEXT must be a git checkout pinned to $soulsPin"
-}
-if ($soulsHead.Trim() -ne $soulsPin) {
-    throw "SoulsFormatsNEXT is at $($soulsHead.Trim()), not pinned $soulsPin"
 }
 
 if ($PythonExecutable) {
@@ -212,11 +204,6 @@ if ($LASTEXITCODE -ne 0) { throw "Windowed executable does not share the console
 
 $nativeRoot = Join-Path $work "native"
 New-Item -ItemType Directory -Path $nativeRoot -Force | Out-Null
-$nativeSource = Join-Path $work "source-native"
-& $python @pythonPrefix (Join-Path $PSScriptRoot 'native_source.py') snapshot --souls-root $soulsRoot --output $nativeSource
-if ($LASTEXITCODE -ne 0) { throw "Native source snapshot failed" }
-& (Join-Path $PSScriptRoot 'build_native_dependencies.ps1') -SourceDirectory $nativeSource -WorkDirectory (Join-Path $work 'compression-dependencies') -PythonExecutable $python -PythonPrefix $pythonPrefix
-$buildSoulsRoot = Join-Path $nativeSource 'SoulsFormatsNEXT'
 $projects = @(
     @{
         Project = "tools\bb_suppression_writer\BBSuppressionWriter.csproj"
@@ -230,7 +217,7 @@ $projects = @(
     }
 )
 foreach ($item in $projects) {
-    $project = Join-Path $nativeSource $item.Project
+    $project = Join-Path $repo $item.Project
     $publish = Join-Path $nativeRoot ([IO.Path]::GetFileNameWithoutExtension($item.PackageName))
     # Version resources follow the Archipelago launcher package: the release
     # version as ProductVersion, its four-part numeric form as FileVersion.
@@ -252,17 +239,16 @@ foreach ($item in $projects) {
             "-p:Description=$description"
         )
     }
-    $publishArgs = @('publish', $project, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
-        '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
-        '-p:DebugType=None', '-p:DebugSymbols=false') + $versionProperties + @(
-        "-p:SoulsFormatsNextRoot=$buildSoulsRoot", '-o', $publish, '-v:minimal')
-    & dotnet @publishArgs
+    & dotnet publish $project -c Release -r win-x64 --self-contained true `
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:DebugType=None -p:DebugSymbols=false `
+        @versionProperties `
+        -o $publish -v:minimal
     if ($LASTEXITCODE -ne 0) { throw "Native publish failed: $project" }
     $built = Join-Path $publish $item.BuiltName
     if (-not (Test-Path -LiteralPath $built -PathType Leaf)) {
         throw "Native publish did not produce $($item.BuiltName)"
     }
-    $item.PublishCommand = ConvertTo-Json -InputObject (@('dotnet') + $publishArgs) -Compress
 }
 
 Copy-Item -LiteralPath (Join-Path $work "dist\BloodborneRandomizer") `
@@ -273,20 +259,28 @@ foreach ($item in $projects) {
     $publish = Join-Path $nativeRoot ([IO.Path]::GetFileNameWithoutExtension($item.PackageName))
     Copy-Item -LiteralPath (Join-Path $publish $item.BuiltName) `
         -Destination (Join-Path $tools $item.PackageName)
-    & $python @pythonPrefix (Join-Path $PSScriptRoot 'native_source.py') record --source $nativeSource --binary (Join-Path $tools $item.PackageName) --command $item.PublishCommand
-    if ($LASTEXITCODE -ne 0) { throw "Native source receipt failed" }
 }
-& $python @pythonPrefix (Join-Path $PSScriptRoot 'native_source.py') export --source $nativeSource --output (Join-Path $tools 'source-native')
-if ($LASTEXITCODE -ne 0) { throw "Native source export failed" }
+$trackerRecord = $null
+if ($TrackerPath) {
+    if (-not (Test-Path -LiteralPath $TrackerPath -PathType Leaf)) {
+        throw "-TrackerPath does not name a file: $TrackerPath"
+    }
+    $trackerDestination = Join-Path $tools "bb-tracker.exe"
+    Copy-Item -LiteralPath ([IO.Path]::GetFullPath($TrackerPath)) -Destination $trackerDestination
+    $trackerRecord = [ordered]@{
+        path = "tools/bb-tracker.exe"
+        sha256 = (Get-FileHash -LiteralPath $trackerDestination -Algorithm SHA256).Hash.ToLowerInvariant()
+        ref = if ($TrackerRef) { $TrackerRef } else { $null }
+    }
+}
 Copy-Item -LiteralPath (Join-Path $repo 'licenses') -Destination (Join-Path $package 'licenses') -Recurse
 & $python @pythonPrefix (Join-Path $PSScriptRoot 'python_runtime_notices.py') --package $package
 if ($LASTEXITCODE -ne 0) { throw "Python runtime notice collection failed" }
 & (Join-Path $PSScriptRoot 'copy_vc_runtime.ps1') -PackageRoot $package
 Copy-Item -LiteralPath (Join-Path $repo "packaging\STANDALONE-README.txt") `
     -Destination (Join-Path $package "README.txt")
-# The native writers link SoulsFormatsNEXT (GPL-3.0): ship the project license
-# and its licensing scope note, as the Archipelago package does, plus the
-# player-facing changelog.
+# Ship the project license and its licensing scope note, as the Archipelago
+# package does, plus the player-facing changelog.
 Copy-Item -LiteralPath (Join-Path $repo "docs\BBHOST-COMPOSITION.md") `
     -Destination (Join-Path $package "BBHOST-COMPOSITION.md")
 Copy-Item -LiteralPath (Join-Path $repo "packaging\bbhost-070c4d-offline-composition.patch") `
@@ -340,7 +334,6 @@ $manifest = [ordered]@{
     version = $versionMetadata
     revision = $revision
     dirty_worktree = $dirty
-    souls_formats_next = $soulsPin
     includes_player_game_files = $false
     includes_archipelago_runtime = $false
     includes_pinned_research_bundle = $false
@@ -349,6 +342,7 @@ $manifest = [ordered]@{
     original_inputs = "read from the player's installation at build time"
     gameplay_tested = $false
     boss_shuffle_gameplay_tested = $false
+    tracker = $trackerRecord
     files = @($records)
 }
 $manifestJson = $manifest | ConvertTo-Json -Depth 8
@@ -357,6 +351,9 @@ $manifestJson = $manifest | ConvertTo-Json -Depth 8
     $manifestJson + [Environment]::NewLine,
     [Text.UTF8Encoding]::new($false)
 )
+
+& $python @pythonPrefix (Join-Path $PSScriptRoot 'release_guard.py') $package
+if ($LASTEXITCODE -ne 0) { throw 'Public release blocked: prohibited or uninspectable package content.' }
 
 # A release passes -NoArchive, Authenticode-signs the first-party executables,
 # then runs packaging/finalize_standalone_package.py itself with --signed for

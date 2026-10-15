@@ -28,7 +28,7 @@ class ThreeDonorExpansionTests(unittest.TestCase):
         routes=good_boss_routes()
         for donor in DONORS:
             self.assertEqual(set(GOOD_ARENAS)-{donor},{a for a,d in routes if d==donor})
-        self.assertEqual(368,len(routes))
+        self.assertEqual(660,len(routes))
 
     def test_new_adapters_preserve_receiving_completion_and_physical_states(self):
         from tools.bb_enemizer.gascoigne_expansion import recipes as gascoigne

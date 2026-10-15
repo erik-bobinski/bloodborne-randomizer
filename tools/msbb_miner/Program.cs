@@ -1,7 +1,6 @@
 using System.Globalization;
-using System.Numerics;
 using System.Text;
-using SoulsFormats;
+using BBFormats;
 
 if (args.Length is < 2 or > 3 || (args.Length == 3 && args[2] != "--fixed-maps-only"))
 {
@@ -40,42 +39,43 @@ foreach (string file in files)
     string mapName = Path.GetFileNameWithoutExtension(file);
     try
     {
-        MSBB msb = MSBB.Read(file);
-        var parts = msb.Parts.GetEntries().GroupBy(p => p.Name, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+        Msbb msb = Msbb.Read(file);
+        // Part and region labels, not raw names: our TSVs have always carried them (events are raw).
+        var partLabels = msb.PartLabels();
+        var regionLabels = msb.RegionLabels();
+        string? PartLabel(int i) => i < 0 ? null : partLabels[i];
+        string? RegionLabel(int i) => i < 0 ? null : regionLabels[i];
+        var parts = msb.Parts.Select((p, i) => (p, i)).GroupBy(x => partLabels[x.i], StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.p).ToArray(), StringComparer.Ordinal);
 
-        foreach (MSBB.Event.Treasure t in msb.Events.Treasures)
+        foreach (var (t, ti) in msb.Events.Select((e, i) => (e, i)).Where(x => x.e.Opaque is null && x.e.Type == MsbEventType.Treasure))
         {
-            parts.TryGetValue(t.TreasurePartName ?? "", out MSBB.Part[]? matches);
-            MSBB.Part? part = matches?.Length == 1 ? matches[0] : null;
-            Vector3? pos = part?.Position;
-            Row(treasures, relative, mapName, Scope(relative, mapName), t.Name, t.EventID, t.EntityID,
-                t.PartName, t.RegionName, t.TreasurePartName,
+            var block = new MsbTreasureBlock(t);
+            string? treasurePart = PartLabel(block.TreasurePartIndex);
+            parts.TryGetValue(treasurePart ?? "", out MsbPart[]? matches);
+            MsbPart? part = matches?.Length == 1 ? matches[0] : null;
+            Row(treasures, relative, mapName, Scope(relative, mapName), t.Name, (int)t.EventId, t.EntityId,
+                PartLabel(t.PartIndex), RegionLabel(t.RegionIndex), treasurePart,
                 matches?.Length ?? 0,
-                part?.GetType().Name, part?.EntityID, part?.ModelName,
-                pos?.X, pos?.Y, pos?.Z, t.ItemLot1, t.ItemLot2, t.ItemLot3,
-                t.InChest, t.StartDisabled);
+                part is null ? null : Msbb.PartKind(part.Type), part?.EntityId, part is null ? null : msb.ModelNameOf(part),
+                part?.Position.X, part?.Position.Y, part?.Position.Z,
+                block.ItemLot(1), block.ItemLot(2), block.ItemLot(3), block.InChest, block.StartDisabled);
             treasureCount++;
         }
 
-        foreach (MSBB.Part.Enemy e in msb.Parts.Enemies)
-        {
-            Row(enemies, relative, mapName, e.Name, e.EntityID, e.ModelName, e.NPCParamID,
-                e.ThinkParamID, e.TalkID, e.CharaInitID, e.CollisionName,
-                e.Position.X, e.Position.Y, e.Position.Z, false);
-            enemyCount++;
-        }
-        foreach (MSBB.Part.DummyEnemy e in msb.Parts.DummyEnemies)
-        {
-            Row(enemies, relative, mapName, e.Name, e.EntityID, e.ModelName, e.NPCParamID,
-                e.ThinkParamID, e.TalkID, e.CharaInitID, e.CollisionName,
-                e.Position.X, e.Position.Y, e.Position.Z, true);
-            enemyCount++;
-        }
+        foreach (bool dummy in new[] { false, true })
+            foreach (var (e, ei) in msb.Parts.Select((p, i) => (p, i)).Where(x => x.p.Type == (dummy ? MsbPartType.DummyEnemy : MsbPartType.Enemy)))
+            {
+                var block = new MsbEnemyBlock(e);
+                Row(enemies, relative, mapName, partLabels[ei], e.EntityId, msb.ModelNameOf(e), block.NpcParamId,
+                    block.ThinkParamId, block.TalkId, block.CharaInitId, PartLabel(block.CollisionPartIndex),
+                    e.Position.X, e.Position.Y, e.Position.Z, dummy);
+                enemyCount++;
+            }
 
-        foreach (MSBB.Region r in msb.Regions.Regions.Where(r => r.EntityID > 0))
+        foreach (var (r, ri) in msb.Regions.Select((r, i) => (r, i)).Where(x => x.r.EntityId > 0))
         {
-            Row(regions, relative, mapName, r.Name, r.EntityID, r.Shape.GetType().Name,
+            Row(regions, relative, mapName, regionLabels[ri], r.EntityId, Msbb.ShapeKind(r.Shape),
                 r.Position.X, r.Position.Y, r.Position.Z);
             regionCount++;
         }

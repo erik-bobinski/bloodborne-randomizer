@@ -5,6 +5,8 @@ import hashlib
 import json
 import subprocess
 import unittest
+import tempfile
+from unittest.mock import patch
 from dataclasses import replace
 from pathlib import Path
 
@@ -131,6 +133,30 @@ class FakeBossToolchain(base.FakeToolchain):
 
 
 class StandaloneBossBuildTests(unittest.TestCase):
+    def test_boss_builder_identity_binds_shared_resolver_adapter_and_native_runner(self):
+        from tools import build_standalone_randomizer as builder
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            for relative in (*builder.BOSS_BUILDER_SOURCES,
+                             'tools/bb_enemizer/boss_sources.py',
+                             'tools/bb_enemizer/chalice_source_profiles.py'):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(relative.encode())
+            with patch.object(builder, 'ROOT', root), patch.object(builder.sys, 'frozen', False, create=True):
+                before = builder._boss_builder_hash()
+                for relative in ('tools/bb_enemizer/boss_sources.py',
+                                 'tools/bb_enemizer/chalice_source_profiles.py',
+                                 'tools/native_subprocess.py'):
+                    with self.subTest(relative=relative):
+                        path = root / relative
+                        original = path.read_bytes()
+                        path.write_bytes(original + b'changed')
+                        self.assertNotEqual(before, builder._boss_builder_hash())
+                        path.write_bytes(original)
+                        self.assertEqual(before, builder._boss_builder_hash())
+
     # Reuse the ordinary build fixture without inheriting its tests.
     plan = base.StandaloneBuildTests.plan
     config = base.StandaloneBuildTests.config
@@ -248,7 +274,7 @@ class StandaloneBossBuildTests(unittest.TestCase):
             (replace(base, enemy_inventory=self.inventory), "omit --enemy-inventory"),
             (replace(base, characters=None), "requires --boss-events"),
             (replace(base, boss_options=BossOptions(enabled=True, pool="good")),
-             "original event m29"),
+             "original Chalice map"),
         )
         for config, message in cases:
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
@@ -258,6 +284,7 @@ class StandaloneBossBuildTests(unittest.TestCase):
     def test_good_pool_requires_and_binds_chalice_events_and_maps(self):
         events, maps = chalice_requirements()
         self.assertIn("m29.emevd.dcx", events)
+        self.assertEqual(["m29.emevd.dcx"], events)
         self.assertLess(set(events), set(boss_event_requirements("good")))
         self.assertEqual(9, len(maps))
         for relative in events:

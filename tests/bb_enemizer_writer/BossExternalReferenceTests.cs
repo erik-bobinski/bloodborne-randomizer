@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using SoulsFormats;
+using BBFormats;
 
 internal static class BossExternalReferenceTests
 {
@@ -17,9 +17,9 @@ internal static class BossExternalReferenceTests
         byte[] TargetArgs(int actor, int target) {
             byte[] bytes = new byte[8]; BitConverter.GetBytes(actor).CopyTo(bytes, 0); BitConverter.GetBytes(target).CopyTo(bytes, 4); return bytes;
         }
-        EMEVD TargetEvent(long id, int actor, int target, int count = 1) {
-            var file = new EMEVD(EMEVD.Game.Bloodborne); var item = new EMEVD.Event(id);
-            for (int i = 0; i < count; i++) item.Instructions.Add(new EMEVD.Instruction(2004, 11, TargetArgs(actor, target)));
+        Emevd TargetEvent(long id, int actor, int target, int count = 1) {
+            var file = new Emevd(); var item = new EmevdEvent(id);
+            for (int i = 0; i < count; i++) item.Instructions.Add(new EmevdInstruction(2004, 11, TargetArgs(actor, target)));
             file.Events.Add(item); return file;
         }
         string root = Path.Combine(Path.GetTempPath(), "bb-external-reference-" + Guid.NewGuid().ToString("N"));
@@ -28,12 +28,9 @@ internal static class BossExternalReferenceTests
             string maps = Path.Combine(root, "maps"), events = Path.Combine(root, "events"), outputMaps = Path.Combine(root, "output-maps"), outputEvents = Path.Combine(root, "output-events");
             Directory.CreateDirectory(maps); Directory.CreateDirectory(events); Directory.CreateDirectory(outputMaps); Directory.CreateDirectory(outputEvents);
             void WriteMap(string directory, string map, int? entityId = null) {
-                var msb = new MSBB();
-                if (entityId is int id) {
-                    msb.Models.Enemies.Add(new MSBB.Model.Enemy { Name = "c9000", SibPath = "" });
-                    msb.Parts.Enemies.Add(new MSBB.Part.Enemy { Name = "materialized", EntityID = id, ModelName = "c9000" });
-                }
-                msb.Write(Path.Combine(directory, map + ".msb"));
+                var msb = new Msbb();
+                if (entityId is int id) Syn.Enemy(msb, "materialized", id, "c9000");
+                MapAccess.Save(msb, Path.Combine(directory, map + ".msb"));
             }
             WriteMap(maps, "m35_00_00_00");
             foreach (string map in new[] { "m24_01_00_00", "m24_01_00_01", "m24_01_00_11" }) {

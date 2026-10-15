@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using SoulsFormats;
+using BBFormats;
 
 // Verifies one explicitly declared, supported set of Bloodborne typed TAE effect roots.
 // This is deliberately a partial typed witness set, not all TAE behavior or
@@ -363,15 +363,15 @@ internal static class CharacterFfxRequirements
             byte[] binderBytes = File.ReadAllBytes(path);
             Need(Hash(binderBytes) == row.SourceAnibndSha256,
                 "character animation binder provenance drift: " + row.SourceAnibndFile);
-            var binder = BND4.Read(binderBytes);
+            var binder = Bnd4.ReadFile(binderBytes);
             var verifiedEntries = new List<VerifiedTaeEntry>();
             foreach (var proof in row.SourceTaeEntries) {
                 string taeKey = Normalize(proof.SourceTaeEntry);
-                var entries = binder.Files.Where(file => file.ID == proof.SourceTaeEntryId
+                var entries = binder.Files.Where(file => file.Id == proof.SourceTaeEntryId
                     && CanonicalTaeEntry(file.Name, row.SourceCharacter)?.Equals(
                         taeKey, StringComparison.OrdinalIgnoreCase) == true).ToList();
                 Need(entries.Count == 1, "missing or ambiguous character TAE entry: " + proof.SourceTaeEntry);
-                byte[] taeBytes = entries[0].Bytes;
+                byte[] taeBytes = entries[0].Data;
                 Need(Hash(taeBytes) == proof.SourceTaeSha256,
                     "character TAE provenance drift: " + proof.SourceTaeEntry);
                 var parsed = ParseTae(taeBytes, proof.DecodedEventTypes);

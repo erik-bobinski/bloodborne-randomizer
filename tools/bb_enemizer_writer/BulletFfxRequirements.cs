@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using SoulsFormats;
+using BBFormats;
 
 // Typed NPC behavior/Bullet roots. This proves direct FXR delivery, not recursive FXR closure.
 internal static class BulletFfxRequirements
@@ -22,21 +22,22 @@ internal static class BulletFfxRequirements
     }
     static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     static string Leaf(string path) => Path.GetFileName(path.Replace('\\', '/'));
-    static int Value(PARAM.Row row, string field) => Convert.ToInt32(row.Cells.Single(cell => cell.Def.InternalName == field).Value);
-    static BinderFile Table(BND4 binder, string name) => binder.Files.Single(file => Leaf(file.Name) == name + ".param");
-    static PARAM Decode(BinderFile file, PARAMDEF[] definitions) {
-        var table = PARAM.Read(file.Bytes);
-        table.ApplyParamdef(definitions.Single(definition => definition.ParamType == table.ParamType));
+    static int Value(ParamRow row, string field) => Convert.ToInt32(row[field]);
+    static Bnd4File Table(Bnd4 binder, string name) => binder.Files.Single(file => Leaf(file.Name) == name + ".param");
+    static Param Decode(Bnd4File file, Bnd4 definitions) {
+        var table = Param.Read(file.Data);
+        table.Bind(Paramdef.FindFor(definitions, table));
         return table;
     }
-    static string Bank(string map, string file) {
+    internal static string Bank(string map, string file) {
         Need(Regex.IsMatch(map, @"^m\d{2}_\d{2}_\d{2}_\d{2}$")
-            && file == "frpg_sfxbnd_" + map[..3] + ".ffxbnd.dcx", "Bullet FFX bank does not match actor map");
+            && (file == "frpg_sfxbnd_" + map[..3] + ".ffxbnd.dcx"
+                || file == "frpg_sfxbnd_" + map[..6] + ".ffxbnd.dcx"), "Bullet FFX bank does not match actor map");
         return file;
     }
-    static Dictionary<int, byte[]> Roots(string path) => BND4.Read(path).Files
+    static Dictionary<int, byte[]> Roots(string path) => Bnd4.Read(path).Files
         .Where(file => Regex.IsMatch(Leaf(file.Name), @"^f\d{9}\.fxr$"))
-        .ToDictionary(file => int.Parse(Leaf(file.Name)[1..10]), file => file.Bytes);
+        .ToDictionary(file => int.Parse(Leaf(file.Name)[1..10]), file => file.Data);
     internal static List<Verified> Validate(string planPath, string gamePath, string defsPath, string? sfxPath)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(planPath));
@@ -45,17 +46,17 @@ internal static class BulletFfxRequirements
         Need(requirements.Count > 0 && sfxPath is not null, "Bullet FFX requirements need original SFX inputs");
         Need(requirements.Select(row => (row.DestinationMap, row.DestinationPart)).Distinct().Count() == requirements.Count,
             "duplicate Bullet FFX actor requirement");
-        var binder = BND4.Read(gamePath);
-        var definitions = BND4.Read(defsPath).Files.Select(file => PARAMDEF.Read(file.Bytes)).ToArray();
+        var binder = Bnd4.Read(gamePath);
+        var definitions = Bnd4.Read(defsPath);
         var behaviorFile = Table(binder, "BehaviorParam"); var bulletFile = Table(binder, "Bullet");
         var behaviors = Decode(behaviorFile, definitions); var bullets = Decode(bulletFile, definitions);
         var npcs = Decode(Table(binder, "NpcParam"), definitions);
         var result = new List<Verified>();
         foreach (var requirement in requirements) {
             Need(requirement.Format == "bb-boss-bullet-ffx-requirement-v1", "unsupported Bullet FFX requirement format");
-            Need(Hash(behaviorFile.Bytes) == requirement.SourceBehaviorParamSha256
-                && Hash(bulletFile.Bytes) == requirement.SourceBulletParamSha256, "Bullet/behavior param provenance drift");
-            Need(Value(npcs.Rows.Single(row => row.ID == requirement.SourceNpcParamId), "behaviorVariationId") == requirement.BehaviorVariationId,
+            Need(Hash(behaviorFile.Data) == requirement.SourceBehaviorParamSha256
+                && Hash(bulletFile.Data) == requirement.SourceBulletParamSha256, "Bullet/behavior param provenance drift");
+            Need(Value(npcs.Rows.Single(row => row.Id == requirement.SourceNpcParamId), "behaviorVariationId") == requirement.BehaviorVariationId,
                 "Bullet FFX source NPC behavior variation drift");
             Bank(requirement.SourceMap, requirement.SourceFfxFile); Bank(requirement.DestinationMap, requirement.DestinationFfxFile);
             var bindings = new List<JsonElement>();
@@ -76,7 +77,7 @@ internal static class BulletFfxRequirements
             var effects = new HashSet<int>(); var missing = new HashSet<int>();
             while (pending.TryDequeue(out int id)) {
                 if (!visited.Add(id)) continue;
-                var matches = bullets.Rows.Where(row => row.ID == id).ToList();
+                var matches = bullets.Rows.Where(row => row.Id == id).ToList();
                 Need(matches.Count <= 1, "ambiguous original Bullet row");
                 // Unchanged vanilla tables may contain unused dangling behavior references.
                 // Record them explicitly; this witness covers existing typed projectile rows.
@@ -91,7 +92,7 @@ internal static class BulletFfxRequirements
             var delivered = effects.Where(sourceRoots.ContainsKey).Order().ToList();
             Need(delivered.Count > 0 && delivered.SequenceEqual(requirement.RequiredEffectIds),
                 "Bullet FFX roots do not exactly cover donor-bank projectile effects");
-            result.Add(new Verified(requirement, sourceBehaviors.Select(row => row.ID).Order().ToList(),
+            result.Add(new Verified(requirement, sourceBehaviors.Select(row => row.Id).Order().ToList(),
                 visited.Except(missing).Order().ToList(), effects.Order().ToList(), effects.Except(delivered).Order().ToList(),
                 missing.Order().ToList()));
         }
@@ -100,11 +101,11 @@ internal static class BulletFfxRequirements
     internal static void VerifyDelivered(List<Verified> verified, string gamePath, string originals, string outputSfx)
     {
         if (verified.Count == 0) return;
-        var binder = BND4.Read(gamePath);
+        var binder = Bnd4.Read(gamePath);
         foreach (var item in verified) {
             var requirement = item.Requirement;
-            Need(Hash(Table(binder, "BehaviorParam").Bytes) == requirement.SourceBehaviorParamSha256
-                && Hash(Table(binder, "Bullet").Bytes) == requirement.SourceBulletParamSha256,
+            Need(Hash(Table(binder, "BehaviorParam").Data) == requirement.SourceBehaviorParamSha256
+                && Hash(Table(binder, "Bullet").Data) == requirement.SourceBulletParamSha256,
                 "output changed original Bullet/behavior params");
             var source = Roots(Path.Combine(originals, requirement.SourceFfxFile));
             var output = Roots(Path.Combine(outputSfx, requirement.DestinationFfxFile));

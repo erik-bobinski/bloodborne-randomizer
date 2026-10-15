@@ -1,38 +1,18 @@
 # Changelog
 
-## 1.0.0 - 2026-10-10
-
-Public release following the Discord beta. The integrated Windows launcher and
-paired AP world are now both labelled 1.0.0. Includes the published Image0
-discovery and editable server address fixes.
-
-The native client is rebuilt as 1.0.0. The `bb-0.1.0-r10` runtime contract,
-slot-data schema, item/location IDs and persisted state formats are unchanged.
-Existing seeds retain their generated world identity. New seeds should be
-generated locally with the bundled 1.0.0 world. The website's historical
-0.1.0.4 generator is not the paired generation path.
-
-Requires an owned, extracted CUSA03173 installation at update 1.09. Follow the
-bundled runtime setup instructions. The Discord beta informs release readiness;
-build and package checks do not claim a new full gameplay run of these binaries.
-The separately versioned standalone randomizer is unchanged.
-
-
-Player-visible changes to Bloodborne Archipelago are recorded here. The project
-uses semantic versioning for the apworld contract; unreleased changes accumulate
-under `Unreleased` and move into a dated version section when released.
-
-
 Player-visible changes to Bloodborne Archipelago are recorded here. The project
 uses semantic versioning for the apworld contract; unreleased changes accumulate
 under `Unreleased` and move into a dated version section when released.
 
 ## Unreleased
 
-- BBLauncher supports game installations inside `CUSA03173/Image0`, including
-  matching update and mod folders. The AP server address remains visible and
-  editable even when restored from settings or supplied by the seed.
-
+- **Choose bosses no longer limits repeats.** Any boss can fill every arena,
+  so a single boss is a valid choice (Orphan of Kos in every arena, for
+  example). Each repeated copy gets its own map objects, event IDs and flags
+  instead of sharing the first copy's. A chosen boss can keep its own arena's
+  vanilla fight when that is the only way to fill every arena, and Micolash
+  keeps his vanilla fight when no chosen boss fits his arena. Native builds of
+  every single-boss roster pass; in-game validation is outstanding.
 - New enemy seeds use a versioned choice for each placement, so removing an
   unrelated placement leaves other choices stable when their candidate pools
   stay the same. Old AP requests and saved standalone setups retain the legacy

@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using SoulsFormats;
+using BBFormats;
 
 // Synthetic, executable integration tests. No game bytes or external test packages.
 string root = Path.Combine(Path.GetTempPath(), "bb-enemy-ai-test-" + Guid.NewGuid().ToString("N"));
@@ -37,16 +37,16 @@ byte[] Chunk(string[] writes, string[] reads, byte[]? child = null, bool header 
     return stream.ToArray();
 }
 
-void Archive(string directory, string name, (string, byte[])[] scripts, LUAINFO.Goal[] goals, string[] globals)
+void Archive(string directory, string name, (string, byte[])[] scripts, LuaGoal[] goals, string[] globals)
 {
     Directory.CreateDirectory(directory);
-    var bnd = new BND4 { Compression = new DCX.DcxEdgeCompressionInfo(), Version = "TESTAI01" };
+    var bnd = new Bnd4();
     for (int i = 0; i < scripts.Length; i++)
-        bnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 1000 + i, "N:\\synthetic\\" + scripts[i].Item1, scripts[i].Item2));
-    var info = new LUAINFO(false, true) { Goals = goals.ToList() };
-    var gnl = new LUAGNL(false, true) { Globals = globals.ToList() };
-    bnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 1000000, "N:\\synthetic\\map.luagnl", gnl.Write()));
-    bnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 1000001, "N:\\synthetic\\map.luainfo", info.Write()));
+        bnd.Files.Add(new Bnd4File(1000 + i, "N:\\synthetic\\" + scripts[i].Item1, scripts[i].Item2));
+    var info = new LuaInfo(); info.Goals.AddRange(goals);
+    var gnl = new LuaGnl(); gnl.Globals.AddRange(globals);
+    bnd.Files.Add(new Bnd4File(1000000, "N:\\synthetic\\map.luagnl", gnl.Write()));
+    bnd.Files.Add(new Bnd4File(1000001, "N:\\synthetic\\map.luainfo", info.Write()));
     bnd.Write(Path.Combine(directory, name + ".luabnd.dcx"));
 }
 
@@ -69,18 +69,15 @@ try
          new(900001, "ChildBattle", true, false)],
         ["DonorBattle_Activate", "DonorBattle_Interupt", "Donor_Logic", "Donor_Interupt", "Helper", "ChildBattle_Activate"]);
 
-    var def = new PARAMDEF {ParamType = "NPC_THINK_PARAM_ST", DataVersion = 1, Unicode = true};
-    foreach (string name in new[] {"logicId", "battleGoalID", "goalID_ToCaution", "goalID_ToFind", "goalID_ToInterest"})
-        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s32, name));
-    var think = new PARAM {ParamType = def.ParamType, ParamdefDataVersion = 1, Rows = []};
-    think.ApplyParamdef(def);
-    var row = new PARAM.Row(42, "synthetic donor", def);
-    foreach (var cell in row.Cells) cell.Value = cell.Def.InternalName is "logicId" or "battleGoalID" ? 900000 : 0;
+    var def = Syn.Def("NPC_THINK_PARAM_ST", "logicId", "battleGoalID", "goalID_ToCaution", "goalID_ToFind", "goalID_ToInterest");
+    var think = Syn.Table(def);
+    var row = Syn.Row(think, 42, "synthetic donor");
+    row["logicId"] = 900000; row["battleGoalID"] = 900000;
     think.Rows.Add(row);
-    var game = new BND4 {Compression = new DCX.DcxEdgeCompressionInfo()};
-    game.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 0, "NpcThinkParam.param", think.Write()));
-    var defs = new BND4 {Compression = new DCX.DcxEdgeCompressionInfo()};
-    defs.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 0, "NpcThinkParam.paramdef", def.Write()));
+    var game = new Bnd4();
+    game.Files.Add(new Bnd4File(0, "NpcThinkParam.param", think.Write()));
+    var defs = new Bnd4();
+    defs.Files.Add(new Bnd4File(0, "NpcThinkParam.paramdef", def.Write()));
     string gamePath = Path.Combine(root, "game.dcx"), defsPath = Path.Combine(root, "defs.dcx");
     game.Write(gamePath); defs.Write(defsPath);
     string plan = Path.Combine(root, "plan.json");
@@ -95,18 +92,18 @@ try
     var sourceHashes = Directory.GetFiles(scriptRoot).ToDictionary(p => Path.GetFileName(p), File.ReadAllBytes);
     string output = Path.Combine(root, "output");
     Require(AiTransplant.Run(plan, gamePath, defsPath, scriptRoot, output, true) == 0, "apply");
-    var result = BND4.Read(Path.Combine(output, "m99_00_00_00.luabnd.dcx"));
+    var result = Bnd4.Read(Path.Combine(output, "m99_00_00_00.luabnd.dcx"));
     Require(Directory.GetFiles(output).Length == 1, "alternate states share one binder");
     Require(result.Files.Count == 7, "imports battle, logic, helper, child plus original and metadata");
-    Require(result.Files.Select(f => f.ID).Distinct().Count() == result.Files.Count, "unique IDs despite donor collisions");
-    Require(result.Files.Where(f => f.Name.EndsWith(".lua")).Select(f => f.ID)
+    Require(result.Files.Select(f => f.Id).Distinct().Count() == result.Files.Count, "unique IDs despite donor collisions");
+    Require(result.Files.Where(f => f.Name.EndsWith(".lua")).Select(f => f.Id)
         .SequenceEqual(new[] {1000, 1001, 1002, 1003, 1004}), "imported scripts continue authored AI ID range in file order");
-    Require(result.Files.Single(f => f.Name.EndsWith("800000_battle.lua")).Bytes.SequenceEqual(original), "original unchanged");
-    Require(result.Files.Single(f => f.Name.EndsWith("900000_battle.lua")).Bytes.SequenceEqual(battle), "donor unchanged");
-    var info = LUAINFO.Read(result.Files.Single(f => f.Name.EndsWith(".luainfo")).Bytes);
-    Require(info.Goals.Count(g => g.ID == 900000) == 2, "logic and battle with same numeric ID both registered");
-    Require(info.Goals.Any(g => g.ID == 900001), "subgoal registered");
-    var globals = LUAGNL.Read(result.Files.Single(f => f.Name.EndsWith(".luagnl")).Bytes).Globals;
+    Require(result.Files.Single(f => f.Name.EndsWith("800000_battle.lua")).Data.SequenceEqual(original), "original unchanged");
+    Require(result.Files.Single(f => f.Name.EndsWith("900000_battle.lua")).Data.SequenceEqual(battle), "donor unchanged");
+    var info = LuaInfo.Read(result.Files.Single(f => f.Name.EndsWith(".luainfo")).Data);
+    Require(info.Goals.Count(g => g.Id == 900000) == 2, "logic and battle with same numeric ID both registered");
+    Require(info.Goals.Any(g => g.Id == 900001), "subgoal registered");
+    var globals = LuaGnl.Read(result.Files.Single(f => f.Name.EndsWith(".luagnl")).Data).Globals;
     Require(globals.Contains("Helper") && globals.Contains("Donor_Interupt"), "global/helper/interrupt registration");
     foreach (var (name, bytes) in sourceHashes) Require(File.ReadAllBytes(Path.Combine(scriptRoot, name!)).SequenceEqual(bytes), "source untouched");
     string second = Path.Combine(root, "second");
@@ -205,7 +202,7 @@ try
     noAiPlan = BossThinkZeroPlan(); Save(noAiPlan);
     string bossAiOutput = Path.Combine(root, "boss-no-ai");
     AiTransplant.Run(plan, gamePath, defsPath, scriptRoot, bossAiOutput, true, bossPrepared: true);
-    var bossAi = BND4.Read(Path.Combine(bossAiOutput, "m99_00_00_00.luabnd.dcx"));
+    var bossAi = Bnd4.Read(Path.Combine(bossAiOutput, "m99_00_00_00.luabnd.dcx"));
     Require(bossAi.Files.Any(f => f.Name.EndsWith("900000_battle.lua")), "nonzero controller imports battle goal");
     Require(bossAi.Files.Any(f => f.Name.EndsWith("900000_logic.lua")), "nonzero controller imports logic goal");
     Require(bossAi.Files.Any(f => f.Name.EndsWith("helper.lua")), "nonzero controller preserves helper closure");
@@ -237,6 +234,7 @@ try
     MapTransplantTests.Run();
     BossEncounterTests.Run();
     BossActorTests.Run();
+AmeliaRotationTests.Run();
     ProvenanceFingerprintTests.Run();
     BossRegionTests.Run();
     BossObjectTests.Run();
@@ -245,6 +243,7 @@ try
     FfxPreflightTests.Run();
     CharacterFfxRequirementTests.Run();
     CharacterFfxBankRequirementTests.Run();
+    BulletFfxBankTests.Run();
     ChaliceInfrastructureTests.Run();
     BossExternalReferenceTests.Run();
     ScalingTests.Run(root, gamePath, defsPath, scriptRoot);
@@ -255,9 +254,9 @@ try
         [new(800000, "OriginalBattle", true, false)], ["OriginalBattle_Activate"]);
     string metadataRepair = Path.Combine(root, "metadata-repair");
     AiTransplant.Run(plan, gamePath, defsPath, scriptRoot, metadataRepair, true);
-    var repaired = BND4.Read(Path.Combine(metadataRepair, "m99_00_00_00.luabnd.dcx"));
+    var repaired = Bnd4.Read(Path.Combine(metadataRepair, "m99_00_00_00.luabnd.dcx"));
     Require(repaired.Files.Count(f => f.Name.EndsWith("900000_battle.lua")) == 1, "reuse existing donor chunk");
-    Require(LUAINFO.Read(repaired.Files.Single(f => f.Name.EndsWith(".luainfo")).Bytes)
+    Require(LuaInfo.Read(repaired.Files.Single(f => f.Name.EndsWith(".luainfo")).Data)
         .Goals.Any(g => g.Name == "DonorBattle"), "repair registration for existing chunk");
     // Even an already registered root needs its transitive helper/subgoal closure.
     Archive(scriptRoot, "m99_00_00_00", [("900000_battle.lua", battle), ("900000_logic.lua", logic)],
@@ -265,7 +264,7 @@ try
         ["DonorBattle_Activate", "Donor_Logic"]);
     string closureRepair = Path.Combine(root, "closure-repair");
     AiTransplant.Run(plan, gamePath, defsPath, scriptRoot, closureRepair, true);
-    var closure = BND4.Read(Path.Combine(closureRepair, "m99_00_00_00.luabnd.dcx"));
+    var closure = Bnd4.Read(Path.Combine(closureRepair, "m99_00_00_00.luabnd.dcx"));
     Require(closure.Files.Any(f => f.Name.EndsWith("helper.lua")), "registered root imports missing helper");
     Require(closure.Files.Any(f => f.Name.EndsWith("900001_battle.lua")), "registered root imports subgoal");
     Archive(scriptRoot, "m99_00_00_00", [("800000_battle.lua", original),
@@ -287,7 +286,7 @@ try
         ["OriginalBattle_Activate", "Helper"]);
     string recursiveRepair = Path.Combine(root, "recursive-repair");
     AiTransplant.Run(plan, gamePath, defsPath, scriptRoot, recursiveRepair, true);
-    var recursive = BND4.Read(Path.Combine(recursiveRepair, "m99_00_00_00.luabnd.dcx"));
+    var recursive = Bnd4.Read(Path.Combine(recursiveRepair, "m99_00_00_00.luabnd.dcx"));
     Require(recursive.Files.Count(f => f.Name.EndsWith("helper.lua")) == 1, "cyclic helper reused once");
     Require(recursive.Files.Any(f => f.Name.EndsWith("leaf.lua")), "retained helper imports transitive dependency");
     Require(recursive.Files.Any(f => f.Name.EndsWith("900001_battle.lua")), "registration alone cannot satisfy subgoal");

@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 
 from tools.check_suppression_plan_pin import (
     BUNDLE_PATH,
-    EXPECTED_OUTPUT_SHA256,
+    EXPECTED_OUTPUT_BODY_SHA256,
     EXPECTED_SOURCE_SHA256,
     MANIFEST_FORMAT,
     main,
@@ -32,7 +32,7 @@ def write_manifest(directory: Path, **overrides) -> Path:
         "format": MANIFEST_FORMAT,
         "plan_sha256": read_pin(WORLD_SOURCE),
         "source_gameparam_sha256": EXPECTED_SOURCE_SHA256,
-        "output_gameparam_sha256": EXPECTED_OUTPUT_SHA256,
+        "output_gameparam_body_sha256": EXPECTED_OUTPUT_BODY_SHA256,
     }
     manifest.update(overrides)
     path = directory / "build-manifest.json"
@@ -103,7 +103,7 @@ class LineagePins(unittest.TestCase):
     @private_inputs
     def test_a_binder_whose_output_drifts_from_the_validated_one_reds(self):
         with TemporaryDirectory() as tmp:
-            manifest = write_manifest(Path(tmp), output_gameparam_sha256="b" * 64)
+            manifest = write_manifest(Path(tmp), output_gameparam_body_sha256="b" * 64)
             self.assertEqual(main(["--manifest", str(manifest)]), 1)
 
     def test_a_missing_bundle_fails_closed(self):

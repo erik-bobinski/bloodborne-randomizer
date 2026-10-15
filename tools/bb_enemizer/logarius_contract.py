@@ -350,6 +350,13 @@ def patch_logarius_at_bsb(
         "destination time measurement",
     )
     health = _remap(health, remap)
+    health = _replace_once(
+        health, "    SetCharacterAIState(2300800, Enabled);",
+        "    WaitFor(CharacterBackreadStatus(2300800));\n"
+        "    ForceAnimationPlayback(2300800, 0, false, false, false);\n"
+        "    SetCharacterAIState(2300800, Enabled);",
+        "native loaded post-cutscene pose reset",
+    )
 
     camera = _remap(donor[12504804], remap)
     lockcam = "SetLockcamSlotNumber(25, 0,"
@@ -372,7 +379,7 @@ def patch_logarius_at_bsb(
     activation = _replace_once(
         original[12301802],
         "ForceAnimationPlayback(2300800, 7001, false, false, false);",
-        "ForceAnimationPlayback(2300800, 7000, false, false, false);",
+        "ForceAnimationPlayback(2300800, 0, false, false, false);",
         "Logarius entry animation",
     )
     music = _replace_once(
@@ -596,7 +603,7 @@ def native_plan_logarius_at_bsb(
             "source_actor_event_review": {
                 "12501800": "destination terminal 12301800 plus project sword lifecycle cleanup",
                 "12501801": "destination death-sound event 12301801",
-                "12501802": "destination entry event 12301802 with donor animation 7000",
+                "12501802": "destination entry event 12301802 with native post-cutscene pose reset 0",
                 "12504810": "destination host fog event 12304810",
                 "12504811": "destination co-op fog event 12304811",
                 "12504802": "copied combat setup into 12304802",

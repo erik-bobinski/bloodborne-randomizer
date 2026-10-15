@@ -5,9 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RollForward>Major</RollForward>
-    <SoulsFormatsNextRoot Condition="'$(SoulsFormatsNextRoot)' == ''">$(SOULSFORMATS_NEXT)</SoulsFormatsNextRoot>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(SoulsFormatsNextRoot)\SoulsFormats\SoulsFormats.csproj" />
+    <ProjectReference Include="..\bb_formats\BBFormats.csproj" />
   </ItemGroup>
 </Project>

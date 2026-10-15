@@ -270,13 +270,15 @@ pull request that touches anything the binder build reads -- the plan pin in
 `worlds/bloodborne/__init__.py`, `tools/plan_vanilla_suppression.py`,
 `tools/check_suppression_plan_pin.py`, `tools/build_vanilla_suppression.ps1`,
 `tools/bb_inputs.py`, `tools/bb_suppression_writer/`, `tools/bb_objact_miner/`,
+`tools/bb_formats/`, `tools/dcx_body_sha256.py`,
 `research/bb_inputs.db`, `research/joined/objact_params.tsv`,
 `tests/fixtures/shop-seed-request.json`, `tests/fixtures/enemy-drop-request.json`,
 `tests/fixtures/enemy-drop-request-v2.json`,
 `worlds/bloodborne/enemy_drop_catalog.json`, or `.github/workflows/tests.yaml`. The
 `binder inputs touched` job decides this from a plain `git diff` against the
 pull request's base. Moving `SUPPRESSION_PLAN_SHA256` without repinning
-`EXPECTED_OUTPUT_SHA256` left main red from #391 to #397; that pair is now
+`EXPECTED_OUTPUT_SHA256` (now `EXPECTED_OUTPUT_BODY_SHA256`, a pin on the
+decompressed binder) left main red from #391 to #397; that pair is now
 checked before the merge, not after. If you add a new input to the binder
 build, add its path to that job's list in the same pull request.
 
