@@ -21,10 +21,10 @@ def distribution(seed_count):
     }
     result = {}
     for pool, matcher in matchers.items():
-        counts = {arena: Counter() for arena in graph}
+        counts = {}
         for seed in range(seed_count):
             for arena, donor in matcher(str(seed)).items():
-                counts[arena][donor] += 1
+                counts.setdefault(arena, Counter())[donor] += 1
         result[pool] = {arena: dict(sorted(count.items())) for arena, count in counts.items()}
     return result
 

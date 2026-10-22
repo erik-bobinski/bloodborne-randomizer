@@ -35,7 +35,8 @@ class SelectionNormalizationTests(unittest.TestCase):
                          tuple(sorted((*CHALICE_FAMILIES, "ludwig"))))
 
     def test_unknown_names_and_empty_selections_are_refused(self):
-        for selection in (["gehrman"], ["preset:nope"], [], [" "]):
+        for selection in (["gehrman"], ["living-failures"], ["preset:main", "living-failures"],
+                          ["preset:nope"], [], [" "]):
             with self.subTest(selection=selection), self.assertRaises(ValueError):
                 normalize_selection(selection)
 
@@ -43,6 +44,7 @@ class SelectionNormalizationTests(unittest.TestCase):
         for name, families in PRESETS.items():
             with self.subTest(preset=name):
                 self.assertLessEqual(set(families), set(SELECTABLE_FAMILIES))
+                self.assertNotIn("living-failures", normalize_selection(["preset:" + name]))
         self.assertEqual(len(PRESETS["good"]), len(RELEASE_ARENAS))
 
 
@@ -98,6 +100,9 @@ class ShippedRouteAssignmentTests(unittest.TestCase):
                 with self.subTest(preset=preset, seed=seed):
                     result = assign(seed, ["preset:" + preset])
                     self.assertEqual(set(result.arena_to_donor), set(RELEASE_ARENAS))
+                    self.assertEqual(len(result.arena_to_donor), 21)
+                    self.assertIn("living-failures", result.arena_to_donor)
+                    self.assertNotIn("living-failures", result.arena_to_donor.values())
                     for arena, donor in result.arena_to_donor.items():
                         self.assertNotEqual(arena, donor)
                         self.assertIn((arena, donor), ROUTES)

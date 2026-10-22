@@ -37,7 +37,7 @@ CHALICE_FAMILIES = (
 MAIN_FAMILIES = (
     "amygdala", "blood-starved-beast", "celestial-emissary", "cleric-beast",
     "darkbeast-paarl", "ebrietas", "father-gascoigne", "lady-maria", "laurence",
-    "living-failures", "ludwig", "martyr-logarius", "mergos-wet-nurse",
+    "ludwig", "martyr-logarius", "mergos-wet-nurse",
     "micolash", "moon-presence", "orphan-of-kos", "rom", "shadows-of-yharnam",
     "vicar-amelia", "witch-of-hemwick",
 )
@@ -75,7 +75,7 @@ BOSS_LABELS = {
 ARENA_LABELS = {**BOSS_LABELS, "the-one-reborn": "The One Reborn"}
 
 PRESETS = {
-    # The main game's own bosses; one repeats to fill the 21st arena.
+    # Eligible main-game bosses repeat as needed to fill the release arenas.
     "main": MAIN_FAMILIES,
     # The former "Only the good bosses" roster, without Gehrman.
     "good": (

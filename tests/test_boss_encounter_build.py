@@ -176,7 +176,10 @@ class EncounterBuildTests(unittest.TestCase):
 
     def test_reviewed_pool_includes_gascoigne_without_reusing_or_omitting_donors(self):
         graph = reviewed_compatibility()
-        self.assertEqual(22, len(graph))
+        self.assertEqual(21, len(graph))
+        self.assertNotIn('living-failures', graph)
+        self.assertNotIn('living-failures',
+                         {donor for donors in graph.values() for donor in donors})
         assignments = []
         for seed in (f'seed-{index}' for index in range(256)):
             assignment = assign_donors(seed, graph)
@@ -184,7 +187,6 @@ class EncounterBuildTests(unittest.TestCase):
             self.assertEqual(set(graph), set(assignment))
             self.assertEqual(set(graph), set(assignment.values()))
             self.assertIn(assignment['ludwig'], graph['ludwig'])
-            self.assertIn(assignment['living-failures'], graph['living-failures'])
             for arena, donor in assignment.items():
                 self.assertNotEqual(arena, donor)
                 self.assertIn(donor, graph[arena])

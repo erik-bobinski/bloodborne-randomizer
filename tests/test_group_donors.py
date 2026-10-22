@@ -12,7 +12,7 @@ from tools.bb_enemizer.boss_contracts import ARENAS
 from tools.bb_enemizer.inventory import load_slots
 from tools.bb_enemizer.encounter_recipes import reusable_recipes
 from tools.bb_enemizer.scaling import load_params
-from tools.build_boss_encounters import reviewed_compatibility, good_boss_routes, validate_allocations
+from tools.build_boss_encounters import implemented_compatibility, reviewed_compatibility, good_boss_routes, validate_allocations
 from tools.bb_enemizer.good_boss_pool import GOOD_FAMILIES, assign_good_bosses
 
 
@@ -132,17 +132,19 @@ class GroupDonorTests(unittest.TestCase):
             else:
                 self.assertIn(arena_entry_predicate(arena.key), bounded)
 
-    def test_new_routes_reach_both_pools_without_excluded_good_donors(self):
-        graph, routes = reviewed_compatibility(), good_boss_routes()
+    def test_group_recipes_remain_available_without_living_failures_in_reviewed_pool(self):
+        implemented = implemented_compatibility()
+        reviewed, routes = reviewed_compatibility(), good_boss_routes()
         recipes = reusable_recipes()
         for arena in ARENAS:
             # Expanded routes use canonical transport even where the legacy
             # group adapter cannot preserve the destination effect bank.
-            self.assertIn("living-failures", graph[arena.key])
+            self.assertIn("living-failures", implemented[arena.key])
             self.assertIn((arena.key, "living-failures"), recipes)
             if arena not in group.portable_group_arenas("living-failures"):
                 self.assertEqual("all-boss-owner-admitted-v1",
                                  recipes[(arena.key, "living-failures")].adapter)
+            self.assertNotIn("living-failures", reviewed[arena.key])
             self.assertIn((arena.key, "shadows-of-yharnam"), routes)
         for arena in ARENAS:
             forbidden = [{(destination, donor)} for destination, donor in routes

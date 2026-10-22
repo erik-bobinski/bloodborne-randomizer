@@ -6,6 +6,12 @@ under `Unreleased` and move into a dated version section when released.
 
 ## Unreleased
 
+- Temporarily remove Living Failures from the standard boss pool and
+  **Choose bosses** after oz reported missing spawns and a blocked One Reborn
+  fight. Standard mode leaves the native Living Failures fight intact;
+  custom/Good selections still replace its arena. Other boss-pool policies
+  are unchanged. The Living Failures spawn bug remains under investigation.
+
 - **Choose bosses no longer limits repeats.** Any boss can fill every arena,
   so a single boss is a valid choice (Orphan of Kos in every arena, for
   example). Each repeated copy gets its own map objects, event IDs and flags

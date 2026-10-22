@@ -263,8 +263,8 @@ SHADOWS_COMPATIBILITY = {'orphan-of-kos': ('shadows-of-yharnam',),
                          'shadows-of-yharnam': ('ludwig', 'the-one-reborn')}
 
 
-def reviewed_compatibility() -> dict[str, tuple[str, ...]]:
-    """Closed roster assembled from explicitly reviewed directed adapters."""
+def implemented_compatibility() -> dict[str, tuple[str, ...]]:
+    """All implemented directed adapters, including suspended donors."""
     graph = {}
     for section in (
         COMPATIBILITY,
@@ -291,8 +291,24 @@ def reviewed_compatibility() -> dict[str, tuple[str, ...]]:
     return dict(sorted(graph.items()))
 
 
+def reviewed_compatibility() -> dict[str, tuple[str, ...]]:
+    """Closed shuffle roster with temporarily suspended donors removed."""
+    # Owner-requested mitigation, 2026-10-22: oz reported Living Failures at
+    # One Reborn spawning only one body, no respawn after its death, and none
+    # after a menu reload. Keep the adapters for investigation. The reviewed
+    # pool uses each donor once, so its Living Failures arena stays vanilla too.
+    suspended = {'living-failures'}
+    return {
+        arena: tuple(donor for donor in donors if donor not in suspended)
+        for arena, donors in implemented_compatibility().items()
+        if arena not in suspended
+    }
+
+
 def good_boss_routes() -> set[tuple[str, str]]:
-    return {(arena, donor) for arena, donors in reviewed_compatibility().items()
+    # Good families already exclude Living Failures as a donor; its arena can
+    # still receive a replacement from that separate 22-family roster.
+    return {(arena, donor) for arena, donors in implemented_compatibility().items()
             for donor in donors} | set(chalice_recipes())
 
 

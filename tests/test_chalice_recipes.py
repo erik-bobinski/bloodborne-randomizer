@@ -20,6 +20,8 @@ class ChaliceIntegrationTests(unittest.TestCase):
                 self.assertEqual(set(assignment.arena_to_family.values()), set(GOOD_FAMILIES))
                 self.assertEqual(len(assignment.arena_to_donor), 22)
                 self.assertEqual(len(set(assignment.arena_to_donor.values())), 22)
+                self.assertIn('living-failures', assignment.arena_to_donor)
+                self.assertNotIn('living-failures', assignment.arena_to_donor.values())
                 self.assertFalse(assignment.self_pairs)
                 self.assertIn(variant, assignment.arena_to_donor.values())
                 self.assertTrue(set(assignment.arena_to_donor.items()).issubset(routes))
@@ -31,7 +33,7 @@ class ChaliceIntegrationTests(unittest.TestCase):
         self.assertEqual(len({donor for arena, donor in routes}), 9)
         self.assertEqual({donor for arena, donor in routes}, set(CHALICE_PACKAGES))
         reviewed = reviewed_compatibility()
-        self.assertEqual(len(reviewed), 22)
+        self.assertEqual(len(reviewed), 21)
         self.assertFalse(set(CHALICE_PACKAGES) & set(reviewed))
         self.assertFalse({donor for donors in reviewed.values() for donor in donors}
                          & set(CHALICE_PACKAGES))

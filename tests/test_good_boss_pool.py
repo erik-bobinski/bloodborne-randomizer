@@ -7,14 +7,7 @@ from tools.bb_enemizer.good_boss_pool import (
     GOOD_ARENAS, GOOD_FAMILIES, CoverageError, assign_good_bosses,
     coverage_report, donor_family,
 )
-from tools.build_boss_encounters import reviewed_compatibility
-from tools.bb_enemizer.chalice_recipes import chalice_recipes
-
-
-def reviewed_routes() -> set[tuple[str, str]]:
-    return {(arena, donor)
-            for arena, donors in reviewed_compatibility().items()
-            for donor in donors} | set(chalice_recipes())
+from tools.build_boss_encounters import good_boss_routes
 
 
 def planned_routes() -> set[tuple[str, str]]:
@@ -28,20 +21,22 @@ def planned_routes() -> set[tuple[str, str]]:
         "ebrietas": ("keeper-of-old-lords",),
         "the-one-reborn": ("beast-possessed-soul",),
     }
-    return reviewed_routes() | {(arena, donor)
+    return good_boss_routes() | {(arena, donor)
                                 for arena, donors in specialists.items()
                                 for donor in donors}
 
 
 class GoodBossPoolTests(unittest.TestCase):
     def test_current_implemented_graph_covers_all_families_but_reports_loran_absence(self):
-        report = coverage_report(reviewed_routes())
+        report = coverage_report(good_boss_routes())
         self.assertEqual(report["arena_count"], 22)
         self.assertEqual(len(report["arenas_without_good_routes"]), 0)
         self.assertEqual(len(report["families_without_routes"]), 0)
         self.assertIn("loran-darkbeast", report["unavailable_variants"])
-        assignment = assign_good_bosses("current", reviewed_routes())
+        assignment = assign_good_bosses("current", good_boss_routes())
         self.assertEqual(len(assignment.arena_to_donor), 22)
+        self.assertIn("living-failures", assignment.arena_to_donor)
+        self.assertNotIn("living-failures", assignment.arena_to_donor.values())
         self.assertEqual(len(assignment.self_pairs), 0)
 
     def test_planned_specialist_routes_admit_complete_no_self_matching(self):
