@@ -10,6 +10,14 @@ looks like low health, which starts the meteor phase early and uses up requests 
 Both halves get their own flag again.
 
 Micolash: the adapters left another boss's name on the health bar in most arenas.
+
+Witch of Hemwick: her route was written for Amygdala's arena and carried to the others. Three
+scripts kept asking whether the player is in Amygdala's arena, so elsewhere the second Witch never
+came and the first, who cannot die while there may be two, could not be killed.
+
+Health checks: "IF Character HP Value" compares the given number with the health, not the health
+with the number. The adapters' own "health is Greater than 0" is therefore never true, and what
+waited for it (the second Witch, and the Celestial Emissary's giant at Rom's lake) never happened.
 """
 from __future__ import annotations
 
@@ -17,12 +25,15 @@ import base64
 import struct
 from collections.abc import Iterable
 
+from .boss_activation import ACTIVATION_POLICIES
 from .native_flags import ARENA_WINDOWS, WINDOW_SIZE
 
 Key = tuple[int, int]
 SET_FLAG, SET_RANDOM, HP_RATIO = (2003, 2), (2003, 17), (4, 2)
 GOTO_IF_FLAG, SKIP_IF_GROUP, END = (1003, 101), (1000, 1), (1000, 4)
 HEALTH_BAR, MICOLASH_NAME = (2003, 11), 899000
+IN_MAP, IN_AREA = (3, 8), (3, 2)
+HP_VALUE, GREATER, LESS = (4, 14), 2, 3
 
 
 def _key(step: dict) -> Key:
@@ -119,11 +130,45 @@ def _name_micolash(edits: list[dict]) -> None:
                                     "arg_data": base64.b64encode(data).decode()}
 
 
+def _place(arena: str) -> tuple[bytes, int]:
+    """The map (area, block) and the area entity a fight in ``arena`` takes place in."""
+    policy = ACTIVATION_POLICIES[arena]
+    area = policy.predicate.rsplit(", ", 1)[1].rstrip(")")
+    return bytes([int(policy.event_file[1:3]), int(policy.event_file[4:6])]), int(area)
+
+
+def _bring_witch_checks_along(arena: str, edits: list[dict]) -> None:
+    (old_map, old_area), (new_map, new_area) = _place("amygdala"), _place(arena)
+    for event in edits:
+        steps = event["instructions"]
+        for index, step in enumerate(steps):
+            data = bytearray(_args(step))
+            if _key(step) == IN_MAP and data[2:4] == old_map:
+                data[2:4] = new_map
+            elif _key(step) == IN_AREA and struct.unpack_from("<i", data, 8)[0] == old_area:
+                struct.pack_into("<i", data, 8, new_area)
+            else:
+                continue
+            steps[index] = {**step, "arg_data": base64.b64encode(data).decode()}
+
+
+def _turn_health_checks_around(edits: list[dict]) -> None:
+    for event in edits:
+        for index, step in enumerate(event["instructions"]):
+            data = bytearray(_args(step))
+            if _key(step) == HP_VALUE and data[8] == GREATER:
+                data[8] = LESS
+                event["instructions"][index] = {**step, "arg_data": base64.b64encode(data).decode()}
+
+
 def repair_route(route: str, original: list[dict], edits: list[dict]) -> list[dict]:
     """``original`` are the arena file's events and ``edits`` the route's own (changed in place)."""
     arena, _, donor = route.partition("/")
+    _turn_health_checks_around(edits)
     if donor == "living-failures":
         _separate_living_failures_flags(arena, original, edits)
     elif donor == "micolash":
         _name_micolash(edits)
+    elif donor == "witch-of-hemwick":
+        _bring_witch_checks_along(arena, edits)
     return edits

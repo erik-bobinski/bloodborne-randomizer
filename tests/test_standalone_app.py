@@ -862,6 +862,45 @@ class PipelineTests(AppFixture):
         self.assertEqual(["Players-Other-Mod"], self.names(self.mods))
         self.assert_game_untouched()
 
+    def test_stop_removes_helper_scratch_unless_another_window_is_building(self):
+        def killed_build(config, *, runner):
+            write(config.output.parent / (".bb-scaled-" + "a" * 32) / "param.bin", b"partial")
+            raise pipeline.RunCancelled
+
+        self.pipeline._build = killed_build
+        older = write(self.dirs.overlays / (".bb-scaled-" + "b" * 32) / "param.bin", b"theirs").parent
+        with self.assertRaises(pipeline.RunCancelled):
+            self.run_pipeline(randomize_enemies=True)
+        self.assertEqual([older.name, "keep.txt"], self.names(self.dirs.overlays))
+        write(self.dirs.inputs / ("run-" + "c" * 32) / "map.msb.dcx", b"another window")
+        with self.assertRaises(pipeline.RunCancelled):
+            self.run_pipeline(randomize_enemies=True)
+        self.assertEqual(3, len(self.names(self.dirs.overlays)))
+
+    def test_app_keeps_only_the_lists_of_a_seed_exported_to_bbport(self):
+        import contextlib
+        import io
+        from unittest import mock
+
+        from tools.bb_standalone_app import bridge
+
+        merged = make_game(self.root / "merged", split=False)
+        library = self.root / "BBPort" / "mods"
+        library.mkdir(parents=True)
+        request = self.request(runtime="bbport", game_folder=str(merged), mods_folder=str(library))
+        output = io.StringIO()
+        with mock.patch.object(bridge, "RandomizerPipeline", return_value=self.pipeline), \
+                mock.patch.object(bridge, "require_closed"), \
+                mock.patch.object(bridge.threading, "Thread"), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(0, bridge.run(request, self.package, self.dirs))
+        done = json.loads(output.getvalue().splitlines()[-1])
+        self.assertEqual("done", done["event"])
+        self.assertTrue((Path(done["path"]) / "dvdroot_ps4").is_dir())
+        build, = (path for path in self.dirs.overlays.iterdir() if path.is_dir())
+        self.assertFalse((build / "dvdroot_ps4").exists())
+        self.assertTrue((build / "standalone-build-receipt.json").is_file())
+
     def test_background_run_reports_a_stop_without_writing(self):
         worker = BackgroundRun(self.pipeline, self.request(),
                                RunLog(self.dirs.logs / "stopped.log"))

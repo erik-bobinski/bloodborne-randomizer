@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -131,6 +132,10 @@ def run(request: RandomizerRequest, package_root: Path, dirs: AppDirs) -> int:
         except (SetupError, OSError) as error:
             warning = f"Your older seeds couldn't be switched off. {error}"
             log(warning)
+        # BBPort plays the copy in its mods folder, so the builder's copy of the game files would
+        # only take up space. The lists beside it stay, for the spoilers and the tracker.
+        if result.overlay_path.parent == dirs.overlays:
+            shutil.rmtree(result.overlay_path / "dvdroot_ps4", ignore_errors=True)
     spoilers = result.overlay_path / "shops-and-quests.json"
     emit("done", seed=result.seed, package=result.package_name, path=str(result.package_path),
          reused=result.reused_existing, log=str(log.path), turned_off=turned_off, warning=warning,

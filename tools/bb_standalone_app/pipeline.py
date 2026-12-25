@@ -847,6 +847,20 @@ def prune_stale_staging(dirs: AppDirs, log: Log, *, now: float | None = None) ->
     return removed
 
 
+def drop_scratch(dirs: AppDirs, before: Collection[Path], staging: Path) -> None:
+    """Remove the scratch folders a stopped build's helpers left beside the builds.
+
+    Skipped while another window may be building, whose folders look the same;
+    :func:`prune_stale_staging` then gets them a day later.
+    """
+    if any(path != staging and STAGING_NAME.fullmatch(path.name) for path in dirs.inputs.iterdir()):
+        return
+    for path in dirs.overlays.iterdir():
+        if (path not in before and WRITER_SCRATCH_NAME.fullmatch(path.name)
+                and path.is_dir() and not path.is_symlink()):
+            shutil.rmtree(path, ignore_errors=True)
+
+
 class RandomizerPipeline:
     """Build a fresh overlay, then export or prepare the chosen runtime."""
 
@@ -908,6 +922,7 @@ class RandomizerPipeline:
         overlay = self.dirs.overlays / (
             f"{time.strftime('%Y%m%d-%H%M%S')}-{_safe_name(prepared.seed)}-{uuid.uuid4().hex[:8]}")
         staging = self.dirs.inputs / f"run-{uuid.uuid4().hex}"
+        before = set(self.dirs.overlays.iterdir())
         try:
             sources = stage_sources(request, prepared.inputs, staging, log,
                                     check=cancel.check)
@@ -926,6 +941,7 @@ class RandomizerPipeline:
         except BaseException:
             if overlay.exists():
                 shutil.rmtree(overlay, ignore_errors=True)
+            drop_scratch(self.dirs, before, staging)
             raise
         finally:
             if staging.exists():

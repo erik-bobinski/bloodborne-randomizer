@@ -58,7 +58,8 @@ DIRECTIONS: dict[Key, int] = {
 }
 CHARACTER_DEAD: Key = (4, 0)
 HAS_MESSAGE: Key = (4, 8)       # a signal from the character's own animation
-BRING_TO: Key = (2004, 42)      # warp one character to another
+BRING_TO: Key = (2004, 42)      # warp one character to a point on another
+LOCK_ON_POINT = 220             # the point every enemy model has; without one nobody is moved
 SET_TEAM: Key = (2004, 2)
 AWARD_LOT: Key = (2003, 4)
 END_IF_FLAG: Key = (1003, 2)
@@ -148,8 +149,8 @@ def _death_instead_of_signal(event: Event, ours: set[int], starts: list[tuple[in
         event.instructions[index] = Instruction(
             *CHARACTER_DEAD, step.args[:8] + struct.pack("<b3x", 1), step.layer)
         for later in event.instructions[index + 1:]:
-            if later.key == BRING_TO:       # to its position; it may lack the original's points
-                later.args = later.args[:12] + struct.pack("<i", -1) + later.args[16:]
+            if later.key == BRING_TO:       # the replacement may lack the original's point
+                later.args = later.args[:12] + struct.pack("<i", LOCK_ON_POINT) + later.args[16:]
 
 
 def free_spots(map_name: str, script: Script, common: Script,

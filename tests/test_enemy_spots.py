@@ -68,6 +68,17 @@ class FreedSpotTests(unittest.TestCase):
                          [(1000, 3), (1000, 3), (2004, 5), (2003, 2)])
         self.assertEqual(report["directions"], 2)
 
+    def test_what_crawled_out_of_the_original_comes_out_of_the_replacement(self):
+        built, _report = self.freed(
+            [start(0, self.SLEEP, 2700100, 2700110)],
+            [step(4, 8, "b3xiiB3x", 0, 0, 100, 1), step(2004, 42, "iB3x3i", 0, 2, 0, 30, 0)],
+            [Parameter(0, 4, 0, 4), Parameter(1, 0, 4, 4), Parameter(1, 8, 0, 4), Parameter(1, 16, 0, 4)],
+            {"m27_00_00_00:c1": {"entities": [2700100]}})
+        death, bring = built.event(self.SLEEP).instructions
+        self.assertEqual((death.key, death.args[8]), ((4, 0), 1))
+        # A point every enemy model has; the game moves nobody when there is none.
+        self.assertEqual(struct.unpack_from("<i", bring.args, 12)[0], 220)
+
     def test_an_event_shared_with_an_original_enemy_still_directs_that_one(self):
         built, _report = self.freed(
             [start(0, self.SLEEP, 2700100), start(1, self.SLEEP, 2700200)],
@@ -179,6 +190,23 @@ class LivingFailuresRepairTests(unittest.TestCase):
         shown = [struct.unpack("<Bxxxihxxi", base64.b64decode(one["arg_data"]))
                  for one in event["instructions"]]
         self.assertEqual(shown, [(1, 3300800, 0, 899000), (0, 3300800, 0, 512000)])
+
+    def test_the_witch_checks_the_arena_she_is_in(self):
+        inside = lambda area, block, region: (
+            step(3, 8, "bBBB", 1, 1, area, block), step(3, 2, "bBxxii", 1, 1, 10000, region))
+        event = self.native(12424225, *inside(33, 0, 3302802), *inside(24, 2, 2422812))
+        repair_route("celestial-emissary/witch-of-hemwick", [], [event])
+        data = [base64.b64decode(one["arg_data"]) for one in event["instructions"]]
+        self.assertEqual(data[:2], data[2:])
+        self.assertEqual((data[0][2:], struct.unpack_from("<i", data[1], 8)[0]), (b"\x18\x02", 2422812))
+
+    def test_health_above_a_number_is_asked_the_way_the_game_does(self):
+        event = self.native(13204317, *(step(4, 14, "b3xib3xi", 1, 982000, kind, value)
+                                        for kind, value in ((2, 0), (0, 1), (3, 1))),
+                            step(4, 2, "bxxxibxxxf", 1, 982000, 2, 0.0))
+        repair_route("rom/celestial-emissary", [], [event])
+        kinds = [base64.b64decode(one["arg_data"])[8] for one in event["instructions"]]
+        self.assertEqual(kinds, [3, 0, 3, 2])
 
     def test_other_bosses_are_left_alone(self):
         events = [self.native(1, step(1000, 4, "B3x", 1))]
