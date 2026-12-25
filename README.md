@@ -1,3 +1,63 @@
+# Bloodborne Randomizer (fork)
+
+**This is a fork of [Peliarch's Bloodborne randomizer](https://git.peliarch.ca/alaric/bb-archipelago-public) by 4laric.**
+The item, enemy and boss randomizers, the logic that keeps seeds finishable, and the native
+file writers are their work. Get the official release from [peliarch.ca](https://peliarch.ca/downloads)
+or [Nexus Mods](https://www.nexusmods.com/bloodborne/mods/582).
+
+This fork is unofficial and isn't endorsed by the original author. Please report problems with it
+here, not to them, unless the official release has the same problem.
+
+![The desktop app's shop settings](app/docs/shops.png)
+
+## What this fork adds
+
+- **Shops and quest gifts** are shuffled together with ordinary pickups. Hunter badges still unlock stock.
+- **Visible projectiles.** The game loads effects per area, so enemies moved elsewhere could fire
+  projectiles you couldn't see. Their effects now come with them.
+- **No more props as enemies.** Characters without combat AI, such as cutscene Queen Yharnam, are never placed.
+- **Adjustable rules** for prices, shops, enemy choices, sizes and effects, which you can save and share.
+- **A desktop app** in [`app/`](app), written in Rust with GPUI.
+
+It is based on standalone release 1.0.1-rc.7 (source `ef63030`), and the original history is kept.
+Compare with commit `5f8b066` to see every change.
+
+## What you need
+
+- Bloodborne 1.09, CUSA03173 or CUSA00900, dumped from your own copy. No game files are included here.
+- BBPort, or shadPS4 with BBLauncher.
+- Windows 10 or 11, 64-bit.
+
+The shop and effect changes have been tried in game on BBPort with CUSA03173. Other setups are untested.
+
+## Build it
+
+You need Python 3.12 with PyInstaller, and Rust. The native writers come unchanged from the official
+release, so download and extract [1.0.1-rc.7](https://peliarch.ca/downloads) first.
+
+```powershell
+python packaging/build_patched.py <extracted official release> "dist/randomizer" "1.0.1-rc.7 fork"
+cargo build --release --manifest-path app/Cargo.toml
+copy app\target\release\bb-randomizer.exe "dist\Bloodborne Randomizer.exe"
+```
+
+You can also use the command line without the app:
+
+```powershell
+BloodborneRandomizer.exe rules > rules.json
+BloodborneRandomizer.exe build --runtime bbport --game-root <game folder> --seed <seed> --output <folder> --randomize-enemies --rules rules.json
+```
+
+## License
+
+The original project is MIT licensed, copyright 2026 4laric. This fork's changes use the same
+[license](LICENSE). [LICENSING.md](LICENSING.md) covers third-party parts and game material.
+Bloodborne belongs to Sony Interactive Entertainment and FromSoftware, who have no part in this project.
+
+---
+
+The original project's README follows.
+
 # bb-archipelago
 
 Bloodborne support for Archipelago: an apworld, a deterministic enemy randomizer, and the
