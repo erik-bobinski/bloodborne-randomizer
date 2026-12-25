@@ -47,6 +47,8 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--max-size-up", type=int, choices=range(6), default=1)
     result.add_argument("--max-size-down", type=int, choices=range(6), default=3)
     result.add_argument("--no-winter-lanterns", action="store_true")
+    result.add_argument("--exclude-model", action="append", default=[], metavar="MODEL",
+                        help="never place this enemy model, such as c2560 (repeatable)")
     result.add_argument(
         "--release-file", action="append", default=[],
         help="bb-enemizer-release-v1 record emitted by build_enemizer_catalog.py "
@@ -222,6 +224,7 @@ def main(argv: list[str] | None = None) -> int:
         preserve_locomotion=args.preserve_locomotion,
         no_winter_lanterns=args.no_winter_lanterns,
         rng_version=args.rng_version,
+        excluded_models=frozenset(args.exclude_model),
     )
     swaps, rejections = plan_swaps(slots, policies, tags, config, facts)
     if args.no_winter_lanterns:

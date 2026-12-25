@@ -186,7 +186,9 @@ class CommandLineBuildTests(unittest.TestCase):
 
     def test_invalid_combinations_refuse_before_reading_the_game(self):
         for options, message in (
-            (["--no-winter-lanterns"], "--no-winter-lanterns requires --randomize-enemies and --randomize-bosses"),
+            (["--no-winter-lanterns"], "--no-winter-lanterns requires --randomize-enemies"),
+            (["--no-winter-lanterns", "--randomize-enemies", "--no-enhancements"],
+             "--no-winter-lanterns with --no-enhancements requires --randomize-bosses"),
             (["--boss-pool", "good"], "--boss-pool good requires --randomize-bosses"),
             (["--no-randomize-items"], "select at least one randomization category"),
         ):

@@ -9,9 +9,18 @@ from typing import Any, Mapping
 
 FORMAT = "bb-randomizer-rules-v1"
 PRICE_MODES = ("item", "slot", "random")
-EFFECT_MODES = ("all", "projectiles", "off")
-QUEST_ACTORS = frozenset({"c3060", "c8070"})
+# Models that stand in the world like enemies but are not enemies on their own: Queen Yharnam's
+# quest and cutscene actors, the feelers a Celestial grows (a ball of hair without the Celestial),
+# and the snake the Shadows of Yharnam summon (it waits underground).
+PIECES = frozenset({"c3060", "c8070", "c2501", "c5033"})
 _MODEL = re.compile(r"c\d{4}\Z")
+
+
+def is_enemy(archetype: str) -> bool:
+    """Whether ``model:npc:think:init``, a key of the tag table, can fight on its own."""
+    model, _npc, think, _init = archetype.split(":")
+    # Think ids 0 and 1 have no combat AI.
+    return int(think) > 1 and model not in PIECES
 
 
 @dataclass(frozen=True)
@@ -28,11 +37,10 @@ class Rules:
     price_mode: str = "item"              # item: price follows the item; slot: stays with the row
     price_percent: int = 100
     # Enemies
-    effects: str = "all"
-    effect_budget_mb: int = 24            # animation effects added per area; projectiles always fit
     keep_snatcher: bool = True            # the Cathedral Ward Snatcher, a way into Yahar'gul
-    exclude_idle_enemies: bool = True     # actors with no combat AI (cutscene Queen Yharnam, ...)
-    excluded_models: tuple[str, ...] = ()
+    winter_lantern_frenzy: bool = True    # as in the original game, wherever a Lantern ends up
+    no_winter_lanterns: bool = False      # every one becomes another enemy
+    excluded_models: tuple[str, ...] = () # never placed; their own spots go to other enemies
     max_size_up: int = 1
     max_size_down: int = 3
     preserve_locomotion: bool = False
@@ -44,27 +52,16 @@ class Rules:
             if type(value) is not type(default):
                 raise ValueError(f"rule {field.name} must be {type(default).__name__}")
         for name, low, high in (("extra_pickups", 0, 300), ("shop_weapon_share", 0, 100),
-                                ("price_percent", 1, 1000), ("effect_budget_mb", 0, 64),
+                                ("price_percent", 1, 1000),
                                 ("max_size_up", 0, 5), ("max_size_down", 0, 5)):
             if not low <= getattr(self, name) <= high:
                 raise ValueError(f"rule {name} must be between {low} and {high}")
         if self.price_mode not in PRICE_MODES:
             raise ValueError(f"rule price_mode must be one of {', '.join(PRICE_MODES)}")
-        if self.effects not in EFFECT_MODES:
-            raise ValueError(f"rule effects must be one of {', '.join(EFFECT_MODES)}")
         models = self.excluded_models
         if (not all(isinstance(m, str) and _MODEL.fullmatch(m) for m in models)
                 or list(models) != sorted(set(models))):
             raise ValueError("rule excluded_models must be sorted, unique model names like c3060")
-
-    def allows_enemy(self, archetype: str) -> bool:
-        """``archetype`` is the tag table's ``model:npc:think:init`` key."""
-        model, _npc, think, _init = archetype.split(":")
-        if model in self.excluded_models:
-            return False
-        # Think ids 0 and 1 have no combat AI. Queen Yharnam's models are quest and
-        # cutscene actors: they do not fight and can render incompletely.
-        return not (self.exclude_idle_enemies and (int(think) <= 1 or model in QUEST_ACTORS))
 
     @property
     def any_shuffle(self) -> bool:

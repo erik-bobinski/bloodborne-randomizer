@@ -36,6 +36,7 @@ PARAMDEF = "paramdef/paramdef.paramdefbnd.dcx"
 MAP_DIR = "map/MapStudio"
 SCRIPT_DIR = "script"
 WAKEUP_EVENT = "event/m24_01_00_00.emevd.dcx"
+LANTERN_EVENT = "event/m36_00_00_00.emevd.dcx"
 EVENT_DIR = "event"
 SFX_DIR = "sfx"
 CHARACTER_DIR = "chr"
@@ -252,6 +253,7 @@ class GameInputs:
     item_text: Path | None = None
     effect_banks: dict[str, Path] = field(default_factory=dict)
     effect_characters: dict[str, Path] = field(default_factory=dict)
+    lantern_event: Path | None = None
 
 
 def _named_files(folders: GameFolders, relative: str, suffix: str,
@@ -362,6 +364,12 @@ def check_game_inputs(
             extras[name] = _named_files(folders, directory, suffix, pattern)
             if not extras[name]:
                 missing.append(f"{DVDROOT}/{directory}/*{suffix}")
+        # Boss builds read every script themselves. Without The Old Hunters there is none to edit.
+        if (no_winter_lanterns and not shuffle_bosses
+                and any(name.startswith("m36_00_00_00.") for name in maps)):
+            extras["lantern_event"] = folders.find_file(LANTERN_EVENT)
+            if extras["lantern_event"] is None:
+                missing.append(f"{DVDROOT}/{LANTERN_EVENT}")
     if missing:
         raise MissingGameFiles(
             "The game folder is missing files the randomizer needs:\n  "

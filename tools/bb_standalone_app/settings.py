@@ -95,7 +95,8 @@ class AppSettings:
         from tools.bb_enhancements.rules import Rules
 
         return Rules(shuffle_echo_shop=self.shuffle_shops, shuffle_insight_shop=self.shuffle_shops,
-                     shuffle_quest_gifts=self.shuffle_shops)
+                     shuffle_quest_gifts=self.shuffle_shops,
+                     no_winter_lanterns=self.no_winter_lanterns)
 
     @classmethod
     def from_mapping(cls, value: Any, *, legacy: bool = False) -> "AppSettings":

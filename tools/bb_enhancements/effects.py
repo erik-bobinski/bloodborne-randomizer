@@ -21,7 +21,6 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
 from .formats import Bnd4, Dcx, Entry, param_rows
-from .rules import Rules
 
 SFX_ROOT = "dvdroot_ps4/sfx"
 SHARED = ("commoneffects", "dlceffects", "patcheffects")
@@ -33,7 +32,9 @@ RESOURCE = re.compile(r"s(\d+)(?:_[a-z])?\.(?:tpf|flver|anibnd)\Z")
 MIN_ANIMATION_EFFECT = 100_000
 MIN_CHILD_EFFECT = 100_000
 MIN_RESOURCE = 10
-MEGABYTE = 1_000_000
+# Animation effects added to one area. Builds have needed at most 23 MB, so this only guards the
+# game's memory; projectiles are always added.
+ANIMATION_LIMIT = 64_000_000
 WORKERS = 4
 
 
@@ -189,7 +190,7 @@ def _closure(banks: Mapping[str, Bank], source: str, effect: int, have: list[str
 
 def apply_effects(
     *, plan: Mapping[str, Any], gameparam: bytes, sfx: Mapping[str, Path],
-    characters: Mapping[str, Path], stage: Path, rules: Rules,
+    characters: Mapping[str, Path], stage: Path,
     log: Callable[[str], None] = lambda _line: None,
 ) -> dict[str, Any]:
     """Write the enlarged area banks into ``stage`` and describe them."""
@@ -211,9 +212,7 @@ def apply_effects(
         for key in swap["destination_keys"]:
             placements[key.split(":", 1)[0][:6]][
                 (target["model_name"], int(target["npc_param_id"]))] += 1
-    animated = rules.effects == "all"
-    if animated:
-        enemies.prepare(model for area in placements.values() for model, _npc in area)
+    enemies.prepare(model for area in placements.values() for model, _npc in area)
 
     additions: dict[str, dict[str, Entry]] = collections.defaultdict(dict)
     report, skipped = [], 0
@@ -225,7 +224,7 @@ def apply_effects(
         wanted: dict[int, list] = {}
         for (model, npc), count in sorted(placements[area].items()):
             projectiles = enemies.projectiles(npc)
-            everything = projectiles | (enemies.animation(model) if animated else frozenset())
+            everything = projectiles | enemies.animation(model)
             missing = {effect for effect in everything
                        if not any(effect in banks[name].effects for name in have)}
             if not missing:
@@ -248,7 +247,7 @@ def apply_effects(
             found = _closure(originals, source, effect, have, taken)
             size = sum(len(entry.data) for entry in found.values())
             if not projectile:
-                if animation_bytes + size > rules.effect_budget_mb * MEGABYTE:
+                if animation_bytes + size > ANIMATION_LIMIT:
                     skipped += 1
                     continue
                 animation_bytes += size
@@ -277,6 +276,5 @@ def apply_effects(
     with ThreadPoolExecutor(WORKERS) as pool:
         written = list(pool.map(write, changed))
     log(f"Added enemy effects to {len(written)} areas"
-        + (f"; {skipped} minor animation effects did not fit the budget" if skipped else ""))
-    return {"mode": rules.effects, "maps": report, "banks": written,
-            "animation_effects_over_budget": skipped}
+        + (f"; {skipped} minor animation effects did not fit" if skipped else ""))
+    return {"maps": report, "banks": written, "animation_effects_left_out": skipped}

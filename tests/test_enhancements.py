@@ -10,9 +10,10 @@ import zlib
 from pathlib import Path
 from unittest.mock import patch
 
+from tools.bb_enhancements import lanterns
 from tools.bb_enhancements.effects import apply_effects, effect_values
 from tools.bb_enhancements.formats import Bnd4, Dcx, param_rows
-from tools.bb_enhancements.rules import FORMAT, Rules, dump_rules, load_rules
+from tools.bb_enhancements.rules import FORMAT, Rules, dump_rules, is_enemy, load_rules
 
 FOLDER = "N:\\SPRJ\\data\\INTERROOT_ps4\\sfx\\"
 
@@ -73,22 +74,21 @@ class RulesTests(unittest.TestCase):
     def test_round_trip_and_refusals(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "rules.json"
-            rules = Rules(effects="projectiles", excluded_models=("c4010",), price_percent=50)
+            rules = Rules(no_winter_lanterns=True, excluded_models=("c4010",), price_percent=50)
             path.write_text(dump_rules(rules), encoding="utf-8")
             self.assertEqual(rules, load_rules(path))
-            for bad in ({"nope": 1}, {"effects": "some"}, {"price_percent": 0},
+            for bad in ({"nope": 1}, {"price_mode": "free"}, {"winter_lantern_frenzy": 1}, {"price_percent": 0},
                         {"extra_pickups": True}, {"excluded_models": ["queen"]}):
                 path.write_text(json.dumps({"format": FORMAT, "rules": bad}), encoding="utf-8")
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
                     load_rules(path)
 
-    def test_actors_without_combat_ai_are_not_enemies(self):
+    def test_things_that_cannot_fight_alone_are_not_enemies(self):
         for key in ("c3060:807000:1:0", "c8070:807000:1:0", "c3060:306000:306000:0",
-                    "c2630:263500:0:0", "c2121:212751:1:0"):
-            self.assertFalse(Rules().allows_enemy(key), key)
-            self.assertTrue(Rules(exclude_idle_enemies=False).allows_enemy(key), key)
-        self.assertTrue(Rules().allows_enemy("c4010:401010:401010:0"))
-        self.assertFalse(Rules(excluded_models=("c4010",)).allows_enemy("c4010:401010:401010:0"))
+                    "c2630:263500:0:0", "c2121:212751:1:0", "c2501:250172:250170:0",
+                    "c5033:503300:503300:0"):
+            self.assertFalse(is_enemy(key), key)
+        self.assertTrue(is_enemy("c4010:401010:401010:0"))
 
 
 class FormatTests(unittest.TestCase):
@@ -157,25 +157,27 @@ class EffectTests(unittest.TestCase):
             "destination_keys": ["m24_01_00_00:c2630_0009"],
             "target": {"model_name": "c4010", "npc_param_id": 401010}}]}
 
-    def run_pass(self, **rules):
+    def run_pass(self):
         report = apply_effects(plan=self.plan, gameparam=self.gameparam, sfx=self.sfx,
-                               characters=self.characters, stage=self.stage, rules=Rules(**rules))
+                               characters=self.characters, stage=self.stage)
         path = self.stage / "dvdroot_ps4/sfx/frpg_sfxbnd_m24_01.ffxbnd.dcx"
         entries = Bnd4(Dcx.read(path.read_bytes()).data).entries
         return report, {entry.name for entry in entries}, [entry.id for entry in entries]
 
-    def test_projectiles_bring_their_dependencies_and_nothing_else(self):
-        report, names, ids = self.run_pass(effects="projectiles")
+    def test_effects_bring_their_dependencies_and_nothing_else(self):
+        report, names, ids = self.run_pass()
         self.assertEqual({"f000000700.fxr", "f000640111.fxr", "f000640112.fxr", "f000640200.fxr",
-                          "s24092.tpf", "s24092_n.tpf"}, names)
+                          "f000640300.fxr", "s24092.tpf", "s24092_n.tpf"}, names)
         self.assertEqual(sorted(set(ids)), ids)
         self.assertEqual([{"map": "m24_01", "bank": "m24_01", "projectile_effects": 2,
-                           "animation_effects": 0}], report["maps"])
+                           "animation_effects": 1}], report["maps"])
 
-    def test_animation_effects_respect_the_budget_but_projectiles_do_not(self):
-        self.assertIn("f000640300.fxr", self.run_pass()[1])
-        report, names, _ids = self.run_pass(effect_budget_mb=0)
+    def test_only_animation_effects_respect_the_memory_limit(self):
+        with patch("tools.bb_enhancements.effects.ANIMATION_LIMIT", 0):
+            report, names, _ids = self.run_pass()
+        self.assertEqual(1, report["animation_effects_left_out"])
         self.assertIn("f000640111.fxr", names)
+        self.assertNotIn("f000640300.fxr", names)
 
     def test_a_bank_already_written_by_the_boss_builder_is_extended(self):
         target = self.stage / "dvdroot_ps4/sfx/frpg_sfxbnd_m24_01.ffxbnd.dcx"
@@ -190,14 +192,32 @@ class BridgeTests(unittest.TestCase):
         from tools.bb_standalone_app.bridge import parse_request
         from tools.bb_standalone_app.install import SetupError
 
-        request = parse_request({"seed": "S", "randomize_enemies": True, "no_winter_lanterns": True,
-                                 "rules": {"effects": "off", "price_percent": 50}})
-        self.assertEqual((True, False, False, 50), (
-            request.shuffles_shops, request.delivers_effects, request.no_winter_lanterns,
-            request.rules.price_percent))
+        for enemies in (True, False):
+            request = parse_request({"seed": "S", "randomize_enemies": enemies,
+                                     "rules": {"no_winter_lanterns": True, "price_percent": 50}})
+            self.assertEqual((True, enemies, enemies, 50), (
+                request.shuffles_shops, request.delivers_effects, request.no_winter_lanterns,
+                request.rules.price_percent))
         for bad in ({"surprise": 1}, {"seed": 5}, {"rules": {"price_percent": 0}}):
             with self.subTest(bad=bad), self.assertRaises(SetupError):
                 parse_request(bad)
+
+    def test_every_enemy_and_boss_has_a_name_and_a_picture(self):
+        from tools.bb_standalone_app.bridge import ROOT, describe
+
+        choices = describe()
+        tags = json.loads((ROOT / "research/enemizer/enemy_tags.json").read_text(encoding="utf-8"))
+        real = {key.split(":")[0] for key, tag in tags.items() if tag["target"] and is_enemy(key)}
+        for rows, count in ((choices["enemies"], 70), (choices["bosses"], 27)):
+            self.assertEqual(count, len({row["name"] for row in rows}))
+            for row in rows:
+                self.assertRegex(row["picture"]["model"], r"\Ac\d{4}\Z")
+                self.assertIn(row["picture"]["parts"], range(1 << 32))
+        self.assertLessEqual({row["id"] for row in choices["enemies"]}, real)
+        self.assertEqual({"lady-maria", "laurence", "ludwig", "orphan-of-kos"},
+                         {row["id"] for row in choices["bosses"] if row["group"] == "dlc"})
+        self.assertEqual(set(choices["boss_presets"]["main"]),
+                         {row["id"] for row in choices["bosses"] if row["group"] != "chalice"})
 
     def test_only_old_writer_scratch_folders_are_pruned(self):
         from tools.bb_standalone_app.pipeline import prune_stale_staging
@@ -215,6 +235,110 @@ class BridgeTests(unittest.TestCase):
                 os.utime(path, (1, 1))
             self.assertEqual([old], prune_stale_staging(dirs, lambda _line: None))
             self.assertTrue(fresh.is_dir() and build.is_dir())
+
+
+class WinterLanternTests(unittest.TestCase):
+    """The frenzy shot moves from the invisible helper to the Lantern itself."""
+
+    def gameparam(self, lantern_shot=256695):
+        tables = {
+            "BehaviorParam.param": param({
+                225600695: row(32, i0=25600, i4=695, b9=1, i12=lantern_shot),
+                225610100: row(32, i0=25610, i4=100, b9=1, i12=256100)}),
+            "Bullet.param": param({1160: row(160), 256100: row(160)}),
+        }
+        return dcx(binder([(index, "N:\\" + name, data)
+                           for index, (name, data) in enumerate(tables.items())]))
+
+    def shots(self, packed):
+        data = Dcx.read(packed).data
+        rows = param_rows(Bnd4(data), data, "BehaviorParam.param", 32)
+        return tuple(struct.unpack_from("<i", data, rows[ident] + 12)[0]
+                     for ident in (225600695, 225610100))
+
+    def test_only_the_lantern_can_cause_frenzy(self):
+        self.assertEqual((256100, 1160), self.shots(lanterns.patch_attacks(self.gameparam(), True)))
+        self.assertEqual((256695, 1160), self.shots(lanterns.patch_attacks(self.gameparam(), False)))
+        with self.assertRaises(ValueError):
+            lanterns.patch_attacks(self.gameparam(lantern_shot=5), True)
+
+    @staticmethod
+    def animations(length=1.2):
+        """An event file in which every animation has one event, in one group."""
+        out = bytearray(0x60 + 16 * len(lanterns.LIVING))
+        out[:4] = b"TAE "
+        struct.pack_into("<iq", out, 0x54, len(lanterns.LIVING), 0x60)
+        for index, animation in enumerate(lanterns.LIVING):
+            times = len(out)
+            out += struct.pack("<ff", 0, length) + bytes(8)
+            data = len(out)
+            out += struct.pack("<qq4i", 128, data + 16, 7, 0, 0, 0)
+            events = len(out)
+            out += struct.pack("<qqq", times, times + 4, data) + bytes(8)
+            members = len(out)
+            out += struct.pack("<i", events) + bytes(12) + struct.pack("<4i", 128, 0, 0, 0)
+            groups = len(out)
+            out += struct.pack("<4q", 1, members, members + 16, 0)
+            record = len(out)
+            out += struct.pack("<4q4i", events, groups, times, 0, 1, 1, 2, 0)
+            struct.pack_into("<qq", out, 0x60 + 16 * index, animation, record)
+        struct.pack_into("<i", out, 12, len(out))
+        return bytes(out)
+
+    def test_shots_are_added_beside_the_events_already_there(self):
+        before = self.animations()
+        after = lanterns.add_shots(before)
+        self.assertEqual(len(after), struct.unpack_from("<i", after, 12)[0])
+        count, table = struct.unpack_from("<iq", after, 0x54)
+        for index in range(count):
+            record = struct.unpack_from("<qq", after, table + 16 * index)[1]
+            events, groups, _times, _file, event_count, group_count, time_count, _ = (
+                struct.unpack_from("<4q4i", after, record))
+            self.assertEqual((7, 2, 14), (event_count, group_count, time_count))
+            found = []
+            for number in range(event_count):
+                start, end, data = struct.unpack_from("<qqq", after, events + 24 * number)
+                self.assertLess(*(struct.unpack_from("<f", after, at)[0] for at in (start, end)))
+                kind = struct.unpack_from("<q", after, data)[0]
+                found.append((kind, round(struct.unpack_from("<f", after, start)[0], 3),
+                              struct.unpack_from("<3i", after, data + 16)))
+            self.assertEqual((128, 0.0, (7, 0, 0)), found[0])
+            self.assertEqual([(2, time / 10, (100, 0, 695)) for time in range(0, 12, 2)], found[1:])
+            grouped = []
+            for number in range(group_count):
+                size, members = struct.unpack_from("<qq", after, groups + 32 * number)
+                grouped += struct.unpack_from(f"<{size}i", after, members)
+            self.assertEqual([events + 24 * number for number in range(event_count)], grouped)
+
+    def test_a_different_game_version_is_refused(self):
+        with self.assertRaises(ValueError):
+            lanterns.add_shots(b"TAE " + bytes(200))
+        with self.assertRaises(ValueError):
+            lanterns.release_fishing_hamlet_lanterns(dcx(b"EVD\0" + bytes(200)))
+
+
+class ExcludedEnemyTests(unittest.TestCase):
+    def test_a_left_out_enemy_is_never_placed_but_still_replaced(self):
+        from tools.bb_enemizer.inventory import EnemyTag, classify_slot, apply_archetype_tag
+        from tools.bb_enemizer.planner import EnemizerConfig, plan_swaps
+        from tools.bb_enemizer.inventory import load_slots
+
+        head = ("map_path\tmap_name\tpart_name\tpart_entity_id\tmodel_name\tnpc_param_id\t"
+                "think_param_id\ttalk_id\tchara_init_id\tcollision_name\tx\ty\tz\tdummy")
+        rows = [f"m24_01_00_00.msb\tm24_01_00_00\t{model}_{index:04d}\t-1\t{model}\t{model[1:]}00\t"
+                f"{model[1:]}00\t0\t0\th000001\t{index}\t0\t0\tfalse"
+                for model in ("c1000", "c1100", "c2630") for index in range(4)]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "enemies.tsv"
+            path.write_text("\n".join([head, *rows]) + "\n", encoding="utf-8")
+            slots = load_slots(path)
+        tags = {slot.archetype.key: EnemyTag(target=True) for slot in slots}
+        policies = {slot.key: apply_archetype_tag(classify_slot(slot, {}, {}), tags[slot.archetype.key])
+                    for slot in slots}
+        swaps, _rejections = plan_swaps(slots, policies, tags, EnemizerConfig(
+            seed="S", excluded_models=frozenset({"c1100"})), {})
+        self.assertEqual({"c1000", "c2630"}, {swap.target.model_name for swap in swaps})
+        self.assertEqual(4, sum(swap.source.model_name == "c1100" for swap in swaps))
 
 
 class GaolRouteTests(unittest.TestCase):

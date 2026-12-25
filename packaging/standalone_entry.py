@@ -99,7 +99,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--no-winter-lanterns", action="store_true",
-        help="replace Winter Lanterns' normal spawns (requires enemies and bosses)",
+        help="replace every Winter Lantern with another enemy (requires enemies)",
     )
     parser.add_argument("--enemy-rng-version", choices=("legacy-v1", "slot-v2"),
                         default="slot-v2", help="ordinary enemy algorithm (default: slot-v2)")
@@ -146,8 +146,10 @@ def refuse_invalid_options(parser: argparse.ArgumentParser, args: argparse.Names
     """Refuse option combinations the builder would refuse, before any copying."""
     if not (args.randomize_items or args.randomize_enemies or args.randomize_bosses):
         parser.error("select at least one randomization category")
-    if args.no_winter_lanterns and not (args.randomize_enemies and args.randomize_bosses):
-        parser.error("--no-winter-lanterns requires --randomize-enemies and --randomize-bosses")
+    if args.no_winter_lanterns and not args.randomize_enemies:
+        parser.error("--no-winter-lanterns requires --randomize-enemies")
+    if args.no_winter_lanterns and args.no_enhancements and not args.randomize_bosses:
+        parser.error("--no-winter-lanterns with --no-enhancements requires --randomize-bosses")
     if args.boss_pool is not None and not args.randomize_bosses:
         parser.error(f"--boss-pool {args.boss_pool} requires --randomize-bosses")
     if args.bosses is not None and args.boss_pool != "custom":
@@ -160,10 +162,14 @@ def refuse_invalid_options(parser: argparse.ArgumentParser, args: argparse.Names
 
 def build_request(args: argparse.Namespace):
     """The desktop app's request for these command-line options."""
+    from dataclasses import replace
+
     from tools.bb_enhancements.rules import Rules, load_rules
     from tools.bb_standalone_app.pipeline import RandomizerRequest
 
     rules = None if args.no_enhancements else load_rules(args.rules) if args.rules else Rules()
+    if rules is not None and args.no_winter_lanterns:
+        rules = replace(rules, no_winter_lanterns=True)
     return RandomizerRequest(
         rules=rules,
         game_folder=str(args.game_root), mods_folder="", seed=args.seed,
@@ -174,7 +180,8 @@ def build_request(args: argparse.Namespace):
         boss_pool={None: "reviewed", "vanilla": "reviewed"}.get(args.boss_pool, args.boss_pool),
         boss_selection=tuple((args.bosses or "").split(",")) if args.boss_pool == "custom" else (),
         randomize_bosses=args.randomize_bosses,
-        no_winter_lanterns=args.no_winter_lanterns,
+        no_winter_lanterns=args.randomize_enemies and (
+            args.no_winter_lanterns if rules is None else rules.no_winter_lanterns),
         enemy_rng_version=args.enemy_rng_version,
     )
 

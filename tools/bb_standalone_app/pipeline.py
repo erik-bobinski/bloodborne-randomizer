@@ -96,8 +96,7 @@ class RandomizerRequest:
 
     @property
     def delivers_effects(self) -> bool:
-        return (self.rules is not None and self.randomize_enemies
-                and self.rules.effects != "off")
+        return self.rules is not None and self.randomize_enemies
 
     @property
     def shuffle_bosses(self) -> bool:
@@ -323,7 +322,7 @@ def describe_game_folder(settings: AppSettings) -> str:
             shuffle_bosses=bosses, boss_pool=pool, boss_selection=selection,
             no_winter_lanterns=enemies and settings.no_winter_lanterns,
             shuffle_shops=settings.randomize_items and settings.rules().any_shuffle,
-            enemy_effects=enemies and settings.rules().effects != "off")
+            enemy_effects=enemies)
     except MissingGameFiles as error:
         count = len(error.missing)
         raise SetupError(
@@ -415,6 +414,7 @@ def build_config(
         effect_banks=prepared.inputs.effect_banks or _override(request, sfx, ".ffxbnd.dcx"),
         effect_characters=(prepared.inputs.effect_characters
                            or _override(request, characters, ".anibnd.dcx")),
+        lantern_event=prepared.inputs.lantern_event,
     )
 
 

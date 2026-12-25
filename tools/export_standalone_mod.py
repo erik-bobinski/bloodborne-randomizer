@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping, Sequence
 
+from tools.bb_enhancements.lanterns import ANIMATIONS, FISHING_HAMLET_EVENTS
+
 
 BUILD_IDENTITY_NAME = "standalone-build-identity.json"
 BUILD_RECEIPT_NAME = "standalone-build-receipt.json"
@@ -41,6 +43,8 @@ STANDALONE_RECORD_NAMES = frozenset({
     "item-writer-receipt.json", "enhancements-report.json", "shops-and-quests.json",
 })
 ENHANCEMENTS_NAME = "enhancements-report.json"
+# What the Winter Lantern pass may add to an enemy build.
+LANTERN_FILES = (ANIMATIONS, FISHING_HAMLET_EVENTS)
 BOSS_POOLS = ("reviewed", "good", "custom")
 _BOSS_EVENT = re.compile(r"m\d{2}_\d{2}_\d{2}_\d{2}\.emevd\.dcx\Z")
 _BOSS_SFX = re.compile(r"frpg_sfxbnd_(?:m\d{2}(?:_\d{2})?|m29[a-d])\.ffxbnd\.dcx\Z")
@@ -249,7 +253,8 @@ def _validate_enhancements(root: Path, identity: Mapping[str, Any],
         record = by_name.get(path)
         if (path in changed or record is None or record.sha256 != row.get("sha256")
                 or record.size != row.get("size")
-                or not (path == GAMEPARAM_PATH or path.startswith("dvdroot_ps4/sfx/"))):
+                or not (path in (GAMEPARAM_PATH, *LANTERN_FILES)
+                        or path.startswith("dvdroot_ps4/sfx/"))):
             raise ValueError(f"standalone enhancement output differs from its report: {path}")
         changed[path] = row
     return changed
@@ -263,6 +268,8 @@ def _is_native_payload_path(relative: str, *, bosses: bool = False,
     and effect banks, with the exact names the AP launcher's ingress accepts.
     """
     if relative in (GAMEPARAM_PATH, WAKEUP_EVENT_PATH):
+        return True
+    if effects and relative in LANTERN_FILES:
         return True
     parts = PurePosixPath(relative).parts
     if bosses and len(parts) == 3 and parts[:2] == ("dvdroot_ps4", "event"):

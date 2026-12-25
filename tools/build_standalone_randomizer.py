@@ -27,7 +27,8 @@ if str(ROOT) not in sys.path:
 
 from tools.bb_standalone import StandaloneOptions, generate_plan
 from tools.bb_enhancements.apply import apply_enhancements
-from tools.bb_enhancements.rules import Rules
+from tools.bb_enhancements.lanterns import FISHING_HAMLET_EVENTS
+from tools.bb_enhancements.rules import Rules, is_enemy
 from tools.bb_standalone.catalog import CATALOG_PATH
 from tools.bb_standalone.schema import GAMEPARAM_PATH, PARAMDEF_PATH
 from tools.bb_enemizer.boss_sources import chalice_requirements, resolve_chalice_maps
@@ -166,6 +167,8 @@ class BuildConfig:
     item_text: Path | None = None
     effect_banks: Mapping[str, Path] = field(default_factory=dict)
     effect_characters: Mapping[str, Path] = field(default_factory=dict)
+    # Fishing Hamlet's script, to remove Winter Lanterns without a boss build.
+    lantern_event: Path | None = None
 
     @property
     def shuffles_shops(self) -> bool:
@@ -173,8 +176,13 @@ class BuildConfig:
 
     @property
     def delivers_effects(self) -> bool:
-        return (self.rules is not None and self.enemy_options.enabled
-                and self.rules.effects != "off")
+        return self.rules is not None and self.enemy_options.enabled
+
+    @property
+    def removes_lanterns(self) -> bool:
+        return self.enemy_options.enabled and (
+            self.boss_options.no_winter_lanterns if self.rules is None
+            else self.rules.no_winter_lanterns)
 
 
 def _hash_file(path: Path) -> str:
@@ -405,6 +413,8 @@ def _snapshot(config: BuildConfig) -> tuple[dict[str, str], dict[Path, str]]:
                       for name, path in config.effect_banks.items()})
         extra.update({f"{CHARACTER_ROOT.as_posix()}/{name}": path
                       for name, path in config.effect_characters.items()})
+    if config.lantern_event is not None:
+        extra[FISHING_HAMLET_EVENTS] = config.lantern_event
     for logical, path in sorted(extra.items()):
         digest = physical.get(path) or _hash_file(path)
         if source_hashes.setdefault(logical, digest) != digest:
@@ -445,6 +455,11 @@ def _validate(config: BuildConfig) -> None:
             raise ValueError("enemy effects require the game's sfx and chr files")
         for path in (*config.effect_banks.values(), *config.effect_characters.values()):
             _regular_file(path, "effect source")
+    if config.lantern_event is not None:
+        if not config.removes_lanterns or config.boss_options.enabled:
+            raise ValueError("Fishing Hamlet's script is only read to remove Winter Lanterns "
+                             "without boss shuffle")
+        _regular_file(config.lantern_event, "Fishing Hamlet's script")
     if config.output.exists() or config.output.is_symlink():
         raise ValueError(f"refusing to overwrite existing output: {config.output}")
     for source in (config.gameparam, config.paramdef):
@@ -509,6 +524,8 @@ def _validate_boss_options(config: BuildConfig) -> None:
         return
     if boss.no_winter_lanterns and not enemy.enabled:
         raise ValueError("No Winter Lanterns requires ordinary enemy randomization")
+    if boss.no_winter_lanterns is not config.removes_lanterns:
+        raise ValueError("the rules and the boss options disagree about Winter Lanterns")
     if config.wakeup_event is not None:
         raise ValueError(
             "boss shuffle applies the wakeup fallbacks itself from --boss-events; "
@@ -898,7 +915,7 @@ def build(
             if config.rules is not None:
                 tags = _read_object(tags_path, "enemy tags")
                 for key, tag in tags.items():
-                    tag["target"] = tag["target"] and config.rules.allows_enemy(key)
+                    tag["target"] = tag["target"] and is_enemy(key)
                 tags_path = work / "enemy-tags.json"
                 _write_json(tags_path, tags)
             planner_command = ([sys.executable, "--internal-enemy-planner"]
@@ -922,9 +939,11 @@ def build(
             if config.rules is not None:
                 planner_command.extend(["--max-size-up", str(config.rules.max_size_up),
                                         "--max-size-down", str(config.rules.max_size_down)])
+                for model in config.rules.excluded_models:
+                    planner_command.extend(["--exclude-model", model])
             if config.enemy_options.preserve_locomotion:
                 planner_command.append("--preserve-locomotion")
-            if boss and config.boss_options.no_winter_lanterns:
+            if config.removes_lanterns:
                 planner_command.append("--no-winter-lanterns")
             if config.enemy_options.expanded_coverage:
                 for tranche in releases:
@@ -1059,6 +1078,7 @@ def build(
                 stage, rules=config.rules, seed=config.seed, gameparam=config.gameparam,
                 item_plan=item_plan, enemy_plan=enemy_plan, item_text=config.item_text,
                 sfx=config.effect_banks, characters=config.effect_characters,
+                lantern_event=config.lantern_event,
                 log=lambda line: print(line, file=sys.stderr))
 
         tool_hashes = {}
@@ -1098,7 +1118,7 @@ def build(
         if not config.randomize_items:
             options["items"]["enabled"] = False
         if config.delivers_effects:
-            options["enemies"]["effects"] = config.rules.effects
+            options["enemies"]["effects"] = "all"
         if boss:
             options["bosses"] = boss_option_record(config.boss_options)
             assert config.enemy_writer is not None

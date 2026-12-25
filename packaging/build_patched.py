@@ -22,7 +22,7 @@ TRANCHES = ("contracts", "spawns", "chara", "wakeup", "scripted")
 
 def data_files() -> list[tuple[Path, str]]:
     files = [(REPO / "tools/bb_standalone/award_targets.json", "tools/bb_standalone"),
-             (REPO / "tools/bb_enhancements/enemies.json", "tools/bb_enhancements"),
+             (REPO / "tools/bb_enhancements/roster.json", "tools/bb_enhancements"),
              (REPO / "research/enemizer/enemy_tags.json", "research/enemizer"),
              (REPO / "research/enemizer/slot_policy.json", "research/enemizer")]
     files += [(REPO / f"research/enemizer/release_{name}.json", "research/enemizer") for name in TRANCHES]

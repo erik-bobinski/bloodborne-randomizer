@@ -27,10 +27,11 @@ from .settings import AppDirs, default_app_dirs
 from .version import product_version
 
 ROOT = Path(__file__).resolve().parents[2]
-PROTOCOL = 1
+PROTOCOL = 2
 TEXT = ("game_folder", "mods_folder", "seed", "runtime", "goal", "boss_pool")
-SWITCHES = ("include_dlc", "randomize_items", "randomize_enemies", "randomize_bosses",
-            "no_winter_lanterns")
+SWITCHES = ("include_dlc", "randomize_items", "randomize_enemies", "randomize_bosses")
+# The bosses whose arenas are in The Old Hunters.
+DLC_BOSSES = frozenset({"lady-maria", "laurence", "ludwig", "orphan-of-kos"})
 
 
 def parse_request(value: Mapping[str, Any]) -> RandomizerRequest:
@@ -48,9 +49,7 @@ def parse_request(value: Mapping[str, Any]) -> RandomizerRequest:
         raise SetupError(f"Rules: {error}.") from error
     for name, default in (("seed", "check"), ("game_folder", ""), ("mods_folder", "")):
         data.setdefault(name, default)
-    data["no_winter_lanterns"] = (data.get("no_winter_lanterns", False)
-                                  and data.get("randomize_enemies", False)
-                                  and data.get("randomize_bosses", False))
+    data["no_winter_lanterns"] = rules.no_winter_lanterns and data.get("randomize_enemies", False)
     return RandomizerRequest(**data, rules=rules,
                              boss_selection=tuple(value.get("boss_selection", ())))
 
@@ -58,20 +57,26 @@ def parse_request(value: Mapping[str, Any]) -> RandomizerRequest:
 def describe() -> dict[str, Any]:
     from tools.bb_enemizer.boss_selection import CHALICE_FAMILIES, PRESETS, SELECTABLE_FAMILIES
 
-    names = json.loads((ROOT / "tools/bb_enhancements/enemies.json").read_text(encoding="utf-8"))
-    tags = json.loads((ROOT / "research/enemizer/enemy_tags.json").read_text(encoding="utf-8"))
-    rules = Rules()
-    models = sorted({key.split(":")[0] for key, tag in tags.items()
-                     if tag["target"] and rules.allows_enemy(key)})
-    enemies = [{"id": model, "name": names.get(model, f"Unnamed enemy {model}")}
-               for model in models]
+    # Names, and which of a model's parts to show when the app draws its picture.
+    roster = json.loads((ROOT / "tools/bb_enhancements/roster.json").read_text(encoding="utf-8"))
+
+    def picture(row: Mapping[str, Any]) -> dict[str, Any]:
+        return {"model": row["model"], "parts": row["parts"]}
+
+    def group(family: str) -> str:
+        return ("chalice" if family in CHALICE_FAMILIES
+                else "dlc" if family in DLC_BOSSES else "main")
     return {
-        "protocol": PROTOCOL, "version": product_version(), "rules": rules.record(),
+        "protocol": PROTOCOL, "version": product_version(), "rules": Rules().record(),
         "goals": [{"id": key, "name": re.sub(r" \(.*", "", label)}
                   for key, label in GOAL_LABELS.items()],
-        "enemies": sorted(enemies, key=lambda row: (row["name"].startswith("Unnamed"), row["name"])),
-        "bosses": [{"id": family, "name": BOSS_LABELS[family],
-                    "chalice": family in CHALICE_FAMILIES} for family in SELECTABLE_FAMILIES],
+        "enemies": sorted(({"id": model, "name": row["name"],
+                            "picture": picture({"model": model, **row})}
+                           for model, row in roster["enemies"].items()),
+                          key=lambda row: row["name"]),
+        "bosses": sorted(({"id": family, "name": BOSS_LABELS[family], "group": group(family),
+                           "picture": picture(roster["bosses"][family])}
+                          for family in SELECTABLE_FAMILIES), key=lambda row: row["name"]),
         "boss_presets": {name: list(families) for name, families in PRESETS.items()},
     }
 
