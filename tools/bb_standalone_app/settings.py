@@ -84,11 +84,18 @@ class AppSettings:
     randomize_items: bool = True
     randomize_enemies: bool = False
     randomize_bosses: bool = False
+    shuffle_shops: bool = True
     boss_pool: str = "reviewed"
     no_winter_lanterns: bool = False
     enemy_rng_version: str = "slot-v2"
     # Boss families for the custom pool; see tools.bb_enemizer.boss_selection.
     boss_selection: tuple[str, ...] = ()
+
+    def rules(self) -> "Rules":
+        from tools.bb_enhancements.rules import Rules
+
+        return Rules(shuffle_echo_shop=self.shuffle_shops, shuffle_insight_shop=self.shuffle_shops,
+                     shuffle_quest_gifts=self.shuffle_shops)
 
     @classmethod
     def from_mapping(cls, value: Any, *, legacy: bool = False) -> "AppSettings":

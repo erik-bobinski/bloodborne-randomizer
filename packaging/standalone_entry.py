@@ -103,6 +103,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--enemy-rng-version", choices=("legacy-v1", "slot-v2"),
                         default="slot-v2", help="ordinary enemy algorithm (default: slot-v2)")
+    parser.add_argument("--rules", type=Path,
+                        help="JSON file of shop, quest and enemy rules (default: built-in rules; "
+                             "see the rules command)")
+    parser.add_argument("--no-enhancements", action="store_true",
+                        help="build exactly as Peliarch's original: vanilla shops and quest "
+                             "gifts, and no added enemy effects")
     parser.add_argument("--maps", type=Path, help="development override for MapStudio")
     parser.add_argument(
         "--enemy-scripts", type=Path, help="development override for enemy AI scripts"
@@ -148,13 +154,18 @@ def refuse_invalid_options(parser: argparse.ArgumentParser, args: argparse.Names
         parser.error("--bosses requires --boss-pool custom")
     if args.boss_pool == "custom" and not args.bosses:
         parser.error("--boss-pool custom requires --bosses")
+    if args.no_enhancements and args.rules is not None:
+        parser.error("--rules and --no-enhancements cannot be combined")
 
 
 def build_request(args: argparse.Namespace):
     """The desktop app's request for these command-line options."""
+    from tools.bb_enhancements.rules import Rules, load_rules
     from tools.bb_standalone_app.pipeline import RandomizerRequest
 
+    rules = None if args.no_enhancements else load_rules(args.rules) if args.rules else Rules()
     return RandomizerRequest(
+        rules=rules,
         game_folder=str(args.game_root), mods_folder="", seed=args.seed,
         runtime=args.runtime,
         include_dlc=args.include_dlc, goal=args.goal,
@@ -259,6 +270,7 @@ def _print_help() -> None:
         "  export  Export an overlay as a BBLauncher/BBPort directory or ZIP.\n"
         "  verify  Verify an exported directory or ZIP and its receipt.\n"
         "  track   Open the read-only tracker for a randomized seed.\n"
+        "  rules   Print the default rules as JSON, to edit and pass to build --rules.\n"
         "  gui    Open the desktop app (also the default with no command).\n\n"
         "Run BloodborneRandomizer <command> --help for command options."
     )
@@ -293,6 +305,15 @@ def main(
         return launch_gui(package_root or application_root())
     if arguments[0] in ("-h", "--help"):
         _print_help()
+        return 0
+    if arguments[0] in ("describe", "check", "run"):
+        from tools.bb_standalone_app.bridge import main as bridge_main
+
+        return bridge_main(arguments, package_root or application_root())
+    if arguments[0] == "rules":
+        from tools.bb_enhancements.rules import Rules, dump_rules
+
+        print(dump_rules(Rules()), end="")
         return 0
     if arguments[0] == "track":
         from tools.bb_standalone_app.track import main as track_main

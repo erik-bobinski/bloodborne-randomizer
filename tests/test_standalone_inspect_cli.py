@@ -35,7 +35,7 @@ def make_sfo_game(root: Path, serial: str = "CUSA03173", version: str = "01.09")
     for relative in ("param/gameparam/gameparam.parambnd.dcx",
                      "paramdef/paramdef.paramdefbnd.dcx",
                      "map/MapStudio/m24_01_00_00.msb.dcx",
-                     "event/m24_01_00_00.emevd.dcx"):
+                     "event/m24_01_00_00.emevd.dcx", "msg/engus/item.msgbnd.dcx"):
         path = root / "dvdroot_ps4" / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"synthetic source")

@@ -1,0 +1,321 @@
+"""Shuffle shop stock, quest gifts and ordinary pickups together on top of an item plan.
+
+Only item, category, price and amount fields change. Every row keeps its unlock
+flag and its "already collected" flag, so hunter badges and quests work as they
+do in the original game. Keys, badges, workshop tools, umbilical cords and any
+item the seed's own progression logic names are never moved.
+"""
+from __future__ import annotations
+
+import collections
+import random
+import struct
+from dataclasses import dataclass
+from typing import Any, Mapping
+
+from .formats import Bnd4, Dcx, fmg_text, param_rows
+from .rules import Rules
+
+WEAPON, ARMOR, GOODS, RUNE = 0, 1, 4, 8                 # item lot categories
+SHOP_TO_LOT = {0: WEAPON, 1: ARMOR, 3: GOODS}
+LOT_TO_SHOP = {lot: shop for shop, lot in SHOP_TO_LOT.items()}
+NEW_GAME_CYCLES = 5
+SHOP_ROW, LOT_ROW = 32, 148
+
+# Ordinary consumables: goods id -> (Blood Echo price, amount when found in the world).
+CONSUMABLES = {
+    900: (160, 10), 1000: (180, 3), 1100: (300, 3), 1101: (600, 3), 1110: (1500, 2),
+    1120: (3000, 2), 1200: (180, 5), 1201: (270, 4), 1210: (300, 6), 1220: (360, 4),
+    1230: (10, 10), 1240: (100, 10), 1250: (190, 4), 1251: (290, 4), 1260: (1000, 3),
+    1270: (3000, 2), 1300: (720, 3), 1320: (900, 3), 1330: (320, 5), 1400: (400, 3),
+    1410: (20, 10), 1412: (2000, 1), 1500: (5000, 1), 1501: (12000, 1), 1515: (3000, 1),
+    1516: (3500, 1), 1517: (4000, 1), 1518: (4500, 1), 1519: (5000, 1), 1590: (7000, 1),
+    1591: (8000, 1), 1592: (12000, 1), 1593: (20000, 1), 2030: (4000, 2), 2090: (2000, 2),
+    3000: (2000, 2), 3010: (10000, 2), 3020: (40000, 1), 3030: (150000, 1),
+}
+# Safe to sell without a stock limit.
+ENDLESS = frozenset({1100, 1101, 1110, 1120, 1200, 1201, 1210, 1220, 1230, 1240, 1250, 1251,
+                     1260, 1270, 1300, 1320, 1330, 1400, 1410, 1412, 2030, 2090, 3000, 3010})
+BASIC_SUPPLIES = frozenset({900, 1000})
+BASIC_ROWS = frozenset({100000, 100001})
+# Chalice materials, multiplayer bells, and the Hunter Chief Emblem, whose sale is a
+# route past the Cathedral Ward gate.
+FIXED_ROWS = (frozenset({100607, 200000, 200001, 200070})
+              | frozenset(range(100008, 100018)) | frozenset(range(200011, 200026)))
+# Gifts a quest or the ending depends on, multiplayer tools, and repeatable healing blood.
+FIXED_GIFTS = frozenset({10000, 10010, 10011, 10030, 10040, 10050, 14000, 17010, 23000, 24075,
+                         28000, 28040, 30000, 32020, 39000})
+# The Old Hunters: keys, brain fluid, oath runes, and the Firing Hammer Badge, whose
+# shop stock is unlocked by this gift's own collected flag.
+FIXED_DLC_GIFTS = frozenset({43000, 43010, 43020, 43021, 43030, 43040, 43120, 43130, 43221,
+                             43400, 43500, 43800})
+GIFTS = range(10000, 60000)
+DLC_GIFTS = range(43000, 44000)
+INSIGHT_VALUE = 4000                                    # echoes one insight is worth
+ATTEMPTS = 25
+
+
+@dataclass(frozen=True)
+class Item:
+    category: int
+    id: int
+    amount: int = 1
+
+    @property
+    def key(self) -> tuple[int, int]:
+        return self.category, self.id
+
+
+@dataclass(eq=False)
+class Slot:
+    kind: str                       # "endless", "single", "gift", "repeat", "dlc", "pickup"
+    where: str
+    group: int = 0                  # shop rows sharing an unlock
+    row: int = 0
+    lots: tuple[tuple[int, int], ...] = ()
+
+
+class Unsolvable(ValueError):
+    pass
+
+
+def _lot(data: bytes, offset: int, slot: int) -> Item:
+    return Item(struct.unpack_from("<i", data, offset + 32 + 4 * slot)[0],
+                struct.unpack_from("<i", data, offset + 4 * slot)[0], data[offset + 138 + slot])
+
+
+def _variant_gate(gate: int) -> bool:
+    """Uncanny and Lost weapons unlock from Chalice Dungeon pickups."""
+    return 5100 <= gate < 5300 or 5500 <= gate < 5600
+
+
+def shuffle_shops(
+    *, gameparam: bytes, original_gameparam: bytes, item_text: bytes,
+    plan: Mapping[str, Any], seed: str, rules: Rules,
+) -> tuple[bytes, dict[str, Any]]:
+    """Return the new parameter archive and a readable record of the shuffle."""
+    source = Dcx.read(gameparam)
+    data = bytearray(source.data)
+    original = Dcx.read(original_gameparam).data
+    binder, before = Bnd4(source.data), Bnd4(original)
+    lots = param_rows(binder, source.data, "ItemLotParam.param", LOT_ROW)
+    shop = param_rows(binder, source.data, "ShopLineupParam.param", SHOP_ROW)
+    vanilla_lots = param_rows(before, original, "ItemLotParam.param", LOT_ROW)
+    known = {category: set(param_rows(binder, source.data, name, size))
+             for category, name, size in _equipment_tables(binder, source.data)}
+    names = _names(item_text)
+
+    def shop_row(row: int) -> tuple[int, ...]:
+        return struct.unpack_from("<iiiiihBB", source.data, shop[row])
+
+    slots: list[Slot] = []
+    pool: list[Item] = []
+    prices: dict[tuple[int, int], int] = {}
+    insight_prices: dict[tuple[int, int], int] = {}
+    for row in sorted(shop):
+        echo, insight = 100000 <= row < 102000, 200000 <= row < 201000
+        if not (echo or insight):
+            continue
+        ident, value, _material, _flag, gate, stock, _type, kind = shop_row(row)
+        key = (SHOP_TO_LOT[kind], ident)
+        (insight_prices if insight else prices).setdefault(key, value)
+        if (row in FIXED_ROWS or _variant_gate(gate) or 101110 <= row < 102000
+                or not (rules.shuffle_insight_shop if insight else rules.shuffle_echo_shop)
+                or rules.keep_basic_supplies and row in BASIC_ROWS):
+            continue
+        if kind == 3 and ident not in CONSUMABLES:
+            raise ValueError(f"shop row {row} sells an unexpected item {ident}")
+        for cycle in range(NEW_GAME_CYCLES):
+            if shop_row(row + 10000 * cycle)[0] != ident:
+                raise ValueError(f"shop row {row} differs between New Game cycles")
+        slots.append(Slot("single" if stock == 1 else "endless",
+                          "Insight shop" if insight else "Echo shop", gate, row))
+        pool.append(Item(*key, CONSUMABLES[ident][1] if kind == 3 else 1))
+
+    covered = {target["item_lot_id"] for placement in plan["placements"]
+               for target in placement["award_targets"]}
+    repeat_items: list[Item] = []
+    dlc_items: list[Item] = []
+    if rules.shuffle_quest_gifts:
+        # Lots sharing a collected flag are alternatives for one gift.
+        gifts: dict[tuple[Any, ...], list[tuple[int, int]]] = {}
+        for lot in sorted(lots):
+            if lot not in GIFTS or lot in covered or lot in FIXED_GIFTS | FIXED_DLC_GIFTS:
+                continue
+            filled = [slot for slot in range(8) if _lot(source.data, lots[lot], slot).id > 0]
+            if len(filled) != 1:
+                continue
+            item = _lot(source.data, lots[lot], filled[0])
+            flag = struct.unpack_from("<i", source.data, lots[lot] + 128)[0]
+            gifts.setdefault((lot in DLC_GIFTS, flag if flag > 0 else -lot, item), []).append(
+                (lot, filled[0]))
+        for (dlc, flag, item), targets in gifts.items():
+            if dlc:
+                if flag > 0 and rules.shuffle_dlc_quest_gifts:
+                    slots.append(Slot("dlc", "Quest gift", lots=tuple(targets)))
+                    dlc_items.append(item)
+            elif flag < 0 and item.category != WEAPON:
+                # May be handed out more than once, so only consumables trade here.
+                if item.category == GOODS and item.id in CONSUMABLES:
+                    slots.append(Slot("repeat", "Quest gift", lots=tuple(targets)))
+                    repeat_items.append(item)
+            else:
+                slots.append(Slot("gift", "Quest gift", lots=tuple(targets)))
+                pool.append(item)
+
+    rng = random.Random(f"{seed}/shops-and-quests-v1")
+    needed = set(plan["tracker_logic"]["items"].values())
+    locations = {row["key"]: row["name"] for row in plan["tracker_logic"]["locations"].values()}
+    weapons, supplies = [], []
+    for placement in plan["placements"]:
+        reward = placement["reward"]
+        item = Item(reward["item_category"], reward["item_id"], reward["quantity"])
+        ordinary = item.category == WEAPON or item.category == GOODS and item.id in CONSUMABLES
+        targets = tuple((target["item_lot_id"], target["slot"] - 1)
+                        for target in placement["award_targets"])
+        if (placement["item_key"] in needed or not ordinary
+                or any(lot not in lots or _lot(source.data, lots[lot], slot) != item
+                       for lot, slot in targets)):
+            continue
+        slot = Slot("pickup", locations.get(placement["location_key"], placement["location_key"]),
+                    lots=targets)
+        (weapons if item.category == WEAPON else supplies).append((slot, item))
+    armor: list[Item] = []
+    if rules.return_armor:
+        have = {item.key for item in pool}
+        dropped = {_lot(original, vanilla_lots[target["item_lot_id"]], target["slot"] - 1).key
+                   for placement in plan["placements"] for target in placement["award_targets"]
+                   if target["source"]["item_category"] == ARMOR
+                   and target["item_lot_id"] in vanilla_lots}
+        placed = {(placement["reward"]["item_category"], placement["reward"]["item_id"])
+                  for placement in plan["placements"]}
+        armor = [Item(*key) for key in sorted(dropped - have - placed)
+                 if key in names and key[1] in known[ARMOR]]
+    rng.shuffle(supplies)
+    if len(supplies) < len(armor):
+        raise ValueError("this item plan has too few ordinary pickups to return the armor")
+    supplies = supplies[:len(armor) + rules.extra_pickups]
+    if rules.extra_pickups == 0:
+        weapons = []
+    slots += [slot for slot, _item in weapons + supplies]
+    # Returned armor replaces that many ordinary consumables.
+    pool += [item for _slot, item in weapons] + armor + [item for _slot, item in supplies[len(armor):]]
+
+    for attempt in range(ATTEMPTS):
+        try:
+            assignment = _assign(slots, pool, rng, rules)
+            break
+        except Unsolvable:
+            if attempt == ATTEMPTS - 1:
+                raise ValueError(
+                    "these shop rules leave too few suitable items; mix in more pickups") from None
+    for kind, items in (("repeat", repeat_items), ("dlc", dlc_items)):
+        mixed = items[:]
+        rng.shuffle(mixed)
+        assignment.update(zip([slot for slot in slots if slot.kind == kind], mixed))
+
+    def echo_price(item: Item) -> int:
+        if item.key in prices:
+            return prices[item.key]
+        if item.category == GOODS and item.id in CONSUMABLES:
+            return CONSUMABLES[item.id][0]
+        if item.category == ARMOR:
+            return 8000 if item.id // 1000 % 10 == 1 else 4000
+        return 10000 if item.category == WEAPON else 6000
+
+    def price(slot: Slot, item: Item) -> int:
+        insight = slot.row >= 200000
+        if rules.price_mode == "slot":
+            value = shop_row(slot.row)[1]
+        elif insight:
+            value = insight_prices.get(item.key) or max(1, round(echo_price(item) / INSIGHT_VALUE))
+        else:
+            value = echo_price(item)
+        if rules.price_mode == "random":
+            value *= rng.uniform(0.5, 2.0)
+        return max(1, min(99 if insight else 9_999_999, round(value * rules.price_percent / 100)))
+
+    record = []
+    for slot in slots:
+        item = assignment[slot]
+        if item.category in known and item.id not in known[item.category]:
+            raise ValueError(f"shuffled item {item.key} does not exist")
+        row = {"kind": slot.where if slot.kind != "pickup" else "Pickup",
+               "item": names.get(item.key, f"Caryll Rune or Blood Gem {item.id}")}
+        if slot.kind in ("endless", "single"):
+            cost = price(slot, item)
+            for cycle in range(NEW_GAME_CYCLES):
+                offset = shop[slot.row + 10000 * cycle]
+                struct.pack_into("<ii", data, offset, item.id, cost)
+                data[offset + 23] = LOT_TO_SHOP[item.category]
+            row |= {"shop_row": slot.row, "unlock_flag": slot.group, "price": cost}
+        else:
+            for lot, index in slot.lots:
+                offset = lots[lot]
+                struct.pack_into("<i", data, offset + 4 * index, item.id)
+                struct.pack_into("<i", data, offset + 32 + 4 * index, item.category)
+                data[offset + 138 + index] = item.amount
+            row |= {"location": slot.where, "amount": item.amount,
+                    "item_lots": [lot for lot, _index in slot.lots]}
+        record.append(row)
+    counts = collections.Counter(slot.kind for slot in slots)
+    return source.pack(bytes(data)), {
+        "counts": {"shop_rows": counts["endless"] + counts["single"],
+                   "quest_gifts": counts["gift"] + counts["repeat"] + counts["dlc"],
+                   "pickups": counts["pickup"], "armor_returned": len(armor)},
+        "placements": record}
+
+
+def _assign(slots: list[Slot], pool: list[Item], rng: random.Random, rules: Rules) -> dict[Slot, Item]:
+    remaining, result = pool[:], {}
+    rng.shuffle(remaining)
+
+    def endless(item: Item) -> bool:
+        return item.category == WEAPON or item.category == GOODS and item.id in ENDLESS
+
+    def single(item: Item) -> bool:
+        return item.category in (WEAPON, ARMOR) or (
+            item.category == GOODS and item.id not in ENDLESS | BASIC_SUPPLIES)
+
+    for kind, allowed in (("endless", endless), ("single", single)):
+        rows = [slot for slot in slots if slot.kind == kind]
+        rng.shuffle(rows)
+        sold: dict[int, set] = collections.defaultdict(set)
+        for slot in rows:
+            choices = [index for index, item in enumerate(remaining)
+                       if allowed(item) and item.key not in sold[slot.group]]
+            if not choices:
+                raise Unsolvable
+            if kind == "endless" and rng.randrange(100) < rules.shop_weapon_share:
+                choices = [index for index in choices
+                           if remaining[index].category == WEAPON] or choices
+            item = remaining.pop(rng.choice(choices))
+            sold[slot.group].add(item.key)
+            result[slot] = item
+    rest = [slot for slot in slots if slot.kind in ("gift", "pickup")]
+    if len(rest) != len(remaining):
+        raise ValueError("shop shuffle lost track of its items")
+    result.update(zip(rest, remaining))
+    return result
+
+
+def _equipment_tables(binder: Bnd4, data: bytes) -> list[tuple[int, str, int]]:
+    tables = []
+    for category, name in ((WEAPON, "EquipParamWeapon.param"), (ARMOR, "EquipParamProtector.param"),
+                           (GOODS, "EquipParamGoods.param")):
+        base = binder.offsets[name][0]
+        first, second = (struct.unpack_from("<q", data, base + 72 + 24 * index)[0]
+                         for index in (0, 1))
+        tables.append((category, name, second - first))
+    return tables
+
+
+def _names(item_text: bytes) -> dict[tuple[int, int], str]:
+    archive = Dcx.read(item_text).data
+    binder = Bnd4(archive)
+    names = {}
+    for category, table in ((WEAPON, "武器名.fmg"), (ARMOR, "防具名.fmg"), (GOODS, "アイテム名.fmg")):
+        offset, size = binder.offsets[table]
+        for ident, text in fmg_text(archive[offset:offset + size]).items():
+            names[category, ident] = text
+    return names

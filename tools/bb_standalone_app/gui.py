@@ -107,6 +107,7 @@ class RandomizerWindow:
         self.include_dlc = tk.BooleanVar(value=settings.include_dlc)
         self.goal = tk.StringVar(value=GOAL_LABELS[settings.goal])
         self.randomize_items = tk.BooleanVar(value=settings.randomize_items)
+        self.shuffle_shops = tk.BooleanVar(value=settings.shuffle_shops)
         self.randomize_enemies = tk.BooleanVar(value=settings.randomize_enemies)
         self.randomize_bosses = tk.BooleanVar(value=settings.randomize_bosses)
         self.boss_pool = tk.StringVar(value=settings.boss_pool)
@@ -131,7 +132,7 @@ class RandomizerWindow:
         self._log(body, row)
         self._action_bar(root).grid(row=2, column=0, sticky="ew")
 
-        for variable in (self.randomize_items, self.randomize_enemies,
+        for variable in (self.randomize_items, self.shuffle_shops, self.randomize_enemies,
                          self.randomize_bosses, self.boss_pool, self.no_winter_lanterns,
                          *self.boss_choice.values()):
             variable.trace_add("write", lambda *_: self._options_changed())
@@ -267,30 +268,35 @@ class RandomizerWindow:
             body, text="Randomize items", variable=self.randomize_items),
             "Turn off to leave item placements unchanged in this build. In offline "
             "bbhost they remain vanilla.")
-        dlc = self._option(body, row + 2, ttk.Checkbutton(
+        shops = self._option(body, row + 2, ttk.Checkbutton(
+            body, text="Shuffle shops and quest gifts", variable=self.shuffle_shops),
+            "Mixes shop stock, gifts from characters and ordinary pickups together. "
+            "Keys and hunter badges are not affected.")
+        self.shops_widget = shops
+        dlc = self._option(body, row + 3, ttk.Checkbutton(
             body, text="Include The Old Hunters item locations", variable=self.include_dlc),
             "Also shuffles the items found in the DLC areas when items are enabled.")
-        enemies = self._option(body, row + 3, ttk.Checkbutton(
+        enemies = self._option(body, row + 4, ttk.Checkbutton(
             body, text="Randomize ordinary enemies", variable=self.randomize_enemies),
             "Shuffles ordinary enemy placements and scales them for their new areas. "
             "Turn off to leave ordinary enemies unchanged in this build. Offline "
             "bbhost supplies its own same-area enemy randomizer.")
         self.enemy_widget = enemies
-        bosses = self._option(body, row + 4, ttk.Checkbutton(
+        bosses = self._option(body, row + 5, ttk.Checkbutton(
             body, text="Randomize bosses", variable=self.randomize_bosses),
             "Swaps bosses between supported arenas. Boss swaps are experimental; "
             "report a broken fight with its seed and log. Turn off to leave bosses unchanged.")
         preset = ttk.Button(body, text="Bosses only (all supported arenas)", style="Link.TButton",
                             command=self._boss_only_preset)
-        preset.grid(row=row + 5, column=0, columnspan=3, sticky="w",
+        preset.grid(row=row + 6, column=0, columnspan=3, sticky="w",
                     padx=(INDENT - 4, 0), pady=(4, 0))
         # Fine-tuning stays folded away unless the player already changed it.
         self.advanced_toggle = ttk.Button(body, style="Link.TButton",
                                           command=self._toggle_advanced)
-        self.advanced_toggle.grid(row=row + 6, column=0, columnspan=3, sticky="w",
+        self.advanced_toggle.grid(row=row + 7, column=0, columnspan=3, sticky="w",
                                   padx=(INDENT - 4, 0), pady=(6, 0))
         self.advanced = ttk.Frame(body)
-        self.advanced.grid(row=row + 7, column=0, columnspan=3, sticky="ew",
+        self.advanced.grid(row=row + 8, column=0, columnspan=3, sticky="ew",
                            padx=(INDENT * 2, 0))
         self.advanced.columnconfigure(0, weight=1)
         self.boss_widgets: list[ttk.Widget] = []
@@ -313,9 +319,9 @@ class RandomizerWindow:
         self._show_advanced(self.enemy_rng_version.get() == "legacy-v1"
                             or self.boss_pool.get() != "reviewed"
                             or self.no_winter_lanterns.get())
-        self.inputs += [goal, items, dlc, enemies, bosses, preset, self.advanced_toggle]
+        self.inputs += [goal, items, shops, dlc, enemies, bosses, preset, self.advanced_toggle]
         self.dlc_widget = dlc
-        return row + 8
+        return row + 9
 
     def _boss_picker(self, parent: ttk.Frame, row: int) -> None:
         """Checkboxes for the custom pool's bosses, with presets and a count."""
@@ -445,6 +451,7 @@ class RandomizerWindow:
             include_dlc=self.include_dlc.get(),
             goal=goal,
             randomize_items=self.randomize_items.get(),
+            shuffle_shops=self.shuffle_shops.get(),
             randomize_enemies=self.randomize_enemies.get(),
             randomize_bosses=self.randomize_bosses.get(),
             boss_pool=self.boss_pool.get(),
@@ -494,6 +501,8 @@ class RandomizerWindow:
                                  else ["disabled"])
         self.enemy_widget.state(["!disabled"] if idle and self._settings().runtime != "bbhost"
                                  else ["disabled"])
+        self.shops_widget.state(["!disabled"] if idle and self.randomize_items.get()
+                                else ["disabled"])
         self.dlc_widget.state(["!disabled"] if idle and self.randomize_items.get()
                               else ["disabled"])
         chosen = (self.randomize_items.get() or self.randomize_enemies.get()

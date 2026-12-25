@@ -44,6 +44,8 @@ def parser() -> argparse.ArgumentParser:
     # intrinsic to ordinary enemy planning, not a selectable policy.
     result.add_argument("--allow-tier-mixing", action="store_true", help=argparse.SUPPRESS)
     result.add_argument("--preserve-locomotion", action="store_true")
+    result.add_argument("--max-size-up", type=int, choices=range(6), default=1)
+    result.add_argument("--max-size-down", type=int, choices=range(6), default=3)
     result.add_argument("--no-winter-lanterns", action="store_true")
     result.add_argument(
         "--release-file", action="append", default=[],
@@ -215,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
     }
     config = EnemizerConfig(
         seed=args.seed,
+        max_size_up=args.max_size_up,
+        max_size_down=args.max_size_down,
         preserve_locomotion=args.preserve_locomotion,
         no_winter_lanterns=args.no_winter_lanterns,
         rng_version=args.rng_version,

@@ -1,0 +1,103 @@
+"""The player-adjustable rules, and their strict JSON form (``--rules FILE``)."""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+from typing import Any, Mapping
+
+FORMAT = "bb-randomizer-rules-v1"
+PRICE_MODES = ("item", "slot", "random")
+EFFECT_MODES = ("all", "projectiles", "off")
+QUEST_ACTORS = frozenset({"c3060", "c8070"})
+_MODEL = re.compile(r"c\d{4}\Z")
+
+
+@dataclass(frozen=True)
+class Rules:
+    # Shops and quest gifts
+    shuffle_echo_shop: bool = True
+    shuffle_insight_shop: bool = True
+    shuffle_quest_gifts: bool = True
+    shuffle_dlc_quest_gifts: bool = True
+    keep_basic_supplies: bool = True      # Blood Vials and Quicksilver Bullets stay for sale
+    return_armor: bool = True             # put back the armor pickups the item plan drops
+    extra_pickups: int = 90               # ordinary world pickups mixed into the pool
+    shop_weapon_share: int = 75           # % chance an endless shop row prefers a weapon
+    price_mode: str = "item"              # item: price follows the item; slot: stays with the row
+    price_percent: int = 100
+    # Enemies
+    effects: str = "all"
+    effect_budget_mb: int = 24            # animation effects added per area; projectiles always fit
+    exclude_idle_enemies: bool = True     # actors with no combat AI (cutscene Queen Yharnam, ...)
+    excluded_models: tuple[str, ...] = ()
+    max_size_up: int = 1
+    max_size_down: int = 3
+    preserve_locomotion: bool = False
+    normalize_scaling: bool = True
+
+    def __post_init__(self) -> None:
+        for field in fields(self):
+            value, default = getattr(self, field.name), field.default
+            if type(value) is not type(default):
+                raise ValueError(f"rule {field.name} must be {type(default).__name__}")
+        for name, low, high in (("extra_pickups", 0, 300), ("shop_weapon_share", 0, 100),
+                                ("price_percent", 1, 1000), ("effect_budget_mb", 0, 64),
+                                ("max_size_up", 0, 5), ("max_size_down", 0, 5)):
+            if not low <= getattr(self, name) <= high:
+                raise ValueError(f"rule {name} must be between {low} and {high}")
+        if self.price_mode not in PRICE_MODES:
+            raise ValueError(f"rule price_mode must be one of {', '.join(PRICE_MODES)}")
+        if self.effects not in EFFECT_MODES:
+            raise ValueError(f"rule effects must be one of {', '.join(EFFECT_MODES)}")
+        models = self.excluded_models
+        if (not all(isinstance(m, str) and _MODEL.fullmatch(m) for m in models)
+                or list(models) != sorted(set(models))):
+            raise ValueError("rule excluded_models must be sorted, unique model names like c3060")
+
+    def allows_enemy(self, archetype: str) -> bool:
+        """``archetype`` is the tag table's ``model:npc:think:init`` key."""
+        model, _npc, think, _init = archetype.split(":")
+        if model in self.excluded_models:
+            return False
+        # Think ids 0 and 1 have no combat AI. Queen Yharnam's models are quest and
+        # cutscene actors: they do not fight and can render incompletely.
+        return not (self.exclude_idle_enemies and (int(think) <= 1 or model in QUEST_ACTORS))
+
+    @property
+    def any_shuffle(self) -> bool:
+        return self.shuffle_echo_shop or self.shuffle_insight_shop or self.shuffle_quest_gifts
+
+    def record(self) -> dict[str, Any]:
+        return {**asdict(self), "excluded_models": list(self.excluded_models)}
+
+    @classmethod
+    def from_mapping(cls, value: Mapping[str, Any]) -> "Rules":
+        known = {field.name for field in fields(cls)}
+        unknown = sorted(set(value) - known)
+        if unknown:
+            raise ValueError("unknown rules: " + ", ".join(unknown))
+        data = dict(value)
+        if "excluded_models" in data:
+            if not isinstance(data["excluded_models"], (list, tuple)):
+                raise ValueError("rule excluded_models must be a list")
+            data["excluded_models"] = tuple(sorted(set(data["excluded_models"])))
+        return cls(**data)
+
+
+def load_rules(path: Path) -> Rules:
+    try:
+        document = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as error:
+        raise ValueError(f"cannot read the rules file: {error}") from error
+    if not isinstance(document, dict) or document.get("format") != FORMAT:
+        raise ValueError(f"the rules file must be a JSON object with format {FORMAT}")
+    rules = document.get("rules")
+    if set(document) - {"format", "rules"} or not isinstance(rules, dict):
+        raise ValueError("the rules file must contain only format and rules")
+    return Rules.from_mapping(rules)
+
+
+def dump_rules(rules: Rules) -> str:
+    return json.dumps({"format": FORMAT, "rules": rules.record()}, indent=2) + "\n"

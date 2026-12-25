@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import sys
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -26,6 +26,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools.bb_standalone import StandaloneOptions, generate_plan
+from tools.bb_enhancements.apply import apply_enhancements
+from tools.bb_enhancements.rules import Rules
 from tools.bb_standalone.catalog import CATALOG_PATH
 from tools.bb_standalone.schema import GAMEPARAM_PATH, PARAMDEF_PATH
 from tools.bb_enemizer.boss_sources import chalice_requirements, resolve_chalice_maps
@@ -60,6 +62,7 @@ SCRIPTED_RELEASE = "scripted"
 EVENT_ROOT = Path("dvdroot_ps4/event")
 SFX_ROOT = Path("dvdroot_ps4/sfx")
 CHARACTER_ROOT = Path("dvdroot_ps4/chr")
+ITEM_TEXT_PATH = "dvdroot_ps4/msg/engus/item.msgbnd.dcx"
 BOSS_REPORT_NAME = "boss-encounters-report.json"
 BOSS_PLAN_NAME = "bb-enemizer-plan.json"
 BOSS_SOURCE_PLAN_NAME = "source-enemizer-plan.json"
@@ -158,6 +161,20 @@ class BuildConfig:
     characters: Path | None = None
     randomize_items: bool = True
     runtime: str = "shadps4"
+    # Optional shop, quest-gift and enemy-effect passes; None builds as before.
+    rules: Rules | None = None
+    item_text: Path | None = None
+    effect_banks: Mapping[str, Path] = field(default_factory=dict)
+    effect_characters: Mapping[str, Path] = field(default_factory=dict)
+
+    @property
+    def shuffles_shops(self) -> bool:
+        return self.rules is not None and self.randomize_items and self.rules.any_shuffle
+
+    @property
+    def delivers_effects(self) -> bool:
+        return (self.rules is not None and self.enemy_options.enabled
+                and self.rules.effects != "off")
 
 
 def _hash_file(path: Path) -> str:
@@ -379,6 +396,20 @@ def _snapshot(config: BuildConfig) -> tuple[dict[str, str], dict[Path, str]]:
                 if logical in source_hashes:
                     raise ValueError(f"duplicate source identity path: {logical}")
                 source_hashes[logical] = physical[path] = _hash_file(path)
+    extra: dict[str, Path] = {}
+    if config.shuffles_shops:
+        assert config.item_text is not None
+        extra[ITEM_TEXT_PATH] = config.item_text
+    if config.delivers_effects:
+        extra.update({f"{SFX_ROOT.as_posix()}/{name}": path
+                      for name, path in config.effect_banks.items()})
+        extra.update({f"{CHARACTER_ROOT.as_posix()}/{name}": path
+                      for name, path in config.effect_characters.items()})
+    for logical, path in sorted(extra.items()):
+        digest = physical.get(path) or _hash_file(path)
+        if source_hashes.setdefault(logical, digest) != digest:
+            raise ValueError(f"two different sources for {logical}")
+        physical[path] = digest
     return source_hashes, physical
 
 
@@ -405,6 +436,15 @@ def _validate(config: BuildConfig) -> None:
             if config.dotnet is None:
                 raise ValueError("--dotnet is required for an item-writer DLL")
             _regular_file(config.dotnet, "dotnet host")
+    if config.shuffles_shops:
+        if config.item_text is None:
+            raise ValueError("shuffling shops requires the game's English item names")
+        _regular_file(config.item_text, "English item names")
+    if config.delivers_effects:
+        if not config.effect_banks or not config.effect_characters:
+            raise ValueError("enemy effects require the game's sfx and chr files")
+        for path in (*config.effect_banks.values(), *config.effect_characters.values()):
+            _regular_file(path, "effect source")
     if config.output.exists() or config.output.is_symlink():
         raise ValueError(f"refusing to overwrite existing output: {config.output}")
     for source in (config.gameparam, config.paramdef):
@@ -840,6 +880,13 @@ def build(
                             enemy_inventory_path)
             enemy_inventory_sha256 = _hash_file(enemy_inventory_path)
             enemy_plan_path = work / "standalone-enemy-plan.json"
+            tags_path = ROOT / "research/enemizer/enemy_tags.json"
+            if config.rules is not None:
+                tags = _read_object(tags_path, "enemy tags")
+                for key, tag in tags.items():
+                    tag["target"] = tag["target"] and config.rules.allows_enemy(key)
+                tags_path = work / "enemy-tags.json"
+                _write_json(tags_path, tags)
             planner_command = ([sys.executable, "--internal-enemy-planner"]
                                if getattr(sys, "frozen", False)
                                else [sys.executable, "-m", "tools.bb_enemizer.cli"]) + [
@@ -849,7 +896,7 @@ def build(
                 "--inventory",
                 str(enemy_inventory_path),
                 "--tags",
-                str(ROOT / "research/enemizer/enemy_tags.json"),
+                str(tags_path),
                 "--slot-policy",
                 str(ROOT / "research/enemizer/slot_policy.json"),
                 "--facts",
@@ -858,6 +905,9 @@ def build(
                 str(enemy_plan_path),
             ]
             planner_command.append("--allow-tier-mixing")
+            if config.rules is not None:
+                planner_command.extend(["--max-size-up", str(config.rules.max_size_up),
+                                        "--max-size-down", str(config.rules.max_size_down)])
             if config.enemy_options.preserve_locomotion:
                 planner_command.append("--preserve-locomotion")
             if boss and config.boss_options.no_winter_lanterns:
@@ -987,7 +1037,17 @@ def build(
         if item_receipt is not None:
             _write_json(stage / "item-writer-receipt.json", item_receipt)
 
+        enhancements: dict[str, Any] | None = None
+        if config.rules is not None:
+            enhancements = apply_enhancements(
+                stage, rules=config.rules, seed=config.seed, gameparam=config.gameparam,
+                item_plan=item_plan, enemy_plan=enemy_plan, item_text=config.item_text,
+                sfx=config.effect_banks, characters=config.effect_characters,
+                log=lambda line: print(line, file=sys.stderr))
+
         tool_hashes = {}
+        if config.rules is not None:
+            tool_hashes["enhancements"] = _planner_hash("bb_enhancements")
         if config.randomize_items:
             assert config.item_writer is not None
             tool_hashes.update({
@@ -1021,6 +1081,8 @@ def build(
         }
         if not config.randomize_items:
             options["items"]["enabled"] = False
+        if config.delivers_effects:
+            options["enemies"]["effects"] = config.rules.effects
         if boss:
             options["bosses"] = boss_option_record(config.boss_options)
             assert config.enemy_writer is not None
@@ -1044,6 +1106,8 @@ def build(
                 else _hash_file(stage / "standalone-enemy-plan.json")
             ),
         }
+        if config.rules is not None:
+            identity["rules"] = config.rules.record()
         if boss:
             identity["boss_plan_sha256"] = _hash_file(stage / BOSS_PLAN_NAME)
             identity["boss_report_sha256"] = _hash_file(stage / BOSS_REPORT_NAME)
@@ -1060,6 +1124,9 @@ def build(
             "wakeup_writer": wakeup_receipt,
             "files": _file_records(stage),
         }
+        if enhancements is not None:
+            receipt["enhancements"] = {
+                key: enhancements[key] for key in ("format", "shops", "files")}
         if boss_report is not None:
             receipt["boss_writer"] = {
                 "format": boss_report["format"],

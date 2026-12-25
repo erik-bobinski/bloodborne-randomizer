@@ -44,6 +44,8 @@ SCRIPT_SUFFIXES = (".luabnd", ".luabnd.dcx")
 # The original files boss shuffle reads, with the AP launcher's name rules.
 EVENT_NAME = re.compile(r"(?:common|m\d{2}_\d{2}_\d{2}_\d{2})\.emevd\.dcx", re.IGNORECASE)
 SFX_NAME = re.compile(r"frpg_sfxbnd_(?:m\d{2}(?:_\d{2})?|m29[a-d])\.ffxbnd\.dcx", re.IGNORECASE)
+EFFECT_BANK_NAME = re.compile(r"frpg_sfxbnd_\w+\.ffxbnd\.dcx", re.IGNORECASE)
+ITEM_TEXT = "msg/engus/item.msgbnd.dcx"
 CHARACTER_NAME = re.compile(r"c\d{4}\.anibnd\.dcx", re.IGNORECASE)
 # Inputs a caller may supply itself (the command line's development overrides);
 # they are then neither resolved from the game folder nor required there.
@@ -246,6 +248,10 @@ class GameInputs:
     sfx: dict[str, Path] = field(default_factory=dict)
     characters: dict[str, Path] = field(default_factory=dict)
     chalice_maps: dict[str, Path] = field(default_factory=dict)
+    # Shop shuffle and enemy effects; read in place, never copied or changed.
+    item_text: Path | None = None
+    effect_banks: dict[str, Path] = field(default_factory=dict)
+    effect_characters: dict[str, Path] = field(default_factory=dict)
 
 
 def _named_files(folders: GameFolders, relative: str, suffix: str,
@@ -303,6 +309,7 @@ def check_game_inputs(
     shuffle_bosses: bool = False, boss_pool: str = "reviewed",
     no_winter_lanterns: bool = False, supplied: Collection[str] = (),
     boss_selection: Collection[str] = (),
+    shuffle_shops: bool = False, enemy_effects: bool = False,
 ) -> GameInputs:
     """Confirm every original file the selected options need is present.
 
@@ -341,6 +348,20 @@ def check_game_inputs(
             folders, boss_pool=boss_pool, no_winter_lanterns=no_winter_lanterns,
             supplied=supplied, boss_selection=boss_selection)
         missing.extend(item for item in boss_missing if item not in missing)
+    extras: dict[str, object] = {}
+    if shuffle_shops:
+        extras["item_text"] = folders.find_file(ITEM_TEXT)
+        if extras["item_text"] is None:
+            missing.append(f"{DVDROOT}/{ITEM_TEXT}")
+    if randomize_enemies and enemy_effects:
+        for name, override, directory, suffix, pattern in (
+                ("effect_banks", "sfx", SFX_DIR, ".ffxbnd.dcx", EFFECT_BANK_NAME),
+                ("effect_characters", "characters", CHARACTER_DIR, ".anibnd.dcx", CHARACTER_NAME)):
+            if override in supplied:
+                continue
+            extras[name] = _named_files(folders, directory, suffix, pattern)
+            if not extras[name]:
+                missing.append(f"{DVDROOT}/{directory}/*{suffix}")
     if missing:
         raise MissingGameFiles(
             "The game folder is missing files the randomizer needs:\n  "
@@ -351,7 +372,7 @@ def check_game_inputs(
             missing,
         )
     assert gameparam is not None and paramdef is not None
-    return GameInputs(gameparam, paramdef, maps, scripts, wakeup, **boss_files)
+    return GameInputs(gameparam, paramdef, maps, scripts, wakeup, **boss_files, **extras)
 
 
 def resolve_mods_folder(selected: Path | str) -> Path:

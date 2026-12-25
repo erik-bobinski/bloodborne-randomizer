@@ -31,6 +31,7 @@ from .install import (
 )
 from .settings import BOSS_POOLS, GOALS, RUNTIMES, AppDirs, AppSettings
 from .version import product_version
+from tools.bb_enhancements.rules import Rules
 
 ITEM_WRITER_NAME = "BBStandaloneItemWriter" + (".exe" if os.name == "nt" else "")
 ENEMY_WRITER_NAME = "BBStandaloneEnemyWriter" + (".exe" if os.name == "nt" else "")
@@ -87,6 +88,16 @@ class RandomizerRequest:
     no_winter_lanterns: bool = False
     enemy_rng_version: str = "slot-v2"
     boss_selection: tuple[str, ...] = ()
+    rules: Rules | None = None
+
+    @property
+    def shuffles_shops(self) -> bool:
+        return self.rules is not None and self.randomize_items and self.rules.any_shuffle
+
+    @property
+    def delivers_effects(self) -> bool:
+        return (self.rules is not None and self.randomize_enemies
+                and self.rules.effects != "off")
 
     @property
     def shuffle_bosses(self) -> bool:
@@ -115,6 +126,7 @@ class RandomizerRequest:
             no_winter_lanterns=settings.randomize_enemies and settings.no_winter_lanterns,
             enemy_rng_version=settings.enemy_rng_version,
             boss_selection=tuple(settings.boss_selection),
+            rules=settings.rules(),
         )
 
     def summary(self) -> list[str]:
@@ -124,6 +136,7 @@ class RandomizerRequest:
             f"Goal: {GOAL_LABELS.get(self.goal, self.goal)}",
             f"Include DLC: {'yes' if self.include_dlc else 'no'}",
             f"Randomize items: {'yes' if self.randomize_items else 'no'}",
+            f"Shuffle shops and quest gifts: {'yes' if self.shuffles_shops else 'no'}",
             f"Randomize enemies: {'yes' if self.randomize_enemies else 'no'}",
             f"Randomize bosses: {'yes' if self.randomize_bosses else 'no'}",
         ]
@@ -185,7 +198,8 @@ def prepare_inputs(
         folders, randomize_enemies=request.randomize_enemies,
         expanded_coverage=request.randomize_enemies,
         shuffle_bosses=request.shuffle_bosses, boss_pool=pool, boss_selection=selection,
-        no_winter_lanterns=request.no_winter_lanterns, supplied=supplied)
+        no_winter_lanterns=request.no_winter_lanterns, supplied=supplied,
+        shuffle_shops=request.shuffles_shops, enemy_effects=request.delivers_effects)
     tools = package_root / "tools"
     bundled = [] if item_writer is not None or not request.randomize_items else [tools / ITEM_WRITER_NAME]
     if (request.randomize_enemies or request.randomize_bosses) and enemy_writer is None:
@@ -307,7 +321,9 @@ def describe_game_folder(settings: AppSettings) -> str:
         check_game_inputs(
             folders, randomize_enemies=enemies, expanded_coverage=enemies,
             shuffle_bosses=bosses, boss_pool=pool, boss_selection=selection,
-            no_winter_lanterns=enemies and settings.no_winter_lanterns)
+            no_winter_lanterns=enemies and settings.no_winter_lanterns,
+            shuffle_shops=settings.randomize_items and settings.rules().any_shuffle,
+            enemy_effects=enemies and settings.rules().effects != "off")
     except MissingGameFiles as error:
         count = len(error.missing)
         raise SetupError(
@@ -331,6 +347,12 @@ def describe_mods_folder(selected: str, runtime: str = "shadps4") -> tuple[Path,
                       "in Mods & patches before playing.")
     mods = resolve_mods_folder(selected)
     return mods, "BBLauncher's Mods folder. New packages are added here, inactive."
+
+
+def _override(request: RandomizerRequest, folder: Path | None, suffix: str) -> dict[str, Path]:
+    if folder is None or not request.delivers_effects:
+        return {}
+    return {path.name: path for path in sorted(folder.glob(f"*{suffix}")) if path.is_file()}
 
 
 def build_config(
@@ -370,8 +392,8 @@ def build_config(
             seed=None,  # one seed drives items and enemies
             rng_version=request.enemy_rng_version,
             allow_tier_mixing=True,
-            preserve_locomotion=False,
-            normalize_scaling=True,
+            preserve_locomotion=request.rules is not None and request.rules.preserve_locomotion,
+            normalize_scaling=request.rules is None or request.rules.normalize_scaling,
             expanded_coverage=enemies,
         ),
         maps=maps if enemies or bosses else None,
@@ -383,6 +405,12 @@ def build_config(
         events=events if bosses else None,
         sfx=sfx if bosses else None,
         characters=characters if bosses else None,
+        rules=request.rules,
+        item_text=prepared.inputs.item_text,
+        # A command-line override folder stands in for the game's own.
+        effect_banks=prepared.inputs.effect_banks or _override(request, sfx, ".ffxbnd.dcx"),
+        effect_characters=(prepared.inputs.effect_characters
+                           or _override(request, characters, ".anibnd.dcx")),
     )
 
 
@@ -790,6 +818,8 @@ def prune_builds(dirs: AppDirs, mods: Path, *, keep: Path, log: Log,
 
 
 STAGING_NAME = re.compile(r"run-[0-9a-f]{32}")
+# Folders a stopped native writer cannot remove itself, beside the builds.
+WRITER_SCRATCH_NAME = re.compile(r"\.bb-[a-z-]+-[A-Za-z0-9_]+")
 
 
 def prune_stale_staging(dirs: AppDirs, log: Log, *, now: float | None = None) -> list[Path]:
@@ -799,14 +829,14 @@ def prune_stale_staging(dirs: AppDirs, log: Log, *, now: float | None = None) ->
     folders named like the app's own, untouched for ``BUILD_GRACE_SECONDS``
     (another window may still be using a newer one), are removed.
     """
-    work = dirs.inputs
-    if not work.is_dir() or work.is_symlink():
-        return []
     cutoff = (time.time() if now is None else now) - BUILD_GRACE_SECONDS
     removed = []
-    for path in sorted(work.iterdir()):
-        if (STAGING_NAME.fullmatch(path.name) and path.is_dir() and not path.is_symlink()
-                and path.stat().st_mtime <= cutoff):
+    leftovers = [path for root, pattern in ((dirs.inputs, STAGING_NAME),
+                                            (dirs.overlays, WRITER_SCRATCH_NAME))
+                 if root.is_dir() and not root.is_symlink()
+                 for path in sorted(root.iterdir()) if pattern.fullmatch(path.name)]
+    for path in leftovers:
+        if path.is_dir() and not path.is_symlink() and path.stat().st_mtime <= cutoff:
             shutil.rmtree(path, ignore_errors=True)
             removed.append(path)
             log(f"Removed game files left over from an earlier, unfinished run: {path.name}")

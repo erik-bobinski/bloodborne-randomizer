@@ -38,8 +38,9 @@ BOSS_AI_RECEIPT_NAME = "enemy-ai-receipt.json"
 # Files the standalone builder adds beside the boss writer's own output.
 STANDALONE_RECORD_NAMES = frozenset({
     BUILD_IDENTITY_NAME, "standalone-item-plan.json", "standalone-enemy-plan.json",
-    "item-writer-receipt.json",
+    "item-writer-receipt.json", "enhancements-report.json", "shops-and-quests.json",
 })
+ENHANCEMENTS_NAME = "enhancements-report.json"
 BOSS_POOLS = ("reviewed", "good", "custom")
 _BOSS_EVENT = re.compile(r"m\d{2}_\d{2}_\d{2}_\d{2}\.emevd\.dcx\Z")
 _BOSS_SFX = re.compile(r"frpg_sfxbnd_(?:m\d{2}(?:_\d{2})?|m29[a-d])\.ffxbnd\.dcx\Z")
@@ -220,7 +221,42 @@ def _require_sha256(value: Any, label: str) -> str:
     return value
 
 
-def _is_native_payload_path(relative: str, *, bosses: bool = False) -> bool:
+def _delivers_effects(options: Mapping[str, Any]) -> bool:
+    """Whether an enemy build adds the effects its moved enemies need."""
+    enemies = options["enemies"]
+    if "effects" not in enemies:
+        return False
+    if enemies.get("enabled") is not True or enemies["effects"] not in ("all", "projectiles"):
+        raise ValueError("standalone enemy effect option is invalid")
+    return True
+
+
+def _validate_enhancements(root: Path, identity: Mapping[str, Any],
+                           by_name: Mapping[str, "FileRecord"]) -> dict[str, Mapping[str, Any]]:
+    """The enhancement passes' own file report, checked against the final files."""
+    if ("rules" in identity) != (ENHANCEMENTS_NAME in by_name):
+        raise ValueError("standalone enhancement report does not match the build identity")
+    if ENHANCEMENTS_NAME not in by_name:
+        return {}
+    report = _read_object(root / ENHANCEMENTS_NAME, "standalone enhancement report")
+    if (report.get("format") != "bb-standalone-enhancements-v1" or report.get("applied") is not True
+            or report.get("rules") != identity["rules"] or not isinstance(report.get("files"), list)):
+        raise ValueError("standalone enhancement report is invalid")
+    changed: dict[str, Mapping[str, Any]] = {}
+    for row in report["files"]:
+        path = _safe_relative(row.get("path") if isinstance(row, dict) else None,
+                              "standalone enhancement report")
+        record = by_name.get(path)
+        if (path in changed or record is None or record.sha256 != row.get("sha256")
+                or record.size != row.get("size")
+                or not (path == GAMEPARAM_PATH or path.startswith("dvdroot_ps4/sfx/"))):
+            raise ValueError(f"standalone enhancement output differs from its report: {path}")
+        changed[path] = row
+    return changed
+
+
+def _is_native_payload_path(relative: str, *, bosses: bool = False,
+                            effects: bool = False) -> bool:
     """Game paths a standalone build may install.
 
     Boss builds additionally carry the reviewed boss writer's map event files
@@ -231,7 +267,7 @@ def _is_native_payload_path(relative: str, *, bosses: bool = False) -> bool:
     parts = PurePosixPath(relative).parts
     if bosses and len(parts) == 3 and parts[:2] == ("dvdroot_ps4", "event"):
         return _BOSS_EVENT.fullmatch(parts[2]) is not None
-    if bosses and len(parts) == 3 and parts[:2] == ("dvdroot_ps4", "sfx"):
+    if (bosses or effects) and len(parts) == 3 and parts[:2] == ("dvdroot_ps4", "sfx"):
         return _BOSS_SFX.fullmatch(parts[2]) is not None
     if len(parts) == 4 and parts[:3] == ("dvdroot_ps4", "map", "MapStudio"):
         return parts[3].endswith(".msb.dcx") and len(parts[3]) > len(".msb.dcx")
@@ -344,13 +380,14 @@ def validate_overlay(path: Path | str) -> ValidatedOverlay:
         expected_version = validate_rng_version(options["enemies"].get("rng_version", "legacy-v1"))
         if version != expected_version:
             raise ValueError("standalone enemy RNG version differs from build identity")
+    enhanced = _validate_enhancements(root, identity, by_name)
     fallbacks = plan.get("wakeup_fallbacks", [])
     wakeup = receipt.get("wakeup_writer")
     if bosses is not None:
         # The boss writer applied every fallback inside its own event output.
         if wakeup is not None or "wakeup-fallback-report.json" in by_name:
             raise ValueError("standalone boss build carries a separate wakeup writer")
-        _validate_boss_records(root, identity, receipt, by_name, source_hashes, bosses)
+        _validate_boss_records(root, identity, receipt, by_name, source_hashes, bosses, enhanced)
     elif fallbacks:
         event = by_name.get(WAKEUP_EVENT_PATH)
         report_record = by_name.get("wakeup-fallback-report.json")
@@ -373,7 +410,8 @@ def validate_overlay(path: Path | str) -> ValidatedOverlay:
     )
     unexpected_game_paths = [
         record.path for record in game_records
-        if not _is_native_payload_path(record.path, bosses=bosses is not None)
+        if not _is_native_payload_path(record.path, bosses=bosses is not None,
+                                       effects=_delivers_effects(options))
     ]
     if unexpected_game_paths:
         raise ValueError(
@@ -426,7 +464,7 @@ def _boss_options(options: Mapping[str, Any]) -> Mapping[str, Any] | None:
 def _validate_boss_records(
     root: Path, identity: Mapping[str, Any], receipt: Mapping[str, Any],
     by_name: Mapping[str, FileRecord], source_hashes: Mapping[str, Any],
-    bosses: Mapping[str, Any],
+    bosses: Mapping[str, Any], enhanced: Mapping[str, Mapping[str, Any]],
 ) -> None:
     """Cross-check a boss build against the boss writer's own file report."""
     report_record = by_name.get(BOSS_REPORT_NAME)
@@ -454,11 +492,16 @@ def _validate_boss_records(
         raw = _safe_relative(row.get("path"), "standalone boss encounter report")
         name = BOSS_AI_RECEIPT_NAME if raw == BOSS_AI_REPORT_PATH else raw
         record = by_name.get(name)
-        if (name in reported or record is None or record.sha256 != row.get("sha256")
-                or record.size != row.get("size")):
+        # An enhanced file must start from exactly what the boss writer produced.
+        unchanged = (record is not None and name not in enhanced
+                     and record.sha256 == row.get("sha256") and record.size == row.get("size"))
+        built_on = (name in enhanced and row.get("sha256") is not None
+                    and enhanced[name].get("sha256_before") == row.get("sha256"))
+        if name in reported or not (unchanged or built_on):
             raise ValueError(f"standalone boss output differs from its report: {raw}")
         reported.add(name)
-    expected = set(by_name) - STANDALONE_RECORD_NAMES - {BOSS_REPORT_NAME}
+    added = {name for name, row in enhanced.items() if row.get("sha256_before") is None}
+    expected = set(by_name) - STANDALONE_RECORD_NAMES - {BOSS_REPORT_NAME} - added
     if reported != expected:
         raise ValueError("standalone boss build file set differs from the boss report")
     events = set()
@@ -767,7 +810,8 @@ def load_export_receipt(path: Path | str) -> dict[str, Any]:
     records = _parse_records(receipt.get("files"), "export receipt files")
     invalid_payload = [
         record.path for record in records
-        if not _is_native_payload_path(record.path, bosses=bosses is not None)
+        if not _is_native_payload_path(record.path, bosses=bosses is not None,
+                                       effects=_delivers_effects(receipt["options"]))
     ]
     if invalid_payload:
         raise ValueError(

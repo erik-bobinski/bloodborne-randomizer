@@ -162,6 +162,9 @@ class CommandLineBuildTests(unittest.TestCase):
             config.maps, config.scripts, config.events, config.sfx, config.characters,
             config.enemy_writer, config.dotnet))
         self.assertEqual({"m99_00_00_00.msb.dcx": b"dev map"}, staged["maps"])
+        self.assertEqual([sfx, characters], [
+            next(iter(files.values())).parent
+            for files in (config.effect_banks, config.effect_characters)])
 
     def test_options_that_only_weaken_a_seed_are_not_offered(self):
         parser = standalone_entry._build_parser()
@@ -273,7 +276,8 @@ class SharedSeedIdentityTests(unittest.TestCase):
         ) as runner_factory:
             self.assertEqual(0, standalone_entry.main(
                 ["build", "--game-root", str(self.base / "dvdroot_ps4"), "--seed", self.seed,
-                 "--output", str(output), "--randomize-enemies"], package_root=self.package))
+                 "--output", str(output), "--randomize-enemies", "--no-enhancements"],
+                package_root=self.package))
             runner_factory.assert_called_once_with(print)
             self.assertIs(build_call.call_args.kwargs["runner"], runner_factory.return_value)
         identity = "standalone-build-identity.json"
