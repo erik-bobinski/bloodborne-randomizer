@@ -8,6 +8,7 @@ is needed. The options mirror packaging/build_standalone.ps1 for the console pro
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,17 @@ def data_files() -> list[tuple[Path, str]]:
     return files
 
 
+def missing_modules(program: Path) -> set[str]:
+    """The boss and enemy modules, some of which are only imported by name, that were left out."""
+    from PyInstaller.archive.readers import CArchiveReader
+
+    archive = CArchiveReader(str(program))
+    names = next(name for name in archive.toc if name.startswith("PYZ"))
+    wanted = {f"tools.bb_enemizer.{path.stem}" for path in (REPO / "tools/bb_enemizer").glob("*.py")
+              if path.stem != "__init__"}
+    return wanted - set(archive.open_embedded_archive(names).toc)
+
+
 def main() -> int:
     release, output, version = Path(sys.argv[1]), Path(sys.argv[2]).resolve(), sys.argv[3]
     if output.exists():
@@ -51,7 +63,13 @@ def main() -> int:
             command += ["--exclude-module", name]
         for path, target in [*data_files(), (stamp, ".")]:
             command += ["--add-data", f"{path};{target}"]
-        subprocess.run([*command, str(REPO / "packaging/standalone_entry.py")], check=True)
+        # PyInstaller only finds a package's modules when it can import the package itself.
+        path = os.pathsep.join([str(REPO), *filter(None, [os.environ.get("PYTHONPATH")])])
+        subprocess.run([*command, str(REPO / "packaging/standalone_entry.py")], check=True,
+                       cwd=REPO, env={**os.environ, "PYTHONPATH": path})
+        missing = missing_modules(work / "dist/BloodborneRandomizer/BloodborneRandomizer.exe")
+        if missing:
+            raise SystemExit("the packaged program lacks " + ", ".join(sorted(missing)))
         shutil.copytree(work / "dist/BloodborneRandomizer", output)
     (output / "tools").mkdir()
     for name in ("BBStandaloneEnemyWriter.exe", "BBStandaloneItemWriter.exe"):
