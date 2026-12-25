@@ -8,7 +8,7 @@ or [Nexus Mods](https://www.nexusmods.com/bloodborne/mods/582).
 This fork is unofficial and isn't endorsed by the original author. Please report problems with it
 here, not to them, unless the official release has the same problem.
 
-![The desktop app's shop settings](app/docs/shops.png)
+![Choosing which enemies can appear](app/docs/enemies.png)
 
 ## What this fork adds
 
@@ -17,9 +17,13 @@ here, not to them, unless the official release has the same problem.
 - **Darkbeast Paarl and the Yahar'gul kidnapping** count like any other area and route.
 - **Visible projectiles.** The game loads effects per area, so enemies moved elsewhere could fire
   projectiles you couldn't see. Their effects now come with them.
-- **No more props as enemies.** Characters without combat AI, such as cutscene Queen Yharnam, are never placed.
-- **Adjustable rules** for prices, shops, enemy choices, sizes and effects, which you can save and share.
-- **A desktop app** in [`app/`](app), written in Rust with GPUI. It keeps a list of your seeds and
+- **No more props as enemies.** Things that can't fight on their own, such as cutscene Queen Yharnam, are
+  never placed.
+- **Winter Lanterns still cause frenzy when they see you**, wherever they end up. You can turn that off, or
+  remove them completely.
+- **Adjustable rules** for prices, shops, enemies and bosses, which you can save and share.
+- **A desktop app** in [`app/`](app), written in Rust with GPUI. It shows a picture of every enemy and boss
+  you can leave out, drawn on your PC from your own game files. It also keeps a list of your seeds and
   switches between them, or back to the original game, with one click on BBPort.
 
 It is based on standalone release 1.0.1-rc.7 (source `ef63030`), and the original history is kept.
@@ -34,7 +38,7 @@ app isn't signed. If it does, choose **More info**, then **Run anyway**.
 ## Use it
 
 1. Close Bloodborne and BBPort, then open the app and choose your game and mods folders.
-2. Change any rules you like and press **Randomize**. The new seed is switched on for you in BBPort.
+2. Change anything you like and press **Randomize**. The new seed is switched on for you in BBPort.
    With shadPS4, turn it on in BBLauncher's Mod Manager.
 3. Start a new character.
 
@@ -55,7 +59,10 @@ saves are never changed.
 - Loot from enemies that come back stays the same, so you can still farm vials, bullets and blood stones.
 - Enemies, bosses and items inside the Chalice Dungeons are unchanged. Only the shops there are shuffled.
 - Some quest items, such as the Tiny Music Box, and repeatable gifts, such as Arianna's blood, stay put.
-- Boss shuffle is experimental, and a fight may occasionally break.
+- Boss shuffle is on by default and still experimental, so a fight may occasionally break. Gehrman,
+  The One Reborn and Living Failures can't be moved yet.
+- Some enemies, such as Maneater Boars and the ghosts of Cainhurst, stay where they are because the
+  game's events depend on them.
 
 ## What you need
 
@@ -63,7 +70,7 @@ saves are never changed.
 - BBPort, or shadPS4 with BBLauncher.
 - Windows 10 or 11, 64-bit.
 
-The shop and effect changes have been tried in game on BBPort with CUSA03173. Other setups are untested.
+The shop, effect and Winter Lantern changes have been tried in game on BBPort with CUSA03173. Other setups are untested.
 
 ## Build it
 

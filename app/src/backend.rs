@@ -10,34 +10,57 @@ use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, de::DeserializeOwned};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const PROTOCOL: u32 = 1;
+const PROTOCOL: u32 = 2;
+
+/// Which model to draw, and which of its parts to show.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
+pub struct Look {
+    pub model: String,
+    pub parts: u32,
+}
 
 #[derive(Clone, Debug, Deserialize)]
-pub struct Named {
+pub struct Enemy {
     pub id: String,
     pub name: String,
+    pub picture: Look,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Boss {
     pub id: String,
     pub name: String,
-    pub chalice: bool,
+    /// `main`, `dlc` or `chalice`.
+    pub group: String,
+    pub picture: Look,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Catalog {
     protocol: u32,
     pub version: String,
-    pub goals: Vec<Named>,
-    pub enemies: Vec<Named>,
+    pub enemies: Vec<Enemy>,
     pub bosses: Vec<Boss>,
     pub boss_presets: std::collections::HashMap<String, Vec<String>>,
+}
+
+impl Catalog {
+    /// The main game's and The Old Hunters' bosses, which are in until the player changes them.
+    pub fn usual_bosses(&self) -> &[String] {
+        self.boss_presets.get("main").map_or(&[], Vec::as_slice)
+    }
+
+    /// Every picture the pages show.
+    pub fn looks(&self) -> std::collections::HashSet<&Look> {
+        self.enemies.iter().map(|enemy| &enemy.picture).chain(self.bosses.iter().map(|boss| &boss.picture)).collect()
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct FolderCheck {
     pub ok: bool,
+    #[serde(default)]
+    pub path: PathBuf,
     #[serde(default)]
     pub message: String,
 }

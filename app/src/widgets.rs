@@ -1,7 +1,9 @@
 //! The handful of controls the settings pages are built from.
+use std::path::PathBuf;
+
 use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, FontWeight, SharedString, Stateful, Window,
-    accesskit::{Role, Toggled}, div, prelude::*, px,
+    accesskit::{Role, Toggled}, div, img, prelude::*, px,
 };
 
 use crate::theme::{self, icon};
@@ -65,6 +67,41 @@ pub fn row(
                 }),
         )
         .child(div().flex_none().when(!enabled, |control| control.opacity(0.45)).child(control))
+        .into_any_element()
+}
+
+/// One numbered step of a real sequence, with an optional way to get there.
+pub fn step(number: usize, title: &'static str, detail: &'static str, action: Option<Stateful<Div>>) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(14.))
+        .px(px(14.))
+        .py(px(12.))
+        .child(
+            div()
+                .flex_none()
+                .size(px(24.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .bg(theme::pressed())
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(number.to_string()),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(px(2.))
+                .child(title)
+                .child(div().text_size(px(12.)).text_color(theme::muted()).max_w(px(460.)).child(detail)),
+        )
+        .children(action)
         .into_any_element()
 }
 
@@ -203,23 +240,60 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, enabled:
     focusable(element, enabled).when(enabled, |button| button.on_click(handler))
 }
 
-pub fn chip(id: (&'static str, usize), label: String, on: bool, struck: bool, enabled: bool, handler: Handler) -> Stateful<Div> {
+/// Something the player can keep or leave out, shown by its picture.
+pub fn card(id: (&'static str, usize), name: &str, picture: Option<PathBuf>, on: bool, enabled: bool, handler: Handler) -> Stateful<Div> {
+    let name = SharedString::from(name.to_owned());
     let element = div()
         .id(id)
         .role(Role::CheckBox)
-        .aria_label(label.clone())
+        .aria_label(name.clone())
         .aria_toggled(if on { Toggled::True } else { Toggled::False })
-        .px(px(9.))
-        .py(px(3.))
-        .rounded(px(6.))
+        .relative()
+        .w(px(108.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(4.))
+        .p(px(6.))
+        .rounded(px(8.))
         .border_1()
-        .text_size(px(12.))
-        .border_color(if on && !struck { theme::border_strong() } else { theme::border() })
-        .bg(if on && !struck { theme::pressed() } else { theme::canvas() })
-        .text_color(if on && !struck { theme::text() } else { theme::muted() })
-        .when(on && struck, |chip| chip.line_through().text_color(theme::danger()))
-        .when(enabled, |chip| chip.hover(|style| style.border_color(theme::faint())))
-        .when(!enabled, |chip| chip.opacity(0.45))
-        .child(label);
-    focusable(element, enabled).when(enabled, |chip| chip.on_click(handler))
+        .border_color(if on { theme::border() } else { gpui::transparent_black().into() })
+        .when(on, |card| card.bg(theme::card()))
+        .when(enabled, |card| card.hover(|style| style.border_color(theme::faint())))
+        .when(!enabled, |card| card.opacity(0.45))
+        .child(
+            div().size(px(92.)).when(!on, |frame| frame.opacity(0.22)).children(picture.map(|file| img(file).size_full())),
+        )
+        .child(
+            div()
+                .w_full()
+                .h(px(28.))
+                .flex()
+                .flex_col()
+                .justify_center()
+                .text_center()
+                .text_size(px(11.))
+                .line_height(px(14.))
+                .when(!on, |label| label.text_color(theme::faint()))
+                .child(div().w_full().child(name)),
+        )
+        .when(!on, |card| {
+            card.child(
+                div()
+                    .absolute()
+                    .top(px(44.))
+                    .px(px(8.))
+                    .py(px(1.))
+                    .rounded_full()
+                    .bg(theme::raised())
+                    .text_size(px(11.))
+                    .text_color(theme::muted())
+                    .child("Off"),
+            )
+        });
+    focusable(element, enabled).when(enabled, |card| card.on_click(handler))
+}
+
+pub fn cards(cards: impl IntoIterator<Item = Stateful<Div>>) -> AnyElement {
+    div().flex().flex_wrap().gap(px(8.)).p(px(10.)).children(cards).into_any_element()
 }

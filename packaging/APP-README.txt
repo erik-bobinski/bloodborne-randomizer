@@ -31,9 +31,13 @@ to the right seed before you play an older character.
 
 Play with the same seed
 -----------------------
-Friends get the same run with the same seed, app version and settings. "Save rules" and "Open
-rules" share the shop, quest and enemy settings. Match the switches on the Items and Bosses
-pages, and "Randomize enemies", by hand.
+Friends get the same run with the same seed, app version and settings. Press Save under "Your
+settings" and send them the file. They open it with Load. It doesn't include your folders.
+
+Enemy pictures
+--------------
+The app draws the pictures from your own game files the first time it runs. They take about 4 MB
+in %LOCALAPPDATA%\BloodborneRandomizer, and you can delete them at any time.
 
 Licenses
 --------

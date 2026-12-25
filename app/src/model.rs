@@ -1,10 +1,11 @@
 //! The player's choices, saved between runs and sent to the randomizer.
 use std::{collections::BTreeSet, path::PathBuf};
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
-pub const RULES_FORMAT: &str = "bb-randomizer-rules-v1";
+const RULES_FORMAT: &str = "bb-randomizer-rules-v1";
+const SETTINGS_FORMAT: &str = "bb-randomizer-settings-v1";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -19,10 +20,9 @@ pub struct Rules {
     pub shop_weapon_share: i64,
     pub price_mode: String,
     pub price_percent: i64,
-    pub effects: String,
-    pub effect_budget_mb: i64,
     pub keep_snatcher: bool,
-    pub exclude_idle_enemies: bool,
+    pub winter_lantern_frenzy: bool,
+    pub no_winter_lanterns: bool,
     pub excluded_models: BTreeSet<String>,
     pub max_size_up: i64,
     pub max_size_down: i64,
@@ -43,10 +43,9 @@ impl Default for Rules {
             shop_weapon_share: 75,
             price_mode: "item".into(),
             price_percent: 100,
-            effects: "all".into(),
-            effect_budget_mb: 24,
             keep_snatcher: true,
-            exclude_idle_enemies: true,
+            winter_lantern_frenzy: true,
+            no_winter_lanterns: false,
             excluded_models: BTreeSet::new(),
             max_size_up: 1,
             max_size_down: 3,
@@ -56,9 +55,31 @@ impl Default for Rules {
     }
 }
 
+const WINTER_LANTERN: &str = "c2560";
+
+impl Rules {
+    pub fn has_enemy(&self, id: &str) -> bool {
+        !self.excluded_models.contains(id) && !(id == WINTER_LANTERN && self.no_winter_lanterns)
+    }
+
+    /// Leaving out Winter Lanterns has its own rule, which also covers the ones in scripted scenes.
+    pub fn flip_enemy(&mut self, id: &str) {
+        let left_out = !self.has_enemy(id);
+        self.excluded_models.remove(id);
+        if id == WINTER_LANTERN {
+            self.no_winter_lanterns = !left_out;
+        } else if !left_out {
+            self.excluded_models.insert(id.to_owned());
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Which set of defaults these settings started from, so a better default can reach them.
+    #[serde(default = "first_defaults")]
+    defaults: u32,
     pub game_folder: String,
     pub mods_folder: String,
     pub runtime: String,
@@ -68,40 +89,32 @@ pub struct Settings {
     pub randomize_bosses: bool,
     pub boss_pool: String,
     pub boss_selection: BTreeSet<String>,
-    pub no_winter_lanterns: bool,
     pub rules: Rules,
+}
+
+/// 2 turned boss shuffle on.
+const DEFAULTS: u32 = 2;
+
+fn first_defaults() -> u32 {
+    1
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            defaults: DEFAULTS,
             game_folder: String::new(),
             mods_folder: String::new(),
             runtime: "bbport".into(),
             include_dlc: true,
             randomize_items: true,
             randomize_enemies: true,
-            randomize_bosses: false,
+            randomize_bosses: true,
             boss_pool: "reviewed".into(),
             boss_selection: BTreeSet::new(),
-            no_winter_lanterns: false,
             rules: Rules::default(),
         }
     }
-}
-
-#[derive(Serialize)]
-struct Request<'a> {
-    seed: &'a str,
-    #[serde(flatten)]
-    settings: &'a Settings,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RulesFile {
-    format: String,
-    rules: Rules,
 }
 
 pub fn data_folder() -> PathBuf {
@@ -132,7 +145,22 @@ impl Settings {
         if let Some(rules) = saved.get_mut("rules").and_then(|rules| rules.as_object_mut()) {
             rules.retain(|name, _| known.get(name).is_some());
         }
-        serde_json::from_value(saved).ok()
+        let mut settings: Self = serde_json::from_value(saved).ok()?;
+        if settings.defaults < 2 {
+            settings.randomize_bosses = true;
+        }
+        settings.defaults = DEFAULTS;
+        Some(settings)
+    }
+
+    /// Every choice back to its default, keeping this PC's folders and launcher.
+    pub fn with_default_choices(&self) -> Self {
+        Self {
+            game_folder: self.game_folder.clone(),
+            mods_folder: self.mods_folder.clone(),
+            runtime: self.runtime.clone(),
+            ..Self::default()
+        }
     }
 
     pub fn save(&self) -> Result<()> {
@@ -145,7 +173,32 @@ impl Settings {
     }
 
     pub fn request(&self, seed: &str) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&Request { seed, settings: self })?)
+        let mut request = serde_json::to_value(self)?;
+        let fields = request.as_object_mut().context("no settings")?;
+        fields.remove("defaults");
+        fields.insert("seed".into(), seed.into());
+        Ok(serde_json::to_vec(&request)?)
+    }
+
+    /// Whether a boss can appear. `usual` are the bosses picked until the player changes them.
+    pub fn has_boss(&self, id: &str, usual: &[String]) -> bool {
+        if self.boss_pool == "custom" { self.boss_selection.contains(id) } else { usual.iter().any(|boss| boss == id) }
+    }
+
+    /// Pick exactly these bosses. The usual ones have their own pool, which uses each boss once.
+    pub fn pick_bosses(&mut self, picked: BTreeSet<String>, usual: &[String]) {
+        let same = picked.len() == usual.len() && usual.iter().all(|boss| picked.contains(boss));
+        self.boss_pool = if same { "reviewed" } else { "custom" }.into();
+        self.boss_selection = if same { BTreeSet::new() } else { picked };
+    }
+
+    pub fn flip_boss(&mut self, id: &str, usual: &[String]) {
+        let mut picked =
+            if self.boss_pool == "custom" { self.boss_selection.clone() } else { usual.iter().cloned().collect() };
+        if !picked.remove(id) {
+            picked.insert(id.to_owned());
+        }
+        self.pick_bosses(picked, usual);
     }
 
     pub fn anything_enabled(&self) -> bool {
@@ -181,17 +234,37 @@ impl Settings {
     }
 }
 
-pub fn read_rules(bytes: &[u8]) -> Result<Rules> {
-    let file: RulesFile = serde_json::from_slice(bytes).context("This isn't a rules file")?;
-    ensure!(file.format == RULES_FORMAT, "This rules file is from a different version");
-    Ok(file.rules)
+/// Folders and the launcher belong to this PC, so a shared settings file leaves them out.
+const LOCAL: [&str; 4] = ["game_folder", "mods_folder", "runtime", "defaults"];
+
+pub fn write_choices(settings: &Settings) -> Result<Vec<u8>> {
+    let mut choices = serde_json::to_value(settings)?;
+    if let Some(choices) = choices.as_object_mut() {
+        choices.retain(|name, _| !LOCAL.contains(&name.as_str()));
+    }
+    Ok(serde_json::to_vec_pretty(&serde_json::json!({
+        "format": SETTINGS_FORMAT, "settings": choices,
+    }))?)
 }
 
-pub fn write_rules(rules: &Rules) -> Result<Vec<u8>> {
-    Ok(serde_json::to_vec_pretty(&RulesFile {
-        format: RULES_FORMAT.into(),
-        rules: rules.clone(),
-    })?)
+/// Apply a settings file to `current`. A rules file from the command line works too.
+pub fn read_choices(bytes: &[u8], current: &Settings) -> Result<Settings> {
+    let mut file: serde_json::Value =
+        serde_json::from_slice(bytes).context("This isn't a settings file")?;
+    let part = match file["format"].as_str() {
+        Some(SETTINGS_FORMAT) => file["settings"].take(),
+        Some(RULES_FORMAT) => serde_json::json!({ "rules": file["rules"].take() }),
+        _ => bail!("This isn't a settings file"),
+    };
+    let mut merged = serde_json::to_value(current)?;
+    for (name, value) in part.as_object().context("This settings file is damaged")? {
+        ensure!(
+            merged.get(name).is_some() && !LOCAL.contains(&name.as_str()),
+            "This settings file is from a different version"
+        );
+        merged[name] = value.clone();
+    }
+    serde_json::from_value(merged).context("This settings file is from a different version")
 }
 
 /// A short seed without easily confused characters, such as `K7QF2-M9XRA`.
@@ -215,13 +288,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rules_files_round_trip_and_reject_strangers() {
-        let mut rules = Rules::default();
-        rules.price_percent = 50;
-        rules.excluded_models.insert("c4010".into());
-        assert_eq!(read_rules(&write_rules(&rules).unwrap()).unwrap(), rules);
-        assert!(read_rules(br#"{"format":"other","rules":{}}"#).is_err());
-        assert!(read_rules(br#"{"format":"bb-randomizer-rules-v1","rules":{"nope":1}}"#).is_err());
+    fn shared_settings_carry_every_choice_but_no_folders() {
+        let mut mine = Settings { game_folder: "MINE".into(), include_dlc: false, ..Settings::default() };
+        mine.rules.price_percent = 50;
+        mine.boss_selection.insert("ludwig".into());
+        let file = write_choices(&mine).unwrap();
+        assert!(!String::from_utf8_lossy(&file).contains("MINE"));
+        let theirs = Settings { game_folder: "THEIRS".into(), ..Settings::default() };
+        let loaded = read_choices(&file, &theirs).unwrap();
+        assert_eq!(loaded, Settings { game_folder: "THEIRS".into(), ..mine });
+        assert_eq!(loaded.with_default_choices(), theirs);
+    }
+
+    #[test]
+    fn settings_files_reject_strangers_and_accept_rules_files() {
+        let now = Settings::default();
+        for bad in [
+            &br#"not json"#[..],
+            br#"{"format":"other"}"#,
+            br#"{"format":"bb-randomizer-settings-v1","settings":{"game_folder":"X"}}"#,
+            br#"{"format":"bb-randomizer-settings-v1","settings":{"rules":{"nope":1}}}"#,
+        ] {
+            assert!(read_choices(bad, &now).is_err());
+        }
+        let rules = br#"{"format":"bb-randomizer-rules-v1","rules":{"price_percent":25}}"#;
+        assert_eq!(read_choices(rules, &now).unwrap().rules.price_percent, 25);
     }
 
     #[test]
@@ -230,6 +321,41 @@ mod tests {
         let settings = Settings::parse(saved).unwrap();
         assert_eq!((settings.game_folder.as_str(), settings.rules.price_percent), ("G", 50));
         assert!(settings.include_dlc);
+    }
+
+    #[test]
+    fn the_new_boss_default_reaches_old_settings_once() {
+        let mut settings = Settings::parse(br#"{"randomize_bosses":false}"#).unwrap();
+        assert!(settings.randomize_bosses);
+        settings.randomize_bosses = false;
+        let saved = serde_json::to_vec(&settings).unwrap();
+        assert!(!Settings::parse(&saved).unwrap().randomize_bosses);
+        assert!(!String::from_utf8(settings.request("S").unwrap()).unwrap().contains("defaults"));
+    }
+
+    #[test]
+    fn winter_lanterns_have_one_switch() {
+        let mut rules = Rules::default();
+        for id in ["c1000", WINTER_LANTERN] {
+            rules.flip_enemy(id);
+            assert!(!rules.has_enemy(id));
+        }
+        assert!(rules.no_winter_lanterns && rules.excluded_models.len() == 1);
+        rules.flip_enemy(WINTER_LANTERN);
+        rules.flip_enemy("c1000");
+        assert_eq!(rules, Rules::default());
+    }
+
+    #[test]
+    fn picking_the_usual_bosses_again_returns_to_their_pool() {
+        let usual = ["rom".to_owned(), "ludwig".to_owned()];
+        let mut settings = Settings::default();
+        assert!(settings.has_boss("rom", &usual) && !settings.has_boss("undead-giant", &usual));
+        settings.flip_boss("rom", &usual);
+        assert_eq!((settings.boss_pool.as_str(), settings.boss_selection.len()), ("custom", 1));
+        assert!(!settings.has_boss("rom", &usual) && settings.has_boss("ludwig", &usual));
+        settings.flip_boss("rom", &usual);
+        assert_eq!(settings, Settings::default());
     }
 
     #[test]
@@ -242,8 +368,9 @@ mod tests {
     #[test]
     fn summary_reads_as_a_sentence() {
         let mut settings = Settings::default();
-        assert_eq!(settings.summary(), "Randomizes items, shops, gifts and enemies");
+        assert_eq!(settings.summary(), "Randomizes items, shops, gifts, enemies and bosses");
         settings.randomize_items = false;
+        settings.randomize_bosses = false;
         assert_eq!(settings.summary(), "Randomizes enemies");
     }
 }

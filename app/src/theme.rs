@@ -12,6 +12,7 @@ colors! {
     canvas = 0x181818;
     sidebar = 0x141414;
     surface = 0x1f1f1f;
+    card = 0x262626;
     raised = 0x2a2a2a;
     pressed = 0x333333;
     border = 0x2b2b2b;

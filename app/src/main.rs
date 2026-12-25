@@ -4,10 +4,13 @@ mod backend;
 mod input;
 mod model;
 mod pages;
+mod pictures;
+mod portrait;
+mod pose;
 mod theme;
 mod widgets;
 
-use std::{path::PathBuf, sync::Arc, time::Instant};
+use std::{collections::HashSet, path::PathBuf, sync::Arc, time::Instant};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, FocusHandle, FontWeight, Hsla, KeyBinding,
@@ -16,7 +19,7 @@ use gpui::{
     prelude::*, px, size,
 };
 
-use backend::{Backend, Catalog, Checks, Event, Library, Run, SeedAction};
+use backend::{Backend, Catalog, Checks, Event, Library, Look, Run, SeedAction};
 use input::{InputEvent, TextInput};
 use model::Settings;
 use theme::icon;
@@ -26,6 +29,7 @@ actions!(randomizer, [FocusNext, FocusPrevious]);
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
+    Guide,
     Seeds,
     Items,
     Shops,
@@ -35,7 +39,8 @@ pub enum Page {
 }
 
 impl Page {
-    const ALL: [(Page, &'static str); 6] = [
+    const ALL: [(Page, &'static str); 7] = [
+        (Page::Guide, "How to use"),
         (Page::Seeds, "Your seeds"),
         (Page::Items, "Items"),
         (Page::Shops, "Shops and quests"),
@@ -66,6 +71,9 @@ pub struct Randomizer {
     pub catalog: Option<Arc<Catalog>>,
     pub checks: Option<Checks>,
     pub enemy_search: Entity<TextInput>,
+    /// Enemy pictures that are ready to show.
+    pictures: HashSet<PathBuf>,
+    drawing: bool,
     pub library: Option<Library>,
     /// A seed whose Delete button was pressed once.
     pub deleting: Option<String>,
@@ -73,8 +81,8 @@ pub struct Randomizer {
     backend: Option<Backend>,
     startup_error: Option<SharedString>,
     notice: Option<(bool, SharedString)>,
-    /// The rules a reset or an opened file replaced, until the next change.
-    replaced: Option<model::Rules>,
+    /// The settings a reset or a loaded file replaced, until the next change.
+    replaced: Option<Settings>,
     seed: Entity<TextInput>,
     page: Page,
     working: Option<Working>,
@@ -110,6 +118,8 @@ impl Randomizer {
             catalog: None,
             checks: None,
             enemy_search,
+            pictures: HashSet::new(),
+            drawing: false,
             library: None,
             deleting: None,
             library_busy: false,
@@ -136,7 +146,10 @@ impl Randomizer {
                     let answer = answer.await;
                     this.update(cx, |this, cx| {
                         match answer {
-                            Ok(catalog) => this.catalog = Some(Arc::new(catalog)),
+                            Ok(catalog) => {
+                                this.catalog = Some(Arc::new(catalog));
+                                this.draw_pictures(cx);
+                            }
                             Err(error) => this.startup_error = Some(error.to_string().into()),
                         }
                         cx.notify();
@@ -182,7 +195,10 @@ impl Randomizer {
             this.update(cx, |this, cx| {
                 if this.check_round == round {
                     match answer {
-                        Ok(checks) => this.checks = Some(checks),
+                        Ok(checks) => {
+                            this.checks = Some(checks);
+                            this.draw_pictures(cx);
+                        }
                         Err(error) => this.notice = Some((false, error.to_string().into())),
                     }
                     cx.notify();
@@ -190,6 +206,42 @@ impl Randomizer {
             })
         })
         .detach_and_log_err(cx);
+    }
+
+    /// Draw the enemies in the background, once the game folder is known.
+    fn draw_pictures(&mut self, cx: &mut Context<Self>) {
+        let (Some(catalog), Some(checks)) = (&self.catalog, &self.checks) else { return };
+        if self.drawing || !checks.game.ok {
+            return;
+        }
+        let (ready, missing): (Vec<_>, Vec<_>) =
+            catalog.looks().into_iter().cloned().partition(|look| pictures::file(look).is_file());
+        self.pictures = ready.iter().map(pictures::file).collect();
+        self.drawing = true;
+        let finished = pictures::draw(&checks.game.path.join("dvdroot_ps4").join("chr"), missing);
+        cx.spawn(async move |this, cx| {
+            while let Ok(picture) = finished.recv().await {
+                this.update(cx, |this, cx| {
+                    this.pictures.insert(picture);
+                    cx.notify();
+                })?;
+            }
+            anyhow::Ok(())
+        })
+        .detach_and_log_err(cx);
+    }
+
+    pub fn picture(&self, look: &Look) -> Option<PathBuf> {
+        self.pictures.get(&pictures::file(look)).cloned()
+    }
+
+    pub fn show(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        if page == Page::Seeds {
+            self.seeds(SeedAction::List, cx);
+        }
+        self.page_scroll.set_offset(Default::default());
+        cx.notify();
     }
 
     pub fn is_running(&self) -> bool {
@@ -256,7 +308,7 @@ impl Randomizer {
         .detach_and_log_err(cx);
     }
 
-    fn open_rules(&mut self, cx: &mut Context<Self>) {
+    fn load_settings(&mut self, cx: &mut Context<Self>) {
         let chosen = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -267,13 +319,16 @@ impl Randomizer {
             if let Ok(Ok(Some(paths))) = chosen.await
                 && let Some(path) = paths.into_iter().next()
             {
-                let rules = std::fs::read(&path).map_err(Into::into).and_then(|b| model::read_rules(&b));
-                this.update(cx, |this, cx| match rules {
-                    Ok(rules) => {
-                        this.replace_rules(rules, "Rules opened", cx);
+                let bytes = std::fs::read(&path);
+                this.update(cx, |this, cx| match bytes
+                    .map_err(Into::into)
+                    .and_then(|bytes| model::read_choices(&bytes, &this.settings))
+                {
+                    Ok(settings) => {
+                        this.replace_settings(settings, "Settings loaded", cx);
                     }
                     Err(error) => {
-                        this.notice = Some((false, format!("{error}. Your rules haven't changed.").into()));
+                        this.notice = Some((false, format!("{error}. Your settings haven't changed.").into()));
                         cx.notify();
                     }
                 })?;
@@ -283,28 +338,28 @@ impl Randomizer {
         .detach_and_log_err(cx);
     }
 
-    fn replace_rules(&mut self, rules: model::Rules, notice: &'static str, cx: &mut Context<Self>) {
-        let before = self.settings.rules.clone();
-        self.change(cx, |settings| settings.rules = rules);
+    fn replace_settings(&mut self, next: Settings, notice: &'static str, cx: &mut Context<Self>) {
+        let before = self.settings.clone();
+        self.change(cx, |settings| *settings = next);
         if self.notice.is_none() {
             self.notice = Some((true, notice.into()));
         }
-        self.replaced = (before != self.settings.rules).then_some(before);
+        self.replaced = (before != self.settings).then_some(before);
         self.outcome = None;
     }
 
-    fn save_rules(&mut self, cx: &mut Context<Self>) {
+    fn save_settings(&mut self, cx: &mut Context<Self>) {
         let folder = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default().join("Documents");
-        let chosen = cx.prompt_for_new_path(&folder, Some("randomizer-rules.json"));
-        let rules = self.settings.rules.clone();
+        let chosen = cx.prompt_for_new_path(&folder, Some("randomizer-settings.json"));
+        let settings = self.settings.clone();
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(path))) = chosen.await {
-                let saved = model::write_rules(&rules)
+                let saved = model::write_choices(&settings)
                     .and_then(|bytes| std::fs::write(path, bytes).map_err(Into::into));
                 this.update(cx, |this, cx| {
                     this.notice = Some(match saved {
-                        Ok(()) => (true, "Rules saved".into()),
-                        Err(error) => (false, format!("The rules couldn't be saved: {error}").into()),
+                        Ok(()) => (true, "Settings saved".into()),
+                        Err(error) => (false, format!("Your settings couldn't be saved to that file: {error}").into()),
                     });
                     cx.notify();
                 })?;
@@ -327,6 +382,12 @@ impl Randomizer {
         }
         if !self.settings.anything_enabled() {
             return Some("Turn on items, enemies or bosses".into());
+        }
+        if self.settings.randomize_enemies
+            && let Some(catalog) = &self.catalog
+            && !catalog.enemies.iter().any(|enemy| self.settings.rules.has_enemy(&enemy.id))
+        {
+            return Some("Leave at least one enemy on".into());
         }
         if self.settings.randomize_bosses
             && self.settings.boss_pool == "custom"
@@ -493,26 +554,26 @@ impl Randomizer {
             .border_r_1()
             .border_color(theme::border())
             .child(div().flex().flex_col().gap(px(2.)).children(Page::ALL.map(|(page, title)| {
-                item(title.into(), title, page == self.page, act(cx, move |this, _, cx| {
-                    this.page = page;
-                    if page == Page::Seeds {
-                        this.seeds(SeedAction::List, cx);
-                    }
-                    this.page_scroll.set_offset(Default::default());
-                    cx.notify();
-                }))
+                item(title.into(), title, page == self.page, act(cx, move |this, _, cx| this.show(page, cx)))
             })))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
-                    .text_size(px(12.))
-                    .child(item("open".into(), "Open rules", false, act(cx, |this, _, cx| this.open_rules(cx))))
-                    .child(item("save".into(), "Save rules", false, act(cx, |this, _, cx| this.save_rules(cx))))
-                    .child(item("reset".into(), "Reset rules", false, act(cx, |this, _, cx| {
-                        this.replace_rules(Default::default(), "Rules reset", cx);
-                    }))),
+                    .gap(px(7.))
+                    .px(px(4.))
+                    .pb(px(6.))
+                    .child(div().text_size(px(12.)).text_color(theme::muted()).child("Your settings"))
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(6.))
+                            .child(button("save", "Save", true, act(cx, |this, _, cx| this.save_settings(cx))).aria_label("Save your settings to a file"))
+                            .child(button("load", "Load", !self.is_running(), act(cx, |this, _, cx| this.load_settings(cx))).aria_label("Load settings from a file"))
+                            .child(button("reset", "Reset", !self.is_running(), act(cx, |this, _, cx| {
+                                this.replace_settings(this.settings.with_default_choices(), "Settings reset", cx);
+                            })).aria_label("Reset your settings")),
+                    ),
             )
     }
 
@@ -566,10 +627,10 @@ impl Randomizer {
                 let (good, message) = self.notice.clone()?;
                 div()
                     .child(line(if good { theme::muted() } else { theme::danger() }, message))
-                    .when_some(self.replaced.clone(), |bar, rules| {
+                    .when_some(self.replaced.clone(), |bar, before| {
                         bar.child(button("undo", "Undo", true, act(cx, move |this, _, cx| {
-                            let rules = rules.clone();
-                            this.change(cx, |settings| settings.rules = rules);
+                            let before = before.clone();
+                            this.change(cx, |settings| *settings = before);
                         })))
                     })
             }
@@ -780,7 +841,27 @@ impl Render for Randomizer {
     }
 }
 
+/// `--draw CHR_FOLDER SWITCHES.json OUTPUT_FOLDER` draws enemies without opening a window, for development.
+fn draw_all(arguments: &[String]) -> anyhow::Result<()> {
+    let [characters, list, output] = arguments else { anyhow::bail!("three paths are needed") };
+    let list: std::collections::BTreeMap<String, u32> = serde_json::from_slice(&std::fs::read(list)?)?;
+    std::fs::create_dir_all(output)?;
+    let mut problems = String::new();
+    for (name, switches) in list {
+        let target = PathBuf::from(output).join(format!("{name}.png"));
+        if let Err(error) = portrait::create(characters.as_ref(), &name, switches, &target) {
+            problems += &format!("{name}: {error:#}\n");
+        }
+    }
+    std::fs::write(PathBuf::from(output).join("problems.txt"), problems)?;
+    Ok(())
+}
+
 fn main() {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if arguments.first().is_some_and(|argument| argument == "--draw") {
+        std::process::exit(i32::from(draw_all(&arguments[1..]).is_err()));
+    }
     // `--page enemies` opens a page directly.
     let wanted = std::env::args().skip_while(|argument| argument != "--page").nth(1).unwrap_or_default();
     gpui_platform::application().run(move |cx: &mut App| {
@@ -795,7 +876,7 @@ fn main() {
             }
         })
         .detach();
-        let first = if Settings::load().game_folder.is_empty() { Page::Folders } else { Page::Seeds };
+        let first = if Settings::load().game_folder.is_empty() { Page::Guide } else { Page::Seeds };
         let page = Page::ALL
             .iter()
             .find(|(_, title)| title.to_lowercase().starts_with(&wanted.to_lowercase()) && !wanted.is_empty())

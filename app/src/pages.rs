@@ -6,7 +6,7 @@ use crate::{
     backend::{FolderCheck, SeedAction},
     model::{Rules, Settings},
     theme,
-    widgets::{Handler, Range, button, chip, choices, row, section, stepper, switch},
+    widgets::{Handler, Range, button, card, cards, choices, row, section, step, stepper, switch},
 };
 
 type Cx<'a> = Context<'a, Randomizer>;
@@ -28,9 +28,14 @@ fn amount(cx: &Cx, title: &'static str, detail: &'static str, enabled: bool, val
     }))
 }
 
+fn note(text: &'static str) -> Div {
+    div().text_size(px(12.)).text_color(theme::muted()).child(text)
+}
+
 impl Randomizer {
     pub fn sections(&self, page: Page, cx: &Cx) -> Vec<Div> {
         match page {
+            Page::Guide => self.guide(cx),
             Page::Seeds => self.seed_list(cx),
             Page::Items => self.items(cx),
             Page::Shops => self.shops(cx),
@@ -40,8 +45,24 @@ impl Randomizer {
         }
     }
 
+    fn guide(&self, cx: &Cx) -> Vec<Div> {
+        let port = self.settings.runtime == "bbport";
+        let go = |id: &'static str, label: &'static str, page: Page| button(id, label, true, act(cx, move |this, _, cx| this.show(page, cx)));
+        vec![
+            section("", vec![
+                step(1, "Choose your folders", "Point the app to your game and your mods folder. You only do this once.", Some(go("go-folders", "Folders", Page::Folders))),
+                step(2, "Decide what gets shuffled", "Go through Items, Shops and quests, Enemies and Bosses. Not sure? The defaults are a good first run.", Some(go("go-items", "Start with Items", Page::Items))),
+                step(3, "Press Randomize", if port { "Close BBPort first. It takes about a minute, and the new seed switches on by itself." } else { "Close the game first. It takes about a minute." }, None),
+                step(4, "Start a new character", if port { "Open BBPort and play. Each seed needs a fresh character." } else { "Turn the seed on in BBLauncher's Mod Manager, then play. Each seed needs a fresh character." }, None),
+            ]),
+            section("Good to know", vec![
+                row("You can always undo it", if port { "Press Play this next to Original game. Your game files and saves are never changed." } else { "Turn the seed off in BBLauncher's Mod Manager. Your game files and saves are never changed." }, true, go("go-seeds", "Your seeds", Page::Seeds)),
+                row("Play the same run as a friend", "Give them your seed, and the file you get from Save under Your settings.", true, div()),
+            ]),
+        ]
+    }
+
     fn seed_list(&self, cx: &Cx) -> Vec<Div> {
-        let note = |text: &'static str| div().text_size(px(12.)).text_color(theme::muted()).child(text);
         if self.settings.runtime != "bbport" {
             return vec![note("shadPS4 seeds are switched on and off in BBLauncher's Mod Manager. To play the original game, turn your seed off there.")];
         }
@@ -101,8 +122,7 @@ impl Randomizer {
                 toggle(cx, "Include The Old Hunters", "Items and gifts in the DLC areas join in, and you may need to go there. Turn this off if you don't have the DLC.", on, settings.include_dlc, |s| &mut s.include_dlc),
                 toggle(cx, "Keep armor in the world", "Attire can turn up anywhere. When off, those pickups hold consumables.", on, settings.rules.return_armor, |s| &mut s.rules.return_armor),
             ]),
-            div().text_size(px(12.)).text_color(theme::muted()).child(
-                "Every seed is checked before you get it: each key item can be reached before the gate that needs it, and every ending is possible."),
+            note("Every seed is checked before you get it: each key item can be reached before the gate that needs it, and every ending is possible."),
         ]
     }
 
@@ -142,91 +162,81 @@ impl Randomizer {
                 toggle(cx, "Randomize enemies", "Swaps ordinary enemies across the whole game.", true, on, |s| &mut s.randomize_enemies),
                 toggle(cx, "Match each area's difficulty", "Adjusts health and damage to suit where an enemy ends up.", on, rules.normalize_scaling, |s| &mut s.rules.normalize_scaling),
                 toggle(cx, "Keep movement types", "Flying enemies replace flying enemies, and so on.", on, rules.preserve_locomotion, |s| &mut s.rules.preserve_locomotion),
-                toggle(cx, "Skip enemies that can't fight", "Leaves out scenery and cutscene characters, such as Queen Yharnam.", on, rules.exclude_idle_enemies, |s| &mut s.rules.exclude_idle_enemies),
+                toggle(cx, "Keep the Cathedral Ward Snatcher", "Being killed by it takes you to Yahar'gul early. When off, it can be replaced like any other enemy, and no seed will rely on that route.", on, rules.keep_snatcher, |s| &mut s.rules.keep_snatcher),
+            ]),
+            section("Winter Lanterns", vec![
+                toggle(cx, "Frenzy near Winter Lanterns", "They fill your frenzy meter just by seeing you, like in the original game. Their attacks cause frenzy either way.", on && !rules.no_winter_lanterns, rules.winter_lantern_frenzy, |s| &mut s.rules.winter_lantern_frenzy),
+                toggle(cx, "No Winter Lanterns", "Replaces every one of them with another enemy.", on, rules.no_winter_lanterns, |s| &mut s.rules.no_winter_lanterns),
             ]),
             section("Size", vec![
                 amount(cx, "Sizes larger allowed", "Higher numbers put big enemies in tight spaces, where they can get stuck.", on, rules.max_size_up, step(0, 5), |r| &mut r.max_size_up),
                 amount(cx, "Sizes smaller allowed", "How much smaller a replacement can be.", on, rules.max_size_down, step(0, 5), |r| &mut r.max_size_down),
             ]),
-            section("Visual effects", vec![
-                row("Bring effects along", "Without these, moved enemies can fire projectiles you can't see.", on,
-                    choices("effects", &[("all", "All"), ("projectiles", "Projectiles"), ("off", "Off")], &rules.effects, on,
-                        |mode| set(cx, move |s| s.rules.effects = mode.into()))),
-                amount(cx, "Extra effects per area", "Memory for glows and flashes. Projectiles are always included.", on && rules.effects == "all", rules.effect_budget_mb, Range { min: 0, max: 64, step: 4, unit: " MB" }, |r| &mut r.effect_budget_mb),
-            ]),
         ];
-        sections.push(section("Other", vec![
-            toggle(cx, "Keep the Cathedral Ward Snatcher", "Being killed by it takes you to Yahar'gul early. When off, it can be replaced like any other enemy, and no seed will rely on that route.", on, rules.keep_snatcher, |s| &mut s.rules.keep_snatcher),
+        let Some(catalog) = &self.catalog else { return sections };
+        let query = self.enemy_search.read(cx).text().trim().to_lowercase();
+        let found: Vec<_> = catalog.enemies.iter().enumerate()
+            .filter(|(_, enemy)| enemy.name.to_lowercase().contains(&query))
+            .collect();
+        let count = catalog.enemies.iter().filter(|enemy| !rules.has_enemy(&enemy.id)).count();
+        let detail = match count {
+            0 => format!("All {} can appear. Select any you never want to meet.", catalog.enemies.len()),
+            1 => "1 is left out.".to_owned(),
+            _ => format!("{count} are left out."),
+        };
+        let list = if found.is_empty() {
+            div().px(px(14.)).py(px(12.)).text_color(theme::muted()).child("No enemy has that name.").into_any_element()
+        } else {
+            cards(found.into_iter().map(|(index, enemy)| {
+                let id = enemy.id.clone();
+                card(("enemy", index), &enemy.name, self.picture(&enemy.picture), rules.has_enemy(&id), on,
+                    set(cx, move |s| s.rules.flip_enemy(&id)))
+            }))
+        };
+        sections.push(section("Choose enemies", vec![
+            row("Which enemies can appear", detail, on, div().flex().items_center().gap(px(8.))
+                .child(div().w(px(170.)).px(px(9.)).py(px(4.)).rounded(px(6.)).border_1().border_color(theme::border_strong()).bg(theme::canvas()).text_size(px(12.)).child(self.enemy_search.clone()))
+                .child(button("all-enemies", "Bring all back", on && count > 0, set(cx, |s| {
+                    s.rules.excluded_models.clear();
+                    s.rules.no_winter_lanterns = false;
+                })))),
+            list,
         ]));
-        if let Some(catalog) = &self.catalog {
-            let query = self.enemy_search.read(cx).text().trim().to_lowercase();
-            let found: Vec<_> = catalog.enemies.iter().enumerate()
-                .filter(|(_, enemy)| query.is_empty() || enemy.name.to_lowercase().contains(&query) || enemy.id == query)
-                .collect();
-            let count = rules.excluded_models.len();
-            let detail = match count {
-                0 => "Select any enemy you never want to meet.".to_owned(),
-                1 => "1 enemy is left out.".to_owned(),
-                _ => format!("{count} enemies are left out."),
-            };
-            let list = if found.is_empty() {
-                div().px(px(14.)).py(px(12.)).text_color(theme::muted()).child("No enemy has that name.")
-            } else {
-                div().flex().flex_wrap().gap(px(6.)).p(px(14.)).children(found.into_iter().map(|(index, enemy)| {
-                    let id = enemy.id.clone();
-                    chip(("enemy", index), enemy.name.clone(), rules.excluded_models.contains(&enemy.id), true, on,
-                        set(cx, move |s| flip(&mut s.rules.excluded_models, &id)))
-                }))
-            };
-            sections.push(section("Left-out enemies", vec![
-                row("Never use these enemies", detail, on, div().flex().items_center().gap(px(8.))
-                    .child(div().w(px(180.)).px(px(9.)).py(px(4.)).rounded(px(6.)).border_1().border_color(theme::border_strong()).bg(theme::canvas()).text_size(px(12.)).child(self.enemy_search.clone()))
-                    .child(button("clear-enemies", "Clear", on && count > 0, set(cx, |s| s.rules.excluded_models.clear())))),
-                list.into_any_element(),
-            ]));
-        }
+        sections.push(note("A few enemies always stay where they are, because the game's events depend on them. Maneater Boars and the ghosts of Cainhurst are two of them."));
         sections
     }
 
     fn bosses(&self, cx: &Cx) -> Vec<Div> {
         let settings = &self.settings;
         let on = settings.randomize_bosses;
-        let custom = on && settings.boss_pool == "custom";
+        let shuffle = toggle(cx, "Randomize bosses", "Bosses trade arenas, in the main game and The Old Hunters. This is still experimental, so a fight may occasionally break.", true, on, |s| &mut s.randomize_bosses);
+        let Some(catalog) = &self.catalog else { return vec![section("", vec![shuffle])] };
+        let usual = catalog.usual_bosses();
+        let picked = catalog.bosses.iter().filter(|boss| settings.has_boss(&boss.id, usual)).count();
+        let preset = |id: &'static str, label: &'static str, bosses: &[String]| {
+            let (bosses, usual) = (bosses.to_vec(), usual.to_vec());
+            button(id, label, on, set(cx, move |s| s.pick_bosses(bosses.iter().cloned().collect(), &usual)))
+        };
+        let named = |key: &str| catalog.boss_presets.get(key).cloned().unwrap_or_default();
         let mut sections = vec![section("", vec![
-            toggle(cx, "Randomize bosses", "Bosses trade arenas. This is experimental, and a fight may occasionally break.", true, on, |s| &mut s.randomize_bosses),
-            row("Choose from", "Main game uses each boss once. Your pick repeats bosses to fill every arena.", on,
-                choices("pool", &[("reviewed", "Main game"), ("custom", "Your pick")], &settings.boss_pool, on,
-                    |pool| set(cx, move |s| s.boss_pool = pool.into()))),
-            toggle(cx, "No Winter Lanterns", "Needs enemies and bosses to both be randomized.", on && settings.randomize_enemies, settings.no_winter_lanterns, |s| &mut s.no_winter_lanterns),
+            shuffle,
+            row("Which bosses can appear", format!("{picked} of {} picked. With only a few, the same boss shows up in several places.", catalog.bosses.len()), on,
+                div().flex().gap(px(6.))
+                    .child(preset("usual", "Usual", usual))
+                    .child(preset("best", "Best fights", &named("good")))
+                    .child(preset("all", "All", &named("all")))
+                    .child(preset("none", "None", &[]))),
         ])];
-        if let (true, Some(catalog)) = (settings.boss_pool == "custom", &self.catalog) {
-            let preset = |key: &'static str, label: &'static str| {
-                let bosses = catalog.boss_presets.get(key).cloned().unwrap_or_default();
-                button(key, label, custom, set(cx, move |s| s.boss_selection = bosses.iter().cloned().collect()))
-            };
-            let grid = |chalice: bool| {
-                div().flex().flex_wrap().gap(px(6.)).p(px(14.)).children(
-                    catalog.bosses.iter().enumerate().filter(move |(_, boss)| boss.chalice == chalice).map(|(index, boss)| {
-                        let id = boss.id.clone();
-                        chip(("boss", index), boss.name.clone(), settings.boss_selection.contains(&boss.id), false, custom,
-                            set(cx, move |s| flip(&mut s.boss_selection, &id)))
-                    }),
-                ).into_any_element()
-            };
-            let detail = match settings.boss_selection.len() {
-                0 => "Pick at least one.".to_owned(),
-                count => format!("{count} of {} picked.", catalog.bosses.len()),
-            };
-            sections.push(section("Your pick", vec![
-                row("Start from", detail, custom, div().flex().gap(px(6.))
-                    .child(preset("main", "Main game"))
-                    .child(preset("good", "Best fights"))
-                    .child(preset("all", "All"))
-                    .child(button("no-bosses", "None", custom, set(cx, |s| s.boss_selection.clear())))),
-                grid(false),
-            ]));
-            sections.push(section("Chalice Dungeon bosses", vec![grid(true)]));
+        for (group, title) in [("main", "Main game"), ("dlc", "The Old Hunters"), ("chalice", "Chalice Dungeons")] {
+            sections.push(section(title, vec![cards(
+                catalog.bosses.iter().enumerate().filter(|(_, boss)| boss.group == group).map(|(index, boss)| {
+                    let (id, usual) = (boss.id.clone(), usual.to_vec());
+                    card(("boss", index), &boss.name, self.picture(&boss.picture), settings.has_boss(&id, &usual), on,
+                        set(cx, move |s| s.flip_boss(&id, &usual)))
+                }),
+            )]));
         }
+        sections.push(note("Gehrman, The One Reborn and Living Failures can't be moved yet."));
         sections
     }
 
@@ -254,8 +264,7 @@ impl Randomizer {
                     if port { "The mods folder inside your BBPort folder." } else { "The Mods folder inside your BBLauncher folder." },
                     self.checks.as_ref().map(|c| &c.mods), false),
             ]),
-            div().text_size(px(12.)).text_color(theme::muted()).child(
-                if port { "Your game files are never changed. Close BBPort before you randomize or switch seeds." }
+            note(if port { "Your game files are never changed. Close BBPort before you randomize or switch seeds." }
                 else { "Your game files are never changed. Turn the new seed on in BBLauncher's Mod Manager when it's ready." }),
         ]
     }
@@ -271,10 +280,4 @@ fn ago(seconds: u64) -> String {
         past => (past / 86400, "day"),
     };
     format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
-}
-
-fn flip(set: &mut std::collections::BTreeSet<String>, id: &str) {
-    if !set.remove(id) {
-        set.insert(id.to_owned());
-    }
 }
