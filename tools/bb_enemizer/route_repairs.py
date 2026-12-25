@@ -18,6 +18,10 @@ came and the first, who cannot die while there may be two, could not be killed.
 Health checks: "IF Character HP Value" compares the given number with the health, not the health
 with the number. The adapters' own "health is Greater than 0" is therefore never true, and what
 waited for it (the second Witch, and the Celestial Emissary's giant at Rom's lake) never happened.
+
+Ebrietas' arena: the fight starts when the player hits the boss. Seven adapters keep their boss
+invincible until the fight starts, and the Celestial Emissary's keeps it hidden, so there it never
+did. Amygdala also hangs out of reach; she drops down when the player comes in, as in her own arena.
 """
 from __future__ import annotations
 
@@ -34,6 +38,8 @@ GOTO_IF_FLAG, SKIP_IF_GROUP, END = (1003, 101), (1000, 1), (1000, 4)
 HEALTH_BAR, MICOLASH_NAME = (2003, 11), 899000
 IN_MAP, IN_AREA = (3, 8), (3, 2)
 HP_VALUE, GREATER, LESS = (4, 14), 2, 3
+INVINCIBLE, SHOWN, HIT_BY, WAIT_FOR_FLAG = (2004, 15), (2004, 5), (3, 23), (3, 0)
+STARTS_WITH_A_HIT, PLAYER = "ebrietas", 10000
 
 
 def _key(step: dict) -> Key:
@@ -161,10 +167,44 @@ def _turn_health_checks_around(edits: list[dict]) -> None:
                 event["instructions"][index] = {**step, "arg_data": base64.b64encode(data).decode()}
 
 
+def _drop_amygdala_on_entry(edits: list[dict]) -> None:
+    boss, (_map, area) = ACTIVATION_POLICIES[STARTS_WITH_A_HIT].actor, _place(STARTS_WITH_A_HIT)
+    for event in edits:
+        for index, step in enumerate(event["instructions"]):
+            data = _args(step)
+            if _key(step) == HIT_BY and struct.unpack_from("<i", data, 4)[0] == boss:
+                entered = struct.pack("<bBxxii", data[0], 1, PLAYER, area)
+                event["instructions"][index] = {
+                    **step, "bank": IN_AREA[0], "id": IN_AREA[1],
+                    "arg_data": base64.b64encode(entered).decode()}
+
+
+def _let_a_hit_start_the_fight(edits: list[dict]) -> None:
+    boss = ACTIVATION_POLICIES[STARTS_WITH_A_HIT].actor
+    for event in edits:
+        steps = event["instructions"]
+        waits_for_hit = any(_key(step) == HIT_BY and struct.unpack_from("<i", _args(step), 4)[0] == boss
+                            for step in steps)
+        for index, step in enumerate(steps):
+            if index and _key(step) == WAIT_FOR_FLAG:
+                break               # from here on the event waits for something first
+            data = bytearray(_args(step))
+            wanted = {INVINCIBLE: 0, **({SHOWN: 1} if waits_for_hit else {})}.get(_key(step))
+            if (wanted is not None and struct.unpack_from("<i", data)[0] == boss
+                    and data[4] != wanted):
+                data[4] = wanted
+                steps[index] = {**step, "arg_data": base64.b64encode(data).decode()}
+
+
 def repair_route(route: str, original: list[dict], edits: list[dict]) -> list[dict]:
     """``original`` are the arena file's events and ``edits`` the route's own (changed in place)."""
     arena, _, donor = route.partition("/")
     _turn_health_checks_around(edits)
+    if arena == STARTS_WITH_A_HIT:
+        if donor == "amygdala":
+            _drop_amygdala_on_entry(edits)
+        else:
+            _let_a_hit_start_the_fight(edits)
     if donor == "living-failures":
         _separate_living_failures_flags(arena, original, edits)
     elif donor == "micolash":

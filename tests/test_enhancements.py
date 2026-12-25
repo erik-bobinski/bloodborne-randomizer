@@ -317,17 +317,17 @@ class WinterLanternTests(unittest.TestCase):
             lanterns.add_shots(b"TAE " + bytes(200))
 
 
-class ExcludedEnemyTests(unittest.TestCase):
-    def test_a_left_out_enemy_is_never_placed_but_still_replaced(self):
-        from tools.bb_enemizer.inventory import EnemyTag, classify_slot, apply_archetype_tag
+class EnemyPoolTests(unittest.TestCase):
+    def swaps(self, models, *, copies=4, areas=("m24_01_00_00",), **options):
+        from tools.bb_enemizer.inventory import (
+            EnemyTag, apply_archetype_tag, classify_slot, load_slots)
         from tools.bb_enemizer.planner import EnemizerConfig, plan_swaps
-        from tools.bb_enemizer.inventory import load_slots
 
         head = ("map_path\tmap_name\tpart_name\tpart_entity_id\tmodel_name\tnpc_param_id\t"
                 "think_param_id\ttalk_id\tchara_init_id\tcollision_name\tx\ty\tz\tdummy")
-        rows = [f"m24_01_00_00.msb\tm24_01_00_00\t{model}_{index:04d}\t-1\t{model}\t{model[1:]}00\t"
+        rows = [f"{area}.msb\t{area}\t{model}_{index:04d}\t-1\t{model}\t{model[1:]}00\t"
                 f"{model[1:]}00\t0\t0\th000001\t{index}\t0\t0\tfalse"
-                for model in ("c1000", "c1100", "c2630") for index in range(4)]
+                for area in areas for model in models for index in range(copies)]
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "enemies.tsv"
             path.write_text("\n".join([head, *rows]) + "\n", encoding="utf-8")
@@ -335,10 +335,26 @@ class ExcludedEnemyTests(unittest.TestCase):
         tags = {slot.archetype.key: EnemyTag(target=True) for slot in slots}
         policies = {slot.key: apply_archetype_tag(classify_slot(slot, {}, {}), tags[slot.archetype.key])
                     for slot in slots}
-        swaps, _rejections = plan_swaps(slots, policies, tags, EnemizerConfig(
-            seed="S", excluded_models=frozenset({"c1100"})), {})
+        return plan_swaps(slots, policies, tags, EnemizerConfig(
+            seed="S", rng_version="slot-v2", **options), {})[0]
+
+    def test_a_left_out_enemy_is_never_placed_but_still_replaced(self):
+        swaps = self.swaps(("c1000", "c1100", "c2630"), excluded_models=frozenset({"c1100"}))
         self.assertEqual({"c1000", "c2630"}, {swap.target.model_name for swap in swaps})
         self.assertEqual(4, sum(swap.source.model_name == "c1100" for swap in swaps))
+
+    def test_an_area_uses_a_limited_cast_of_its_own(self):
+        models = [f"c{number}" for number in range(1000, 1060)]
+        areas = ("m22_00_00_00", "m24_01_00_00", "m27_00_00_00", "m28_00_00_00")
+        casts = {}
+        for swap in self.swaps(models, areas=areas, kinds_per_area=20):
+            casts.setdefault(swap.logical_key[:12], set()).add(swap.target.model_name)
+        self.assertEqual(len(models) * 4 * len(areas),
+                         len(self.swaps(models, areas=areas, kinds_per_area=20)))
+        self.assertEqual({20}, {len(cast) for cast in casts.values()})
+        self.assertEqual(len(areas), len({frozenset(cast) for cast in casts.values()}))
+        unlimited = {swap.target.model_name for swap in self.swaps(models)}
+        self.assertGreater(len(unlimited), 50)
 
 
 class GaolRouteTests(unittest.TestCase):

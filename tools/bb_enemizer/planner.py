@@ -33,6 +33,9 @@ class EnemizerConfig:
     excluded_models: frozenset[str] = frozenset()
     # Archetypes that leave their own spot but are never placed elsewhere.
     resident_archetypes: frozenset[str] = frozenset()
+    # How many different models one area may hold, counting those that never leave; 0 is no limit.
+    # The game loads all of an area's models at once and runs out of memory with too many.
+    kinds_per_area: int = 0
 
     def __post_init__(self) -> None:
         validate_rng_version(self.rng_version)
@@ -148,6 +151,23 @@ def compatible(
     return True, warnings
 
 
+FEWEST_PLACED_KINDS = 12
+
+
+def area_casts(slots: list[Slot], policies: Mapping[str, SlotPolicy], families: set[str],
+               config: EnemizerConfig) -> dict[str, tuple[list[str], int]]:
+    """Area -> every model family in the area's own seeded order, and how many of them to use."""
+    staying: dict[str, set[str]] = defaultdict(set)
+    for slot in slots:
+        kept = staying[canonical_map(slot.map_name)]
+        if not policies[slot.key].randomize:
+            kept.add(slot.archetype.model_name)
+    return {area: (sorted(families, key=lambda family: slot_rng(
+                       config.seed, f"{area}:{family}", "cast").random()),
+                   max(FEWEST_PLACED_KINDS, config.kinds_per_area - len(kept)))
+            for area, kept in staying.items()}
+
+
 def _echoes(facts: Mapping[int, Mapping[str, Any]], npc_param_id: int) -> int:
     row = facts.get(npc_param_id)
     return int(row.get("echoes", 0)) if row else 0
@@ -242,6 +262,8 @@ def plan_swaps(
     }
     target_tags = {key: tags.get(key, EnemyTag()) for key in archetypes}
     ordered_targets = sorted(archetypes)
+    casts = (area_casts(slots, policies, {a.model_name for a in archetypes.values()}, config)
+             if config.kinds_per_area and stress is None else {})
     rng = _rng(config.seed)
     swaps: list[Swap] = []
     rejections: list[dict] = []
@@ -302,6 +324,11 @@ def plan_swaps(
             }
             top = max(scores.values())
             families = [name for name in families if scores[name] == top]
+        if casts:
+            order, size = casts[canonical_map(source.map_name)]
+            # A spot none of the cast fits gets the first one that does, so such spots share it.
+            families = ([name for name in families if name in order[:size]]
+                        or [min(families, key=order.index)])
         family_rng = (rng if config.rng_version == LEGACY_RNG_VERSION
                       else slot_rng(config.seed, logical_key, "family"))
         family = families[family_rng.randrange(len(families))]

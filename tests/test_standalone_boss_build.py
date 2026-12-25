@@ -46,6 +46,7 @@ class FakeBossToolchain(base.FakeToolchain):
         super().__init__(fixture)
         self.extra_file: str | None = None
         self.wrong_original = False
+        self.nothing_to_scale = False
 
     def __call__(self, command, **kwargs):
         command = [str(value) for value in command]
@@ -101,6 +102,9 @@ class FakeBossToolchain(base.FakeToolchain):
         if not scaled:
             combined["options"]["normalize_scaling"] = False
             combined["scaling"] = dict(combined["scaling"], enabled=False)
+        if self.nothing_to_scale:
+            scaled = False
+            combined["scaling"] = {"enabled": False, "changes": []}
         write_json(stage / "source-enemizer-plan.json", combined)
         write_json(stage / "bb-enemizer-plan.json", dict(combined, native_scaled=scaled))
         write_json(stage / "scaling-report.json", {
@@ -241,6 +245,11 @@ class StandaloneBossBuildTests(unittest.TestCase):
         self.assertEqual(b"items:original gameparam", (self.output / GAMEPARAM_PATH).read_bytes())
         identity = json.loads((self.output / "standalone-build-identity.json").read_text())
         self.assertFalse(identity["options"]["enemies"]["normalize_scaling"])
+
+    def test_a_roster_with_nothing_to_scale_is_not_a_failed_scaling(self):
+        self.toolchain.nothing_to_scale = True
+        build(self.boss_config(), runner=self.toolchain, planner=self.plan)
+        validate_overlay(self.output)
 
     def test_expanded_boss_build_adds_the_scripted_tranche_and_lanterns(self):
         build(self.boss_config(expanded=True, lanterns=True),

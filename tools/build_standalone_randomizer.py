@@ -37,6 +37,9 @@ from tools.bb_enemizer.boss_sources import chalice_requirements, resolve_chalice
 BUILD_FORMAT = "bb-standalone-build-identity-v1"
 RECEIPT_FORMAT = "bb-standalone-build-receipt-v1"
 MAP_ROOT = Path("dvdroot_ps4/map/MapStudio")
+# Different models one area may hold. The original game has at most 33. With 84 it ran out of
+# memory for characters, and crashed, when the player came back to a neighbouring area.
+KINDS_PER_AREA = 45
 SCRIPT_ROOT = Path("dvdroot_ps4/script")
 WAKEUP_EVENT_PATH = "dvdroot_ps4/event/m24_01_00_00.emevd.dcx"
 WAKEUP_REPORT_NAME = "wakeup-fallback-report.json"
@@ -710,9 +713,11 @@ def _verify_boss_overlay(
         raise ValueError("boss plan pool differs from the requested pool")
 
     scaling_report = _read_object(stage / SCALING_REPORT_NAME, "boss scaling receipt")
+    # A roster of bosses without a known tier (Micolash alone) leaves nothing to scale.
+    scaled = scaling and source_plan.get("scaling", {}).get("changes") != []
     if (scaling_report.get("format") != "bb-enemizer-scaling-v1"
-            or scaling_report.get("applied") is not scaling
-            or plan.get("scaling", {}).get("enabled") is not scaling
+            or scaling_report.get("applied") is not scaled
+            or plan.get("scaling", {}).get("enabled") is not scaled
             or scaling_report.get("source_gameparam_sha256") != _hash_file(item_binder)
             or scaling_report.get("output_gameparam_sha256") != listed[GAMEPARAM_PATH]["sha256"]
             or scaling_report.get("source_plan_sha256") != listed[BOSS_SOURCE_PLAN_NAME]["sha256"]
@@ -937,7 +942,8 @@ def build(
             if config.rules is not None:
                 planner_command.extend(["--max-size-up", str(config.rules.max_size_up),
                                         "--max-size-down", str(config.rules.max_size_down)])
-                planner_command.extend(["--freed-spots", str(SPOTS_FILE)])
+                planner_command.extend(["--freed-spots", str(SPOTS_FILE),
+                                        "--kinds-per-area", str(KINDS_PER_AREA)])
                 for model in config.rules.excluded_models:
                     planner_command.extend(["--exclude-model", model])
             if config.enemy_options.preserve_locomotion:

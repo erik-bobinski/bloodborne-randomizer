@@ -208,6 +208,37 @@ class LivingFailuresRepairTests(unittest.TestCase):
         kinds = [base64.b64decode(one["arg_data"])[8] for one in event["instructions"]]
         self.assertEqual(kinds, [3, 0, 3, 2])
 
+    def test_a_boss_that_wakes_when_hit_can_be_hit(self):
+        def body(actor):
+            return self.native(12424802, step(2004, 15, "iB3x", actor, 1),
+                               step(3, 0, "bBBxi", 0, 1, 0, 12424800), step(2004, 15, "iB3x", actor, 1))
+        for route, actor, first in (("ebrietas/micolash", 2420800, 0), ("ebrietas/micolash", 983300, 1),
+                                    ("rom/micolash", 3200800, 1)):
+            bar = self.native(12424803, step(2003, 11, "Bxxxihxxi", 1, actor, 0, 0))
+            event = body(actor)
+            repair_route(route, [], [event, bar])
+            self.assertEqual([base64.b64decode(event["instructions"][index]["arg_data"])[4]
+                              for index in (0, 2)], [first, 1])
+
+    def test_a_boss_that_wakes_when_hit_can_be_seen(self):
+        hide = lambda actor: step(2004, 5, "iB3x", actor, 0)
+        entry = self.native(12421802, hide(2420800), hide(984001), step(3, 0, "bBBxi", 1, 0, 0, 12421800),
+                            step(3, 23, "bxxxiii", 1, 2420800, 10000, 0), hide(2420800))
+        later = self.native(12424500, hide(2420800))
+        repair_route("ebrietas/celestial-emissary", [], [entry, later])
+        shown = lambda event: [base64.b64decode(one["arg_data"])[4] for one in event["instructions"]
+                               if (one["bank"], one["id"]) == (2004, 5)]
+        self.assertEqual((shown(entry), shown(later)), ([1, 0, 0], [0]))
+
+    def test_amygdala_drops_in_when_the_player_enters(self):
+        entry = self.native(12421802, step(2004, 15, "iB3x", 2420800, 1),
+                            step(3, 23, "bxxxiii", 1, 2420800, 10000, 0))
+        repair_route("ebrietas/amygdala", [], [entry])
+        keep, enter = entry["instructions"]
+        self.assertEqual(base64.b64decode(keep["arg_data"])[4], 1)
+        self.assertEqual((enter["bank"], enter["id"], base64.b64decode(enter["arg_data"])),
+                         (3, 2, struct.pack("<bBxxii", 1, 1, 10000, 2422802)))
+
     def test_other_bosses_are_left_alone(self):
         events = [self.native(1, step(1000, 4, "B3x", 1))]
         self.assertEqual(repair_route("rom/gehrman", [], json.loads(json.dumps(events))), events)

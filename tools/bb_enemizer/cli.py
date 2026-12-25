@@ -52,6 +52,9 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--no-winter-lanterns", action="store_true")
     result.add_argument("--exclude-model", action="append", default=[], metavar="MODEL",
                         help="never place this enemy model, such as c2560 (repeatable)")
+    result.add_argument("--kinds-per-area", type=int, default=0, metavar="COUNT",
+                        help="use at most about this many different models in one area "
+                             "(default: no limit)")
     result.add_argument(
         "--release-file", action="append", default=[],
         help="bb-enemizer-release-v1 record emitted by build_enemizer_catalog.py "
@@ -267,6 +270,7 @@ def main(argv: list[str] | None = None) -> int:
         rng_version=args.rng_version,
         excluded_models=frozenset(args.exclude_model),
         resident_archetypes=residents,
+        kinds_per_area=args.kinds_per_area,
     )
     swaps, rejections = plan_swaps(slots, policies, tags, config, facts)
     if args.no_winter_lanterns:
