@@ -208,13 +208,15 @@ class BridgeTests(unittest.TestCase):
         choices = describe()
         tags = json.loads((ROOT / "research/enemizer/enemy_tags.json").read_text(encoding="utf-8"))
         real = {key.split(":")[0] for key, tag in tags.items() if tag["target"] and is_enemy(key)}
-        for rows, count in ((choices["enemies"], 70), (choices["bosses"], 27)):
+        real |= {key.split(":")[0] for key in json.loads(
+            (ROOT / "tools/bb_enhancements/spots.json").read_text(encoding="utf-8"))["newcomers"]}
+        for rows, count in ((choices["enemies"], 74), (choices["bosses"], 30)):
             self.assertEqual(count, len({row["name"] for row in rows}))
             for row in rows:
                 self.assertRegex(row["picture"]["model"], r"\Ac\d{4}\Z")
                 self.assertIn(row["picture"]["parts"], range(1 << 32))
         self.assertLessEqual({row["id"] for row in choices["enemies"]}, real)
-        self.assertEqual({"lady-maria", "laurence", "ludwig", "orphan-of-kos"},
+        self.assertEqual({"lady-maria", "laurence", "living-failures", "ludwig", "orphan-of-kos"},
                          {row["id"] for row in choices["bosses"] if row["group"] == "dlc"})
         self.assertEqual(set(choices["boss_presets"]["main"]),
                          {row["id"] for row in choices["bosses"] if row["group"] != "chalice"})
@@ -313,8 +315,6 @@ class WinterLanternTests(unittest.TestCase):
     def test_a_different_game_version_is_refused(self):
         with self.assertRaises(ValueError):
             lanterns.add_shots(b"TAE " + bytes(200))
-        with self.assertRaises(ValueError):
-            lanterns.release_fishing_hamlet_lanterns(dcx(b"EVD\0" + bytes(200)))
 
 
 class ExcludedEnemyTests(unittest.TestCase):

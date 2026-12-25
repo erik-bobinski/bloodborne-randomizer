@@ -132,7 +132,7 @@ class GroupDonorTests(unittest.TestCase):
             else:
                 self.assertIn(arena_entry_predicate(arena.key), bounded)
 
-    def test_group_recipes_remain_available_without_living_failures_in_reviewed_pool(self):
+    def test_group_recipes_are_available_and_reviewed(self):
         implemented = implemented_compatibility()
         reviewed, routes = reviewed_compatibility(), good_boss_routes()
         recipes = reusable_recipes()
@@ -144,7 +144,7 @@ class GroupDonorTests(unittest.TestCase):
             if arena not in group.portable_group_arenas("living-failures"):
                 self.assertEqual("all-boss-owner-admitted-v1",
                                  recipes[(arena.key, "living-failures")].adapter)
-            self.assertNotIn("living-failures", reviewed[arena.key])
+            self.assertIn("living-failures", reviewed[arena.key])
             self.assertIn((arena.key, "shadows-of-yharnam"), routes)
         for arena in ARENAS:
             forbidden = [{(destination, donor)} for destination, donor in routes

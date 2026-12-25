@@ -106,13 +106,13 @@ def coverage_report(routes: Mapping | Iterable, *,
                     arenas: Iterable[str] = GOOD_ARENAS,
                     release: bool = False) -> dict:
     """Expose missing routes and variant availability before assignment."""
-    selected = tuple(a for a in arenas if not release or a != "gehrman")
+    selected = tuple(arenas)
     if len(selected) != len(set(selected)):
         raise ValueError("good-boss arenas repeat a destination")
     pairs = _route_pairs(routes)
     if release:
         pairs = {pair for pair in pairs if release_route_allowed(*pair)}
-    families = tuple(f for f in GOOD_FAMILIES if not release or f != "gehrman")
+    families = GOOD_FAMILIES
     graph = _graph(pairs, selected)
     available = {family: sorted({variant for options in graph.values()
                                  for variant in options.get(family, ())})
@@ -232,8 +232,8 @@ def assign_good_bosses(seed: str, routes: Mapping | Iterable, *,
     """
     if not isinstance(seed, str) or not seed:
         raise ValueError("good-boss assignment requires a nonempty seed")
-    selected_arenas = tuple(a for a in arenas if not release or a != "gehrman")
-    families = tuple(f for f in GOOD_FAMILIES if not release or f != "gehrman")
+    selected_arenas = tuple(arenas)
+    families = GOOD_FAMILIES
     if len(selected_arenas) != len(families) or len(set(selected_arenas)) != len(selected_arenas):
         raise ValueError("good-boss assignment requires one distinct arena per family")
     pairs = _route_pairs(routes)

@@ -31,6 +31,8 @@ class EnemizerConfig:
     rng_version: str = LEGACY_RNG_VERSION
     # Models never placed anywhere. Their own spots are still given to others.
     excluded_models: frozenset[str] = frozenset()
+    # Archetypes that leave their own spot but are never placed elsewhere.
+    resident_archetypes: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         validate_rng_version(self.rng_version)
@@ -236,6 +238,7 @@ def plan_swaps(
         for slot in copies
         if not (config.no_winter_lanterns and slot.archetype.model_name == "c2560")
         and slot.archetype.model_name not in config.excluded_models
+        and slot.archetype.key not in config.resident_archetypes
     }
     target_tags = {key: tags.get(key, EnemyTag()) for key in archetypes}
     ordered_targets = sorted(archetypes)

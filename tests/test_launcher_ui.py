@@ -2216,7 +2216,7 @@ class BossPoolSelectionTests(unittest.TestCase):
         self.assertEqual(("custom", ("ludwig", "rom")), (app._enemizer_options(None).boss_pool,
                                                          app._enemizer_options(None).boss_selection))
         app._update_boss_summary()  # make_app skips __init__ and its pool trace
-        self.assertIn("2 chosen, they repeat to fill all 21 arenas: Ludwig, Rom",
+        self.assertIn("2 chosen, they repeat to fill all 22 arenas: Ludwig, Rom",
                       app.boss_summary.get())
         app.randomize_enemies.set(False)
         self.assertIsNone(app._enemizer_options(None).boss_pool)

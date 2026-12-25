@@ -292,17 +292,8 @@ def implemented_compatibility() -> dict[str, tuple[str, ...]]:
 
 
 def reviewed_compatibility() -> dict[str, tuple[str, ...]]:
-    """Closed shuffle roster with temporarily suspended donors removed."""
-    # Owner-requested mitigation, 2026-10-22: oz reported Living Failures at
-    # One Reborn spawning only one body, no respawn after its death, and none
-    # after a menu reload. Keep the adapters for investigation. The reviewed
-    # pool uses each donor once, so its Living Failures arena stays vanilla too.
-    suspended = {'living-failures'}
-    return {
-        arena: tuple(donor for donor in donors if donor not in suspended)
-        for arena, donors in implemented_compatibility().items()
-        if arena not in suspended
-    }
+    """Closed shuffle roster: every arena, each boss once."""
+    return implemented_compatibility()
 
 
 def good_boss_routes() -> set[tuple[str, str]]:

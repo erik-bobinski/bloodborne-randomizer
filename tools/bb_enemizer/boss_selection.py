@@ -36,10 +36,10 @@ CHALICE_FAMILIES = (
 )
 MAIN_FAMILIES = (
     "amygdala", "blood-starved-beast", "celestial-emissary", "cleric-beast",
-    "darkbeast-paarl", "ebrietas", "father-gascoigne", "lady-maria", "laurence",
-    "ludwig", "martyr-logarius", "mergos-wet-nurse",
+    "darkbeast-paarl", "ebrietas", "father-gascoigne", "gehrman", "lady-maria",
+    "laurence", "living-failures", "ludwig", "martyr-logarius", "mergos-wet-nurse",
     "micolash", "moon-presence", "orphan-of-kos", "rom", "shadows-of-yharnam",
-    "vicar-amelia", "witch-of-hemwick",
+    "the-one-reborn", "vicar-amelia", "witch-of-hemwick",
 )
 SELECTABLE_FAMILIES = tuple(sorted(MAIN_FAMILIES + CHALICE_FAMILIES))
 FAMILY_DONORS = {
@@ -48,10 +48,10 @@ FAMILY_DONORS = {
 }
 DONOR_FAMILY = {donor: family for family, donors in FAMILY_DONORS.items() for donor in donors}
 
-# The release arenas: every main-game boss encounter except Gehrman's.
+# Every main-game and Old Hunters boss encounter.
 RELEASE_ARENAS = (
     "amygdala", "blood-starved-beast", "celestial-emissary", "cleric-beast",
-    "darkbeast-paarl", "ebrietas", "father-gascoigne", "lady-maria", "laurence",
+    "darkbeast-paarl", "ebrietas", "father-gascoigne", "gehrman", "lady-maria", "laurence",
     "living-failures", "ludwig", "martyr-logarius", "mergos-wet-nurse",
     "micolash", "moon-presence", "orphan-of-kos", "rom", "shadows-of-yharnam",
     "the-one-reborn", "vicar-amelia", "witch-of-hemwick",
@@ -63,28 +63,28 @@ BOSS_LABELS = {
     "beast-possessed-soul": "Beast-possessed Soul", "blood-starved-beast": "Blood-starved Beast",
     "bloodletting-beast": "Bloodletting Beast", "celestial-emissary": "Celestial Emissary",
     "cleric-beast": "Cleric Beast", "darkbeast-paarl": "Darkbeast Paarl", "ebrietas": "Ebrietas",
-    "father-gascoigne": "Father Gascoigne", "keeper-of-old-lords": "Keeper of the Old Lords",
+    "father-gascoigne": "Father Gascoigne", "gehrman": "Gehrman", "keeper-of-old-lords": "Keeper of the Old Lords",
     "lady-maria": "Lady Maria", "laurence": "Laurence", "living-failures": "Living Failures",
     "ludwig": "Ludwig", "martyr-logarius": "Martyr Logarius", "mergos-wet-nurse": "Mergo's Wet Nurse",
     "micolash": "Micolash", "moon-presence": "Moon Presence", "orphan-of-kos": "Orphan of Kos",
     "pthumerian-descendant": "Pthumerian Descendant", "pthumerian-elder": "Pthumerian Elder",
-    "rom": "Rom", "shadows-of-yharnam": "Shadows of Yharnam", "undead-giant": "Undead Giant",
+    "rom": "Rom", "shadows-of-yharnam": "Shadows of Yharnam", "the-one-reborn": "The One Reborn", "undead-giant": "Undead Giant",
     "vicar-amelia": "Vicar Amelia", "watchdog-of-the-old-lords": "Watchdog of the Old Lords",
     "witch-of-hemwick": "Witch of Hemwick",
 }
-ARENA_LABELS = {**BOSS_LABELS, "the-one-reborn": "The One Reborn"}
+ARENA_LABELS = BOSS_LABELS
 
 PRESETS = {
     # Eligible main-game bosses repeat as needed to fill the release arenas.
     "main": MAIN_FAMILIES,
-    # The former "Only the good bosses" roster, without Gehrman.
+    # The former "Only the good bosses" roster.
     "good": (
         "father-gascoigne", "lady-maria", "orphan-of-kos", "cleric-beast",
         "pthumerian-elder", "vicar-amelia", "abhorrent-beast",
         "pthumerian-descendant", "martyr-logarius", "mergos-wet-nurse",
         "blood-starved-beast", "amygdala", "moon-presence", "darkbeast-paarl",
         "ludwig", "undead-giant", "keeper-of-old-lords", "beast-possessed-soul",
-        "shadows-of-yharnam", "bloodletting-beast", "watchdog-of-the-old-lords",
+        "shadows-of-yharnam", "bloodletting-beast", "watchdog-of-the-old-lords", "gehrman",
     ),
     "all": SELECTABLE_FAMILIES,
     "chalice": CHALICE_FAMILIES,

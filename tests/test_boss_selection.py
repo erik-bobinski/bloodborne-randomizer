@@ -35,7 +35,7 @@ class SelectionNormalizationTests(unittest.TestCase):
                          tuple(sorted((*CHALICE_FAMILIES, "ludwig"))))
 
     def test_unknown_names_and_empty_selections_are_refused(self):
-        for selection in (["gehrman"], ["living-failures"], ["preset:main", "living-failures"],
+        for selection in (["loran-darkbeast"], ["preset:main", "nobody"],
                           ["preset:nope"], [], [" "]):
             with self.subTest(selection=selection), self.assertRaises(ValueError):
                 normalize_selection(selection)
@@ -44,8 +44,8 @@ class SelectionNormalizationTests(unittest.TestCase):
         for name, families in PRESETS.items():
             with self.subTest(preset=name):
                 self.assertLessEqual(set(families), set(SELECTABLE_FAMILIES))
-                self.assertNotIn("living-failures", normalize_selection(["preset:" + name]))
         self.assertEqual(len(PRESETS["good"]), len(RELEASE_ARENAS))
+        self.assertEqual(set(PRESETS["main"]), set(RELEASE_ARENAS))
 
 
 class SyntheticAssignmentTests(unittest.TestCase):
@@ -100,9 +100,7 @@ class ShippedRouteAssignmentTests(unittest.TestCase):
                 with self.subTest(preset=preset, seed=seed):
                     result = assign(seed, ["preset:" + preset])
                     self.assertEqual(set(result.arena_to_donor), set(RELEASE_ARENAS))
-                    self.assertEqual(len(result.arena_to_donor), 21)
-                    self.assertIn("living-failures", result.arena_to_donor)
-                    self.assertNotIn("living-failures", result.arena_to_donor.values())
+                    self.assertEqual(len(result.arena_to_donor), 22)
                     for arena, donor in result.arena_to_donor.items():
                         self.assertNotEqual(arena, donor)
                         self.assertIn((arena, donor), ROUTES)
@@ -114,7 +112,7 @@ class ShippedRouteAssignmentTests(unittest.TestCase):
                      "lady-maria", "shadows-of-yharnam"]
         result = assign("seed", selection)
         self.assertEqual(set(result.placements()), set(selection))
-        self.assertEqual(sorted(result.placements().values()), [4, 4, 4, 4, 5])
+        self.assertEqual(sorted(result.placements().values()), [4, 4, 4, 5, 5])
         chosen = set(result.arena_to_donor.items())
         for conflict in CONFLICTS:
             self.assertFalse(conflict <= chosen, sorted(conflict))
@@ -146,7 +144,7 @@ class ShippedRouteAssignmentTests(unittest.TestCase):
     def test_micolash_stays_vanilla_only_when_no_chosen_boss_fits(self):
         result = assign_native("seed", ["cleric-beast"])
         self.assertEqual(("cleric-beast", "micolash"), result.vanilla_arenas)
-        self.assertEqual({"cleric-beast": 20}, result.placements())
+        self.assertEqual({"cleric-beast": 21}, result.placements())
         self.assertNotIn("micolash", result.arena_to_family)
         fits = assign_native("seed", ["cleric-beast", "orphan-of-kos"])
         self.assertEqual("orphan-of-kos", fits.arena_to_family["micolash"])
@@ -156,7 +154,7 @@ class ShippedRouteAssignmentTests(unittest.TestCase):
         for seed in ("one", "two", "three"):
             with self.subTest(seed=seed):
                 assignment = assign_native(seed, ["orphan-of-kos", "ludwig"])
-                self.assertEqual(21, len(assignment.arena_to_family))
+                self.assertEqual(22, len(assignment.arena_to_family))
                 self.assertEqual(0, len(assignment.self_pairs))
 
     def test_an_arena_no_selected_boss_fits_is_reported(self):

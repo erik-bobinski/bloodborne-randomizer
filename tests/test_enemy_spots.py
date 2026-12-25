@@ -1,0 +1,189 @@
+"""Freed enemy spots, arena ground and boss route repairs, on small made-up data."""
+from __future__ import annotations
+
+import base64
+import json
+import struct
+import unittest
+from pathlib import Path
+
+from tools.bb_enemizer.boss_activation import ACTIVATION_POLICIES
+from tools.bb_enemizer.route_repairs import repair_route
+from tools.bb_enhancements import spots
+from tools.bb_enhancements.arena_ground import LIFT, OFFSTAGE, ground, load_floors
+from tools.bb_enhancements.events import Event, Instruction, Parameter, Script
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def step(bank, ident, layout="", *values):
+    return Instruction(bank, ident, struct.pack("<" + layout, *values) if layout else b"")
+
+
+def script(*events) -> Script:
+    empty = b"EVD\0" + bytes(8)
+    blank = Script.__new__(Script)
+    blank.head, blank.links, blank.text, blank.events = empty, b"", b"", list(events)
+    return Script(blank.pack())
+
+
+def start(slot, ident, *values):
+    return step(2000, 0, f"{2 + len(values)}i", slot, ident, *values)
+
+
+class ScriptTests(unittest.TestCase):
+    def test_rewriting_keeps_the_bytes(self):
+        event = Event(12700000, 1, [step(1000, 3, "B3x", 1), step(2003, 2, "iB3x", 5, 1),
+                                    step(1000, 4, "B3x", 0)], [Parameter(1, 0, 0, 4)])
+        first = script(Event(0, 0, [start(0, 12700000, 5)]), event)
+        self.assertEqual(Script(first.pack()).pack(), first.pack())
+
+    def test_inserting_moves_skips_and_starter_values(self):
+        event = Event(1, 0, [step(1000, 3, "B3x", 2), step(1001, 0, "f", 1), step(1001, 0, "f", 2),
+                             step(2003, 2, "iB3x", 0, 1)], [Parameter(3, 0, 4, 4)])
+        event.insert(2, step(1001, 0, "f", 9))
+        self.assertEqual(event.instructions[0].args[0], 3)
+        self.assertEqual(event.parameters[0].instruction, 4)
+        # A skip that landed on this very line now lands on the guard in front of it.
+        event.insert(4, step(1001, 0, "f", 9))
+        self.assertEqual(event.instructions[0].args[0], 3)
+        self.assertEqual(event.parameters[0].instruction, 5)
+
+
+class FreedSpotTests(unittest.TestCase):
+    SLEEP = 12700100
+
+    def freed(self, starters, body, parameters, chosen, common=()):
+        built = script(Event(0, 0, list(starters)), Event(self.SLEEP, 0, body, parameters))
+        report = spots.free_spots("m27_00_00_00", built, script(Event(0), *common), chosen)
+        return Script(built.pack()), report
+
+    def test_directions_go_and_world_effects_stay(self):
+        body = [step(2004, 1, "iB3x", 0, 0), step(2003, 18, "ii3Bx", 0, 7000, 1, 0, 0),
+                step(2004, 5, "iB3x", 0, 1), step(2003, 2, "iB3x", 72700300, 1)]
+        built, report = self.freed([start(0, self.SLEEP, 2700100)], body,
+                                   [Parameter(n, 0, 0, 4) for n in range(3)],
+                                   {"m27_00_00_00:c1": {"entities": [2700100]}})
+        self.assertEqual([i.key for i in built.event(self.SLEEP).instructions],
+                         [(1000, 3), (1000, 3), (2004, 5), (2003, 2)])
+        self.assertEqual(report["directions"], 2)
+
+    def test_an_event_shared_with_an_original_enemy_still_directs_that_one(self):
+        built, _report = self.freed(
+            [start(0, self.SLEEP, 2700100), start(1, self.SLEEP, 2700200)],
+            [step(2004, 19, "ii", 0, 5), step(2003, 2, "iB3x", 7, 1)], [Parameter(0, 0, 0, 4)],
+            {"m27_00_00_00:c1": {"entities": [2700100]}})
+        guard, direction, _flag = built.event(self.SLEEP).instructions
+        self.assertEqual((guard.key, guard.args[0], guard.number(8)), ((1000, 5), 1, 2700100))
+        self.assertEqual(direction.key, (2004, 19))
+        self.assertEqual(built.event(self.SLEEP).sources(0), {4: 0})
+
+    def test_each_replaced_enemy_skips_exactly_the_direction(self):
+        everyone = [2700100, 2700101, 2700102, 2700200]
+        built, _report = self.freed(
+            [start(n, self.SLEEP, entity) for n, entity in enumerate(everyone)],
+            [step(2004, 19, "ii", 0, 5), step(2003, 2, "iB3x", 7, 1)], [Parameter(0, 0, 0, 4)],
+            {f"m27_00_00_00:c{n}": {"entities": [n]} for n in everyone[:3]})
+        steps = built.event(self.SLEEP).instructions
+        self.assertEqual([(i.args[0], i.number(8)) for i in steps[:3]],
+                         [(3, 2700100), (2, 2700101), (1, 2700102)])
+        self.assertEqual([i.key for i in steps[3:]], [(2004, 19), (2003, 2)])
+
+    def test_a_one_time_drop_is_handed_over_at_death(self):
+        built, report = self.freed(
+            [start(0, self.SLEEP, 2700100)], [step(2003, 2, "iB3x", 7, 1)], [],
+            {"m27_00_00_00:c1": {"entities": [2700100], "drops": [{"lot": 11, "flag": 22}]},
+             "m27_00_00_00:c2": {"entities": [2700101], "drops": [{"lot": 33, "flag": 44}],
+                                 "team": 24}})
+        added = [i for i in built.event(0).instructions[1:] if i.key == (2000, 0)]
+        self.assertEqual([[i.number(0), i.number(8), i.number(12), i.number(16)] for i in added],
+                         [[0, 2700100, 11, 22], [1, 2700101, 33, 44]])
+        handler = built.event(added[0].number(4))
+        self.assertEqual([i.key for i in handler.instructions],
+                         [(1003, 2), (4, 0), (4, 0), (1001, 0), (2003, 4)])
+        self.assertTrue(12704000 < handler.ident < 12706000)
+        self.assertEqual((report["drops"], report["teams"]), (2, 1))
+
+    def test_the_shipped_list_names_only_known_newcomers(self):
+        document = json.loads(spots.SPOTS_FILE.read_text(encoding="utf-8"))
+        tags = json.loads((ROOT / "research/enemizer/enemy_tags.json").read_text(encoding="utf-8"))
+        roster = json.loads((ROOT / "tools/bb_enhancements/roster.json").read_text(encoding="utf-8"))
+        self.assertGreater(len(document["spots"]), 480)
+        for key in document["newcomers"]:
+            self.assertIn(key, tags)
+            self.assertIn(key.split(":")[0], roster["enemies"])
+        self.assertNotIn("m24_00_00_00:c2020_0000", document["spots"])
+
+
+class ArenaGroundTests(unittest.TestCase):
+    FLOOR = [(x * 2.0, 10.0, z * 2.0) for x in range(-5, 6) for z in range(-5, 6)]
+    BOSS = (0.0, 10.1, 0.0)
+
+    def test_buried_helpers_are_lifted_and_far_ones_brought_inside(self):
+        self.assertEqual(ground((4.0, 9.0, 4.0), self.BOSS, self.FLOOR, []),
+                         (4.0, 10.0 + LIFT, 4.0))
+        taken = []
+        first = ground((40.0, 10.0, 0.0), self.BOSS, self.FLOOR, taken)
+        second = ground((40.0, 10.0, 0.0), self.BOSS, self.FLOOR, taken)
+        self.assertEqual(first, (10.0, 10.0 + LIFT, 0.0))
+        self.assertNotEqual(first, second)
+        self.assertLessEqual(max(map(abs, second)), 10.0 + LIFT)
+
+    def test_hidden_helpers_and_parts_of_the_boss_stay(self):
+        self.assertIsNone(ground((0, 10.1 - OFFSTAGE - 1, 0), self.BOSS, self.FLOOR, []))
+        self.assertIsNone(ground((0, 9.9, 0), self.BOSS, self.FLOOR, []))
+        self.assertIsNone(ground((4.0, 10.1, 4.0), self.BOSS, self.FLOOR, []))
+
+    def test_every_arena_has_floor_under_its_boss(self):
+        arenas = load_floors()
+        self.assertEqual(set(arenas), set(ACTIVATION_POLICIES))
+        for name, arena in arenas.items():
+            with self.subTest(arena=name):
+                near = min(arena["floor"], key=lambda p: (p[0] - arena["boss"][0]) ** 2
+                           + (p[2] - arena["boss"][2]) ** 2)
+                self.assertGreater(len(arena["floor"]), 100)
+                self.assertLess(abs(near[1] - arena["boss"][1]), 4)
+
+
+class LivingFailuresRepairTests(unittest.TestCase):
+    @staticmethod
+    def native(ident, *steps):
+        return {"id": ident, "parameters": [], "instructions": [
+            {"bank": s.bank, "id": s.ident, "layer": None,
+             "arg_data": base64.b64encode(s.args).decode()} for s in steps]}
+
+    def test_merged_switches_are_separated(self):
+        counting, sending = 12804070, 12804069
+        jump = lambda label, flag: step(1003, 101, "BBBxi", label, 1, 0, flag)
+        mark = lambda flag, on=1: step(2003, 2, "iB3x", flag, on)
+        pick = step(2003, 17, "iiB3x", 1, 2, 1)
+        wave = self.native(12804033, jump(0, counting), pick, jump(1, sending), pick,
+                           mark(sending), pick)
+        rounds = self.native(12804042, mark(counting), step(4, 2, "biBxxf", 1, 5, 3, .6),
+                             step(1000, 1, "BBbx", 1, 0, 1), mark(counting), step(1000, 4, "B3x", 1))
+        begin = self.native(12804802, step(1003, 2, "BBBxi", 0, 1, 0, 1),
+                            *[step(2004, 33, "ii", n, 9) for n in range(4)])
+        repair_route("the-one-reborn/living-failures", [], [wave, rounds, begin])
+        value = lambda event, index, at: struct.unpack_from("<i", base64.b64decode(
+            event["instructions"][index]["arg_data"]), at)[0]
+        low, called = value(wave, 0, 4), value(wave, 2, 4)
+        self.assertEqual(len({low, called, counting, sending}), 4)
+        self.assertEqual(value(wave, 4, 0), called)
+        self.assertEqual((value(rounds, 0, 0), value(rounds, 3, 0)), (counting, low))
+        self.assertEqual({value(begin, 1, 0), value(begin, 2, 0)}, {low, called})
+
+    def test_micolash_keeps_his_name(self):
+        event = self.native(13304802, step(2003, 11, "Bxxxihxxi", 1, 3300800, 0, 512000),
+                            step(2003, 11, "Bxxxihxxi", 0, 3300800, 0, 512000))
+        repair_route("amygdala/micolash", [], [event])
+        shown = [struct.unpack("<Bxxxihxxi", base64.b64decode(one["arg_data"]))
+                 for one in event["instructions"]]
+        self.assertEqual(shown, [(1, 3300800, 0, 899000), (0, 3300800, 0, 512000)])
+
+    def test_other_bosses_are_left_alone(self):
+        events = [self.native(1, step(1000, 4, "B3x", 1))]
+        self.assertEqual(repair_route("rom/gehrman", [], json.loads(json.dumps(events))), events)
+
+
+if __name__ == "__main__":
+    unittest.main()

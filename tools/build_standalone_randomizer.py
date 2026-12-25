@@ -27,8 +27,8 @@ if str(ROOT) not in sys.path:
 
 from tools.bb_standalone import StandaloneOptions, generate_plan
 from tools.bb_enhancements.apply import apply_enhancements
-from tools.bb_enhancements.lanterns import FISHING_HAMLET_EVENTS
 from tools.bb_enhancements.rules import Rules, is_enemy
+from tools.bb_enhancements.spots import SPOTS_FILE
 from tools.bb_standalone.catalog import CATALOG_PATH
 from tools.bb_standalone.schema import GAMEPARAM_PATH, PARAMDEF_PATH
 from tools.bb_enemizer.boss_sources import chalice_requirements, resolve_chalice_maps
@@ -167,8 +167,8 @@ class BuildConfig:
     item_text: Path | None = None
     effect_banks: Mapping[str, Path] = field(default_factory=dict)
     effect_characters: Mapping[str, Path] = field(default_factory=dict)
-    # Fishing Hamlet's script, to remove Winter Lanterns without a boss build.
-    lantern_event: Path | None = None
+    # Every original event script by file name, to adapt the spots of scripted enemies.
+    spot_events: Mapping[str, Path] = field(default_factory=dict)
 
     @property
     def shuffles_shops(self) -> bool:
@@ -413,8 +413,8 @@ def _snapshot(config: BuildConfig) -> tuple[dict[str, str], dict[Path, str]]:
                       for name, path in config.effect_banks.items()})
         extra.update({f"{CHARACTER_ROOT.as_posix()}/{name}": path
                       for name, path in config.effect_characters.items()})
-    if config.lantern_event is not None:
-        extra[FISHING_HAMLET_EVENTS] = config.lantern_event
+        extra.update({f"{EVENT_ROOT.as_posix()}/{name}": path
+                      for name, path in config.spot_events.items()})
     for logical, path in sorted(extra.items()):
         digest = physical.get(path) or _hash_file(path)
         if source_hashes.setdefault(logical, digest) != digest:
@@ -453,13 +453,11 @@ def _validate(config: BuildConfig) -> None:
     if config.delivers_effects:
         if not config.effect_banks or not config.effect_characters:
             raise ValueError("enemy effects require the game's sfx and chr files")
-        for path in (*config.effect_banks.values(), *config.effect_characters.values()):
-            _regular_file(path, "effect source")
-    if config.lantern_event is not None:
-        if not config.removes_lanterns or config.boss_options.enabled:
-            raise ValueError("Fishing Hamlet's script is only read to remove Winter Lanterns "
-                             "without boss shuffle")
-        _regular_file(config.lantern_event, "Fishing Hamlet's script")
+        if "common.emevd.dcx" not in config.spot_events:
+            raise ValueError("moving scripted enemies requires the game's event scripts")
+        for path in (*config.effect_banks.values(), *config.effect_characters.values(),
+                     *config.spot_events.values()):
+            _regular_file(path, "effect or event source")
     if config.output.exists() or config.output.is_symlink():
         raise ValueError(f"refusing to overwrite existing output: {config.output}")
     for source in (config.gameparam, config.paramdef):
@@ -939,6 +937,7 @@ def build(
             if config.rules is not None:
                 planner_command.extend(["--max-size-up", str(config.rules.max_size_up),
                                         "--max-size-down", str(config.rules.max_size_down)])
+                planner_command.extend(["--freed-spots", str(SPOTS_FILE)])
                 for model in config.rules.excluded_models:
                     planner_command.extend(["--exclude-model", model])
             if config.enemy_options.preserve_locomotion:
@@ -1078,7 +1077,8 @@ def build(
                 stage, rules=config.rules, seed=config.seed, gameparam=config.gameparam,
                 item_plan=item_plan, enemy_plan=enemy_plan, item_text=config.item_text,
                 sfx=config.effect_banks, characters=config.effect_characters,
-                lantern_event=config.lantern_event,
+                spot_events=config.spot_events,
+                boss_plan=_read_object(stage / BOSS_PLAN_NAME, "boss plan") if boss else None,
                 log=lambda line: print(line, file=sys.stderr))
 
         tool_hashes = {}

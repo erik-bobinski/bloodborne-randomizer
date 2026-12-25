@@ -202,7 +202,7 @@ impl Randomizer {
                 })))),
             list,
         ]));
-        sections.push(note("A few enemies always stay where they are, because the game's events depend on them. Maneater Boars and the ghosts of Cainhurst are two of them."));
+        sections.push(note("Every ordinary enemy can move. Hunters and other characters stay where they are, and so do the creatures that are part of the scenery, such as the Amygdalas on the buildings."));
         sections
     }
 
@@ -236,7 +236,7 @@ impl Randomizer {
                 }),
             )]));
         }
-        sections.push(note("Gehrman, The One Reborn and Living Failures can't be moved yet."));
+        sections.push(note("Every arena gets a new boss. Micolash's rooms are small, so only bosses that fit can appear there."));
         sections
     }
 

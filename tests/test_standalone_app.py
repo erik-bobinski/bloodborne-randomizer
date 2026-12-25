@@ -454,7 +454,7 @@ class OptionMappingTests(AppFixture):
         self.assertEqual(BossOptions(), items.boss_options)
         self.assertIsNone(items.events)
         self.assertIn("  Boss pool: Choose bosses (experimental)", request.summary())
-        self.assertTrue(any(line.startswith("  Bosses (21): Abhorrent Beast")
+        self.assertTrue(any(line.startswith("  Bosses (22): Abhorrent Beast")
                             for line in request.summary()))
 
     def test_request_from_settings_keeps_categories_independent(self):
@@ -754,7 +754,7 @@ class PipelineTests(AppFixture):
                          staged["sfx"])
         self.assertEqual(["c2570.anibnd.dcx"], staged["chr"])
         self.assertEqual("custom", self.builds[-1].boss_options.pool)
-        self.assertEqual(21, len(self.builds[-1].boss_options.bosses))
+        self.assertEqual(22, len(self.builds[-1].boss_options.bosses))
         self.assertEqual(["keep.txt"], self.names(self.dirs.inputs))
         self.assertTrue(any("for boss shuffle" in line for line in self.lines))
         verify_export(result.package_path, result.receipt_path, overlay_root=result.overlay_path)

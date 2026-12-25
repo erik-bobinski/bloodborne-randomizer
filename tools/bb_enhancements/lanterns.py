@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import struct
 
+from .arena_ground import PARTS, _entries, _text
 from .formats import Bnd4, Dcx, Entry, param_rows
 
 ANIMATIONS = "dvdroot_ps4/chr/c2560.anibnd.dcx"
-FISHING_HAMLET_EVENTS = "dvdroot_ps4/event/m36_00_00_00.emevd.dcx"
 HEAD_POINT = 100
 # BehaviorParam rows as (row, variation, attack number, shot).
 LANTERN_ATTACK = (225600695, 25600, 695, 256695)    # points at a shot that does not exist
@@ -26,6 +26,13 @@ HELPER_ATTACK = (225610100, 25610, 100, 256100)     # the frenzy shot
 HARMLESS_SHOT = 1160                                # no damage, effect or follow-up
 FIRE_SHOT = 2                                       # animation event type
 SHOT_INTERVAL, SHOT_LENGTH = 0.2, 1 / 30             # the helper's own rhythm
+# A Lantern hidden inside the Brain of Mensis fires the Brain's stare. It can't be met or hurt.
+BRAIN_MAP = "dvdroot_ps4/map/MapStudio/m26_00_00_00.msb.dcx"
+BRAIN_LANTERN, HELPER = "c2560_0004", "c2561_0000"
+MODEL_INDEX = 0x1C
+BRAIN_MIND = (256699, (256699, 256699), (10000, 256100))    # NpcThinkParam row: old, new minds
+BRAIN_SHOT = (225600100, 25600, 100, 256000, 256699)        # a row only Lanterns used
+MIND_ROW = 148
 # Standing, walking, turning and attacking. Hit reactions and deaths are left alone.
 LIVING = (0, 10, 200, 201, 202, 203, 500, 602, 603, 604, 605, *range(3000, 3011))
 
@@ -109,28 +116,27 @@ def patch_animations(raw: bytes) -> bytes:
     return archive.pack(binder.pack(), 6)
 
 
-def release_fishing_hamlet_lanterns(raw: bytes) -> bytes:
-    """Stop the script that turns two placements back into Winter Lanterns.
+def give_stare_to_helper(gameparam: bytes, brain_map: bytes) -> tuple[bytes, bytes]:
+    """With every Lantern gone, let the invisible helper fire the Brain of Mensis' stare.
 
-    Event 13605540 gives them a Lantern's parameters mid-game, which would break whatever
-    replaced them. The two starts that name them become a harmless repeat of what event
-    13605600 already does; the same event's other starts belong to other enemies.
+    The hidden Lantern takes the helper's shape and mind, but keeps its own sight and place. The
+    helper's one attack then finds the stare where the Lanterns had a swing of their own.
     """
-    archive = Dcx.read(raw)
-    data = bytearray(archive.data)
-    if data[:4] != b"EVD\0":
-        raise ValueError("unsupported event script")
-    header = struct.unpack_from("<18q", data, 16)
-    instructions, start, arguments = header[2], header[3], header[13]
-    changed = 0
-    for index in range(instructions):
-        record = start + 32 * index
-        bank, ident, size, offset = struct.unpack_from("<iiqi", data, record)
-        if (bank, ident) == (2000, 0) and size >= 12 and struct.unpack_from(
-                "<ii", data, arguments + offset + 4) in ((13605540, 3600500), (13605540, 3600501)):
-            struct.pack_into("<iiq", data, record, 2004, 10, 8)         # SetCharacterGravity
-            struct.pack_into("<ii", data, arguments + offset, 3600510 + changed, 0)
-            changed += 1
-    if changed != 2:
-        raise ValueError("Fishing Hamlet's Winter Lantern script differs from the supported version")
-    return archive.pack(bytes(data))
+    archive = Dcx.read(gameparam)
+    data, binder = bytearray(archive.data), Bnd4(archive.data)
+    row, old, new = BRAIN_MIND
+    mind = param_rows(binder, archive.data, "NpcThinkParam.param", MIND_ROW)[row]
+    shot, variation, number, swing, stare = BRAIN_SHOT
+    attack = param_rows(binder, archive.data, "BehaviorParam.param", 32)[shot]
+    if (struct.unpack_from("<ii", data, mind) != old
+            or struct.unpack_from("<iixBxxi", data, attack) != (variation, number, 0, swing)):
+        raise ValueError("the Brain of Mensis differs from the supported game version")
+    struct.pack_into("<ii", data, mind, *new)
+    struct.pack_into("<Bxxi", data, attack + 9, 1, stare)
+    place = Dcx.read(brain_map)
+    parts = bytearray(place.data)
+    found = {_text(place.data, entry + struct.unpack_from("<q", place.data, entry + 8)[0]): entry
+             for entry in _entries(place.data, PARTS)}
+    struct.pack_into("<i", parts, found[BRAIN_LANTERN] + MODEL_INDEX,
+                     struct.unpack_from("<i", parts, found[HELPER] + MODEL_INDEX)[0])
+    return archive.pack(bytes(data)), place.pack(bytes(parts))

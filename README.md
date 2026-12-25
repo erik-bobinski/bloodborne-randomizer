@@ -15,6 +15,9 @@ here, not to them, unless the official release has the same problem.
 - **Shops, character gifts and one-time enemy drops** are shuffled together with ordinary pickups.
   Hunter badges still unlock stock.
 - **Darkbeast Paarl and the Yahar'gul kidnapping** count like any other area and route.
+- **Every boss arena and every ordinary enemy takes part**, including Gehrman, The One Reborn, Living
+  Failures, Maneater Boars and the ghosts of Cainhurst. Bosses that bring helpers or teleport keep them
+  inside the new arena.
 - **Visible projectiles.** The game loads effects per area, so enemies moved elsewhere could fire
   projectiles you couldn't see. Their effects now come with them.
 - **No more props as enemies.** Things that can't fight on their own, such as cutscene Queen Yharnam, are
@@ -59,10 +62,10 @@ saves are never changed.
 - Loot from enemies that come back stays the same, so you can still farm vials, bullets and blood stones.
 - Enemies, bosses and items inside the Chalice Dungeons are unchanged. Only the shops there are shuffled.
 - Some quest items, such as the Tiny Music Box, and repeatable gifts, such as Arianna's blood, stay put.
-- Boss shuffle is on by default and still experimental, so a fight may occasionally break. Gehrman,
-  The One Reborn and Living Failures can't be moved yet.
-- Some enemies, such as Maneater Boars and the ghosts of Cainhurst, stay where they are because the
-  game's events depend on them.
+- Boss shuffle is on by default and still experimental, so a fight may occasionally break. Every arena
+  gets a new boss; Micolash's rooms are small, so only bosses that fit can appear there.
+- Every ordinary enemy can move. Hunters and other characters stay where they are, and so do the
+  creatures that are part of the scenery, such as the Amygdalas on the buildings.
 
 ## What you need
 
@@ -70,7 +73,8 @@ saves are never changed.
 - BBPort, or shadPS4 with BBLauncher.
 - Windows 10 or 11, 64-bit.
 
-The shop, effect and Winter Lantern changes have been tried in game on BBPort with CUSA03173. Other setups are untested.
+The shops, effects, Winter Lanterns and boss arenas have been tried in game on BBPort with CUSA03173. Other
+setups are untested.
 
 ## Build it
 

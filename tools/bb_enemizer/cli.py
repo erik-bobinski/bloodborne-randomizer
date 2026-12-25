@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections import defaultdict
+from dataclasses import replace
 from pathlib import Path
 
 from .inventory import (
@@ -13,6 +15,7 @@ from .inventory import (
     load_slots,
     load_tags,
 )
+from .model import EnemyTag, SlotPolicy
 from .planner import EnemizerConfig, StressProfile, plan_swaps
 from .rng_version import LEGACY_RNG_VERSION, RNG_VERSIONS, request_rng_version
 from .scaling import load_params, load_scaling_params, plan_scaling
@@ -56,6 +59,10 @@ def parser() -> argparse.ArgumentParser:
              "(repeatable; tranches compose by union; default: conservative policy)",
     )
     result.add_argument(
+        "--freed-spots", type=Path,
+        help="bb-freed-spots-v1 list of placements whose scripts are adapted after the build",
+    )
+    result.add_argument(
         "--normalize-scaling", action="store_true",
         help="emit inferred static-scaling clones (experimental; off by default)",
     )
@@ -87,6 +94,38 @@ def _stress_matched(stress: StressProfile, swap) -> bool:
     if stress.kind == "echoes":
         return swap.target_facts.get("echoes", 0) > swap.source_facts.get("echoes", 0)
     return False
+
+
+def free_spots(path: Path, slots, policies, tags):
+    """Open the listed spots, and return the archetypes that only leave them.
+
+    What stood there joins the pool only if the list names it as a newcomer. The others are
+    sleeping, scripted or item-carrying versions of enemies the pool already has.
+    """
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if document.get("format") != "bb-freed-spots-v1":
+        raise SystemExit(f"invalid list of freed spots: {path}")
+    spots, newcomers = document["spots"], set(document["newcomers"])
+    copies = defaultdict(list)
+    for slot in slots:
+        if slot.logical_key in spots:
+            copies[slot.logical_key].append(slot)
+    residents = set()
+    for group in copies.values():
+        if all(policies[slot.key].randomize for slot in group):
+            continue
+        # Every state of one placement must share one policy.
+        tag = tags.get(min(group, key=lambda slot: slot.key).archetype.key, EnemyTag())
+        for slot in group:
+            policies[slot.key] = SlotPolicy(
+                True, "its script is adapted", size_class=tag.size_class, tier=tag.tier,
+                locomotion=tag.locomotion, scaling_hp=tag.scaling_hp)
+            residents.add(slot.archetype.key)
+    known = {slot.archetype.key for slot in slots
+             if slot.logical_key not in copies and policies[slot.key].randomize}
+    for key in newcomers & tags.keys():
+        tags[key] = replace(tags[key], target=True)
+    return frozenset(residents - known - newcomers)
 
 
 RELEASE_FORMAT = "bb-enemizer-release-v1"
@@ -217,6 +256,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         for slot in slots
     }
+    residents = (free_spots(args.freed_spots, slots, policies, tags)
+                 if args.freed_spots is not None else frozenset())
     config = EnemizerConfig(
         seed=args.seed,
         max_size_up=args.max_size_up,
@@ -225,6 +266,7 @@ def main(argv: list[str] | None = None) -> int:
         no_winter_lanterns=args.no_winter_lanterns,
         rng_version=args.rng_version,
         excluded_models=frozenset(args.exclude_model),
+        resident_archetypes=residents,
     )
     swaps, rejections = plan_swaps(slots, policies, tags, config, facts)
     if args.no_winter_lanterns:

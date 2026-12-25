@@ -414,7 +414,7 @@ def build_config(
         effect_banks=prepared.inputs.effect_banks or _override(request, sfx, ".ffxbnd.dcx"),
         effect_characters=(prepared.inputs.effect_characters
                            or _override(request, characters, ".anibnd.dcx")),
-        lantern_event=prepared.inputs.lantern_event,
+        spot_events=prepared.inputs.spot_events or _override(request, events, ".emevd.dcx"),
     )
 
 

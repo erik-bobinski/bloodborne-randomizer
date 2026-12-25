@@ -33,7 +33,7 @@ class ChaliceIntegrationTests(unittest.TestCase):
         self.assertEqual(len({donor for arena, donor in routes}), 9)
         self.assertEqual({donor for arena, donor in routes}, set(CHALICE_PACKAGES))
         reviewed = reviewed_compatibility()
-        self.assertEqual(len(reviewed), 21)
+        self.assertEqual(len(reviewed), 22)
         self.assertFalse(set(CHALICE_PACKAGES) & set(reviewed))
         self.assertFalse({donor for donors in reviewed.values() for donor in donors}
                          & set(CHALICE_PACKAGES))

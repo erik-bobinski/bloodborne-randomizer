@@ -6,6 +6,7 @@ import copy
 from .native_event_deltas import NativeEventDeltas
 from .native_events import compose_override, fingerprint, _apply_edits
 from .repeat_placements import remap_event, remap_instruction, remap_route_record
+from .route_repairs import repair_route
 
 
 def matches_original_layer(data: dict, originals: dict) -> bool:
@@ -125,6 +126,7 @@ class NativeRoutes:
                         for ins in operation['instructions']]
                 metadata['remapped_events'] = [remap_event(self.deltas.event(key), ints)
                                                for key in metadata['events']]
+            metadata = {**metadata, 'route': route}
             grouped.setdefault(metadata['file'], []).append(metadata)
         result = {}
         for filename, records in grouped.items():
@@ -139,7 +141,8 @@ class NativeRoutes:
                       'events': [], 'fingerprints': {},
                       'protected_events': [eid for eid in protected if eid not in terminal_ids]}
             for record in records:
-                edits = record.get('remapped_events') or [self.deltas.event(key) for key in record['events']]
+                edits = repair_route(record['route'], original['events'], record.get('remapped_events') or [
+                    self.deltas.event(key) for key in record['events']])
                 if len({event['id'] for event in edits}) != len(edits):
                     raise ValueError('duplicate route event identity')
                 owned_terminals = {row['event_id'] for row in record['terminals']}

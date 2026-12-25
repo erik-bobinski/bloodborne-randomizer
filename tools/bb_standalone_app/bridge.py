@@ -31,7 +31,7 @@ PROTOCOL = 2
 TEXT = ("game_folder", "mods_folder", "seed", "runtime", "goal", "boss_pool")
 SWITCHES = ("include_dlc", "randomize_items", "randomize_enemies", "randomize_bosses")
 # The bosses whose arenas are in The Old Hunters.
-DLC_BOSSES = frozenset({"lady-maria", "laurence", "ludwig", "orphan-of-kos"})
+DLC_BOSSES = frozenset({"lady-maria", "laurence", "living-failures", "ludwig", "orphan-of-kos"})
 
 
 def parse_request(value: Mapping[str, Any]) -> RandomizerRequest:
