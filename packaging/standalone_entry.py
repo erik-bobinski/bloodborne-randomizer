@@ -224,6 +224,10 @@ def run_build(args: argparse.Namespace, package_root: Path) -> int:
         config = build_config(request, prepared, output=output, **sources)
         config = replace(config, dotnet=_resolved(args.dotnet))
         receipt = builder.build(config, runner=subprocess_runner(print))
+        # What the desktop app requires before it installs a seed.
+        from tools.export_standalone_mod import validate_overlay
+
+        validate_overlay(output)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     print(f"Verified standalone overlay built: {config.output}")

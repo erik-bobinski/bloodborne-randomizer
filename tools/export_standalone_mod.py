@@ -515,9 +515,12 @@ def _validate_boss_records(
         name = row.get("destination_event_file") if isinstance(row, dict) else None
         path = f"dvdroot_ps4/event/{name}"
         record = by_name.get(path)
+        # The enemy pass edits these scripts after the boss writer; its report names what it got.
+        written = (enhanced[path].get("sha256_before") if path in enhanced
+                   else record.sha256 if record is not None else None)
         if (not isinstance(name, str) or record is None or name in events
                 or row.get("original_event_sha256") != source_hashes.get(path)
-                or row.get("output_event_sha256") != record.sha256):
+                or written is None or row.get("output_event_sha256") != written):
             raise ValueError(f"standalone boss event provenance does not match: {name}")
         events.add(name)
 

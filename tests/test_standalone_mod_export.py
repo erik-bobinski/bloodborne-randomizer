@@ -51,6 +51,45 @@ def file_record(root: Path, relative: str) -> dict[str, object]:
     }
 
 
+class BossScriptProvenanceTests(unittest.TestCase):
+    """The enemy pass edits event scripts after the boss writer has reported its own."""
+
+    def validate(self, *, enhanced: bool, before: bytes = b"boss script"):
+        from tools import export_standalone_mod as export
+
+        name, final = "m22_00_00_00.emevd.dcx", b"boss script" + b" and enemy spots" * enhanced
+        path, original = f"dvdroot_ps4/event/{name}", digest(b"original")
+        report = {"format": "bb-boss-encounters-v1", "applied": True, "files": [
+                      {"path": path, "sha256": digest(b"boss script"), "size": 11}],
+                  "encounters": [{"destination_event_file": name, "original_event_sha256": original,
+                                  "output_event_sha256": digest(b"boss script")}]}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            write_json(root / export.BOSS_REPORT_NAME, report)
+            write_json(root / export.BOSS_PLAN_NAME, {})
+            report["files"].append(file_record(root, export.BOSS_PLAN_NAME))
+            write_json(root / export.BOSS_REPORT_NAME, report)
+            records = {name: export.FileRecord(name, row["size"], row["sha256"]) for name, row in (
+                (item, file_record(root, item)) for item in (export.BOSS_REPORT_NAME, export.BOSS_PLAN_NAME))}
+            records[path] = export.FileRecord(path, len(final), digest(final))
+            identity = {"boss_report_sha256": records[export.BOSS_REPORT_NAME].sha256,
+                        "boss_plan_sha256": records[export.BOSS_PLAN_NAME].sha256}
+            export._validate_boss_records(
+                root, identity,
+                {"boss_writer": {"report_sha256": records[export.BOSS_REPORT_NAME].sha256,
+                                 "pool": "reviewed"}},
+                records, {path: original}, {"pool": "reviewed"},
+                {path: {"sha256_before": digest(before), "sha256": digest(final)}} if enhanced else {})
+
+    def test_a_script_edited_after_the_boss_writer_is_accepted(self):
+        self.validate(enhanced=False)
+        self.validate(enhanced=True)
+
+    def test_an_edit_that_did_not_start_from_the_boss_writers_script_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.validate(enhanced=True, before=b"something else")
+
+
 def make_overlay(root: Path, *, seed: str = "Night of Hunters / 01", enemies: bool = True,
                  runtime: str | None = None) -> Path:
     overlay = root / f"overlay-{len(list(root.glob('overlay-*')))}"
