@@ -25,6 +25,12 @@ here, not to them, unless the official release has the same problem.
 It is based on standalone release 1.0.1-rc.7 (source `ef63030`), and the original history is kept.
 Compare with commit `5f8b066` to see every change.
 
+## Download
+
+Get the ZIP from the [latest release](https://github.com/erik-bobinski/bloodborne-randomizer/releases/latest),
+extract all of it, and open **Bloodborne Randomizer.exe**. Windows may warn you the first time because the
+app isn't signed. If it does, choose **More info**, then **Run anyway**.
+
 ## Use it
 
 1. Close Bloodborne and BBPort, then open the app and choose your game and mods folders.
@@ -47,7 +53,7 @@ saves are never changed.
 - One Snatcher in Cathedral Ward is kept so the kidnapping to Yahar'gul always works. You can turn
   this off.
 - Loot from enemies that come back stays the same, so you can still farm vials, bullets and blood stones.
-- The Chalice Dungeons are unchanged, including the shops inside them.
+- Enemies, bosses and items inside the Chalice Dungeons are unchanged. Only the shops there are shuffled.
 - Some quest items, such as the Tiny Music Box, and repeatable gifts, such as Arianna's blood, stay put.
 - Boss shuffle is experimental, and a fight may occasionally break.
 
@@ -65,10 +71,10 @@ You need Python 3.12 with PyInstaller, and Rust. The native writers come unchang
 release, so download and extract [1.0.1-rc.7](https://peliarch.ca/downloads) first.
 
 ```powershell
-python packaging/build_patched.py <extracted official release> "dist/randomizer" "1.0.1-rc.7 fork"
-cargo build --release --manifest-path app/Cargo.toml
-copy app\target\release\bb-randomizer.exe "dist\Bloodborne Randomizer.exe"
+python packaging/build_release.py <extracted official release> dist
 ```
+
+This makes the same ZIP as the release page, though not byte for byte.
 
 You can also use the command line without the app:
 

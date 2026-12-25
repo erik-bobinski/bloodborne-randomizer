@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import struct
 import tempfile
 import unittest
@@ -199,8 +200,6 @@ class BridgeTests(unittest.TestCase):
                 parse_request(bad)
 
     def test_only_old_writer_scratch_folders_are_pruned(self):
-        import os
-
         from tools.bb_standalone_app.pipeline import prune_stale_staging
         from tools.bb_standalone_app.settings import AppDirs
 
@@ -257,6 +256,40 @@ class GaolRouteTests(unittest.TestCase):
                 encoding="utf-8"))["releases"]
         self.assertEqual({"m24_00_00_00:c2020_0000"}, set(after) - set(before))
         self.assertEqual(before, {key: after[key] for key in before})
+
+
+@unittest.skipUnless(os.environ.get("BB_TEST_GAME_ROOT"), "needs BB_TEST_GAME_ROOT, a 1.09 dvdroot_ps4")
+class RealShopTests(unittest.TestCase):
+    """Invariants of the shop pass, on the tester's own game files."""
+
+    def test_chalice_shops_are_stocked_without_touching_the_rest_of_the_seed(self):
+        from tools.bb_enhancements.shops import shuffle_shops
+
+        root = Path(os.environ["BB_TEST_GAME_ROOT"])
+        source = (root / "param/gameparam/gameparam.parambnd.dcx").read_bytes()
+        text = (root / "msg/engus/item.msgbnd.dcx").read_bytes()
+        plan = {"options": {"include_dlc": True}, "placements": [],
+                "tracker_logic": {"items": {}, "locations": {}}}
+        data = Dcx.read(source).data
+        shop = param_rows(Bnd4(data), data, "ShopLineupParam.param", 32)
+
+        def stock(**rules):
+            packed, _record = shuffle_shops(
+                gameparam=source, original_gameparam=source, item_text=text, plan=plan,
+                seed="S", rules=Rules(shuffle_quest_gifts=False, return_armor=False, **rules))
+            changed = Dcx.read(packed).data
+            return {row: changed[offset:offset + 32] for row, offset in shop.items()}
+        original = {row: data[offset:offset + 32] for row, offset in shop.items()}
+        on, off = stock(), stock(shuffle_chalice_shops=False)
+        chalice = {row for row in shop if 500000 <= row < 700000}
+        changed = {row for row in shop if on[row] != off[row]}
+        self.assertTrue(changed and changed <= chalice)
+        for row in chalice:
+            self.assertEqual(original[row], off[row])
+            unlock = struct.unpack_from("<i", original[row], 16)[0]
+            item = struct.unpack_from("<i", original[row], 0)[0]
+            if unlock != -1 or item in (900, 1000):
+                self.assertEqual(original[row], on[row])
 
 
 class LibraryTests(unittest.TestCase):

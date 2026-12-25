@@ -20,6 +20,10 @@ WEAPON, ARMOR, GOODS, RUNE = 0, 1, 4, 8                 # item lot categories
 SHOP_TO_LOT = {0: WEAPON, 1: ARMOR, 3: GOODS}
 LOT_TO_SHOP = {lot: shop for shop, lot in SHOP_TO_LOT.items()}
 NEW_GAME_CYCLES = 5
+# Chalice Dungeon shops: first row -> name. Each has one copy per dungeon depth, 10000 rows
+# apart, that sells the same things at rising prices.
+CHALICE_SHOPS = {510000: "Chalice messengers", 610000: "Patches in the Chalice Dungeons"}
+CHALICE_DEPTHS = 4
 SHOP_ROW, LOT_ROW = 32, 148
 
 # Ordinary consumables: goods id -> (Blood Echo price, amount when found in the world).
@@ -281,12 +285,62 @@ def shuffle_shops(
             row |= {"location": slot.where, "amount": item.amount,
                     "item_lots": [lot for lot, _index in slot.lots]}
         record.append(row)
+    chalice = _stock_chalice_shops(data, shop, shop_row, echo_price, names, seed, rules, dlc)
+    record += chalice
     counts = collections.Counter(slot.kind for slot in slots)
     return source.pack(bytes(data)), {
-        "counts": {"shop_rows": counts["endless"] + counts["single"],
+        "counts": {"shop_rows": counts["endless"] + counts["single"] + len(chalice),
                    "quest_gifts": counts["gift"] + counts["repeat"] + counts["drop"],
                    "pickups": counts["pickup"], "armor_returned": len(armor)},
         "placements": record}
+
+
+def _stock_chalice_shops(data, shop, shop_row, echo_price, names, seed: str, rules: Rules,
+                         dlc: bool) -> list[dict[str, Any]]:
+    """Give the Chalice Dungeon shops a random stock.
+
+    Many players never enter these dungeons, so nothing is moved out of the main game to
+    fill the shops: they sell extra copies. Root chalices, and the Uncanny and Lost weapons
+    that unlock with their ordinary version, stay as they are.
+    """
+    if not rules.shuffle_chalice_shops:
+        return []
+    # Its own generator, so this choice never changes the rest of a seed.
+    rng = random.Random(f"{seed}/chalice-shops-v1")
+    weapons = set()
+    for row in shop:
+        if 100000 <= row < (102000 if dlc else 101110):
+            ident, _value, _material, _flag, gate, _stock, _type, kind = shop_row(row)
+            if SHOP_TO_LOT[kind] == WEAPON and not _variant_gate(gate):
+                weapons.add(ident)
+    weapons = sorted(weapons)
+    supplies = sorted(ENDLESS)
+    record = []
+    for first, where in CHALICE_SHOPS.items():
+        rows = [row for row in sorted(shop) if first <= row < first + 100
+                and shop_row(row)[4] == -1 and shop_row(row)[5] == -1
+                and not (rules.keep_basic_supplies and shop_row(row)[0] in BASIC_SUPPLIES)]
+        sold: set[tuple[int, int]] = set()
+        for row in rows:
+            while True:
+                item = (Item(WEAPON, rng.choice(weapons))
+                        if rng.randrange(100) < rules.shop_weapon_share
+                        else Item(GOODS, rng.choice(supplies)))
+                if item.key not in sold:
+                    break
+            sold.add(item.key)
+            spread = rng.uniform(0.5, 2.0) if rules.price_mode == "random" else 1.0
+            costs = []
+            for depth in range(CHALICE_DEPTHS):
+                offset = shop[row + 10000 * depth]
+                value = (shop_row(row + 10000 * depth)[1] if rules.price_mode == "slot"
+                         else echo_price(item) * spread)
+                costs.append(max(1, min(9_999_999, round(value * rules.price_percent / 100))))
+                struct.pack_into("<ii", data, offset, item.id, costs[-1])
+                data[offset + 23] = LOT_TO_SHOP[item.category]
+            record.append({"kind": where, "item": names.get(item.key, str(item.id)),
+                           "shop_row": row, "unlock_flag": -1, "price": costs[0]})
+    return record
 
 
 def _assign(slots: list[Slot], pool: list[Item], rng: random.Random, rules: Rules) -> dict[Slot, Item]:

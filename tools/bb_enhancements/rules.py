@@ -19,6 +19,7 @@ class Rules:
     # Shops and quest gifts
     shuffle_echo_shop: bool = True
     shuffle_insight_shop: bool = True
+    shuffle_chalice_shops: bool = True    # the messengers and Patches in the Chalice Dungeons
     shuffle_quest_gifts: bool = True      # also what one-time enemies and hunters drop
     keep_basic_supplies: bool = True      # Blood Vials and Quicksilver Bullets stay for sale
     return_armor: bool = True             # put back the armor pickups the item plan drops
@@ -67,7 +68,8 @@ class Rules:
 
     @property
     def any_shuffle(self) -> bool:
-        return self.shuffle_echo_shop or self.shuffle_insight_shop or self.shuffle_quest_gifts
+        return (self.shuffle_echo_shop or self.shuffle_insight_shop or self.shuffle_chalice_shops
+                or self.shuffle_quest_gifts)
 
     def record(self) -> dict[str, Any]:
         return {**asdict(self), "excluded_models": list(self.excluded_models)}

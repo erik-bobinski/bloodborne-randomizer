@@ -11,6 +11,7 @@ pub const RULES_FORMAT: &str = "bb-randomizer-rules-v1";
 pub struct Rules {
     pub shuffle_echo_shop: bool,
     pub shuffle_insight_shop: bool,
+    pub shuffle_chalice_shops: bool,
     pub shuffle_quest_gifts: bool,
     pub keep_basic_supplies: bool,
     pub return_armor: bool,
@@ -34,6 +35,7 @@ impl Default for Rules {
         Self {
             shuffle_echo_shop: true,
             shuffle_insight_shop: true,
+            shuffle_chalice_shops: true,
             shuffle_quest_gifts: true,
             keep_basic_supplies: true,
             return_armor: true,
@@ -152,7 +154,9 @@ impl Settings {
 
     /// What this run changes, in the player's words.
     pub fn summary(&self) -> String {
-        let shops = self.rules.shuffle_echo_shop || self.rules.shuffle_insight_shop;
+        let shops = self.rules.shuffle_echo_shop
+            || self.rules.shuffle_insight_shop
+            || self.rules.shuffle_chalice_shops;
         let mut parts = Vec::new();
         if self.randomize_items {
             parts.push("items");

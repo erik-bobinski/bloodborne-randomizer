@@ -109,12 +109,13 @@ impl Randomizer {
     fn shops(&self, cx: &Cx) -> Vec<Div> {
         let rules = &self.settings.rules;
         let on = self.settings.randomize_items;
-        let shops = on && (rules.shuffle_echo_shop || rules.shuffle_insight_shop);
+        let shops = on && (rules.shuffle_echo_shop || rules.shuffle_insight_shop || rules.shuffle_chalice_shops);
         let any = shops || on && rules.shuffle_quest_gifts;
         vec![
             section("Shops", vec![
                 toggle(cx, "Shuffle the Blood Echo shop", "Hunter badges still unlock stock, but what they unlock changes.", on, rules.shuffle_echo_shop, |s| &mut s.rules.shuffle_echo_shop),
                 toggle(cx, "Shuffle the Insight shop", "Chalice materials stay where they are.", on, rules.shuffle_insight_shop, |s| &mut s.rules.shuffle_insight_shop),
+                toggle(cx, "Shuffle the Chalice Dungeon shops", "The messengers and Patches there sell random stock. Nothing is taken out of the main game to fill it.", on, rules.shuffle_chalice_shops, |s| &mut s.rules.shuffle_chalice_shops),
                 toggle(cx, "Always sell vials and bullets", "Blood Vials and Quicksilver Bullets are never shuffled away.", shops, rules.keep_basic_supplies, |s| &mut s.rules.keep_basic_supplies),
                 amount(cx, "Weapons in shops", "Chance that a slot with unlimited stock sells a weapon.", shops, rules.shop_weapon_share, Range { min: 0, max: 100, step: 5, unit: "%" }, |r| &mut r.shop_weapon_share),
             ]),
