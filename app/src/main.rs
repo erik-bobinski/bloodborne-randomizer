@@ -16,7 +16,7 @@ use gpui::{
     prelude::*, px, size,
 };
 
-use backend::{Backend, Catalog, Checks, Event, Run};
+use backend::{Backend, Catalog, Checks, Event, Library, Run, SeedAction};
 use input::{InputEvent, TextInput};
 use model::Settings;
 use theme::icon;
@@ -26,6 +26,7 @@ actions!(randomizer, [FocusNext, FocusPrevious]);
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
+    Seeds,
     Items,
     Shops,
     Enemies,
@@ -34,7 +35,8 @@ pub enum Page {
 }
 
 impl Page {
-    const ALL: [(Page, &'static str); 5] = [
+    const ALL: [(Page, &'static str); 6] = [
+        (Page::Seeds, "Your seeds"),
         (Page::Items, "Items"),
         (Page::Shops, "Shops and quests"),
         (Page::Enemies, "Enemies"),
@@ -48,7 +50,7 @@ impl Page {
 }
 
 enum Outcome {
-    Added { package: String, path: PathBuf, reused: bool, spoilers: Option<PathBuf> },
+    Added { path: PathBuf, spoilers: Option<PathBuf>, warning: Option<String> },
     Stopped(String),
     Failed { message: String, log: Option<PathBuf> },
 }
@@ -64,6 +66,10 @@ pub struct Randomizer {
     pub catalog: Option<Arc<Catalog>>,
     pub checks: Option<Checks>,
     pub enemy_search: Entity<TextInput>,
+    pub library: Option<Library>,
+    /// A seed whose Delete button was pressed once.
+    pub deleting: Option<String>,
+    pub library_busy: bool,
     backend: Option<Backend>,
     startup_error: Option<SharedString>,
     notice: Option<(bool, SharedString)>,
@@ -104,6 +110,9 @@ impl Randomizer {
             catalog: None,
             checks: None,
             enemy_search,
+            library: None,
+            deleting: None,
+            library_busy: false,
             backend: None,
             startup_error: None,
             notice: None,
@@ -135,6 +144,7 @@ impl Randomizer {
                 })
                 .detach_and_log_err(cx);
                 this.check_folders(cx);
+                this.seeds(SeedAction::List, cx);
             }
             Err(error) => this.startup_error = Some(error.to_string().into()),
         }
@@ -182,6 +192,42 @@ impl Randomizer {
         .detach_and_log_err(cx);
     }
 
+    pub fn is_running(&self) -> bool {
+        self.working.is_some()
+    }
+
+    /// List, switch or delete seeds. BBLauncher keeps its own list, so this is for BBPort only.
+    pub fn seeds(&mut self, action: SeedAction, cx: &mut Context<Self>) {
+        self.deleting = None;
+        let Some(backend) = self.backend.clone() else { return };
+        if self.settings.runtime != "bbport" || self.settings.mods_folder.is_empty() {
+            self.library = None;
+            return;
+        }
+        let Ok(request) = self.settings.request("seeds") else { return };
+        let listing = matches!(action, SeedAction::List);
+        if !listing {
+            self.notice = None;
+            self.outcome = None;
+            self.library_busy = true;
+        }
+        let answer = cx.background_executor().spawn(async move { backend.seeds(request, &action) });
+        cx.spawn(async move |this, cx| {
+            let answer = answer.await;
+            this.update(cx, |this, cx| {
+                this.library_busy = false;
+                match answer {
+                    Ok(library) => this.library = Some(library),
+                    Err(_) if listing => this.library = None,
+                    Err(error) => this.notice = Some((false, error.to_string().into())),
+                }
+                cx.notify();
+            })
+        })
+        .detach_and_log_err(cx);
+        cx.notify();
+    }
+
     pub fn choose_folder(&mut self, game: bool, cx: &mut Context<Self>) {
         let chosen = cx.prompt_for_paths(PathPromptOptions {
             files: false,
@@ -201,7 +247,8 @@ impl Randomizer {
                         } else {
                             settings.mods_folder = path;
                         }
-                    })
+                    });
+                    this.seeds(SeedAction::List, cx);
                 })?;
             }
             anyhow::Ok(())
@@ -321,6 +368,9 @@ impl Randomizer {
             while let Ok(event) = events.recv().await {
                 this.update(cx, |this, cx| {
                     this.receive(event);
+                    if this.working.is_none() {
+                        this.seeds(SeedAction::List, cx);
+                    }
                     cx.notify();
                 })?;
             }
@@ -351,8 +401,9 @@ impl Randomizer {
                 self.log_scroll.scroll_to_bottom();
                 return;
             }
-            Event::Done { package, path, reused, spoilers } => {
-                Outcome::Added { package, path, reused, spoilers }
+            Event::Done { path, spoilers, warning } => {
+                self.page = Page::Seeds;
+                Outcome::Added { path, spoilers, warning }
             }
             Event::Cancelled { message } => Outcome::Stopped(message),
             Event::Failed { message, log } => Outcome::Failed { message, log },
@@ -444,6 +495,9 @@ impl Randomizer {
             .child(div().flex().flex_col().gap(px(2.)).children(Page::ALL.map(|(page, title)| {
                 item(title.into(), title, page == self.page, act(cx, move |this, _, cx| {
                     this.page = page;
+                    if page == Page::Seeds {
+                        this.seeds(SeedAction::List, cx);
+                    }
                     this.page_scroll.set_offset(Default::default());
                     cx.notify();
                 }))
@@ -486,15 +540,17 @@ impl Randomizer {
         };
         let content = match &self.outcome {
             _ if self.working.is_some() => return None,
-            Some(Outcome::Added { package, path, reused, spoilers }) => {
+            Some(Outcome::Added { path, spoilers, warning }) => {
                 let folder = path.clone();
-                let message = if *reused {
-                    format!("{package} was already in your mods folder")
-                } else {
-                    format!("Added {package}. Turn off older seeds in your launcher before you play.")
+                let (color, message) = match warning {
+                    Some(warning) => (theme::danger(), format!("Your seed is ready. {warning}")),
+                    None if self.settings.runtime == "bbport" => {
+                        (theme::success(), "Your seed is ready and switched on. Open BBPort and start a new character.".into())
+                    }
+                    None => (theme::success(), "Your seed is ready. Turn it on in BBLauncher's Mod Manager, then start a new character.".into()),
                 };
                 div()
-                    .child(line(theme::success(), message.into()))
+                    .child(line(color, message.into()))
                     .child(button("folder", "Open folder", true, Box::new(move |_, _, _| backend::reveal(&folder))))
                     .when_some(spoilers.clone(), |bar, file| {
                         bar.child(button("spoilers", "Show item list", true, Box::new(move |_, _, _| backend::reveal(&file))))
@@ -539,21 +595,23 @@ impl Randomizer {
             .id("randomize")
             .role(Role::Button)
             .aria_label(if running { "Stop" } else { "Randomize" })
-            .size(px(30.))
+            .h(px(30.))
+            .px(px(14.))
             .flex_none()
             .flex()
             .items_center()
-            .justify_center()
+            .gap(px(8.))
             .rounded_full()
             .border_2()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(px(12.))
             .border_color(theme::surface())
             .bg(if usable { theme::solid() } else { theme::pressed() })
             .text_color(if usable { theme::on_solid() } else { theme::faint() })
-            .child(if running {
-                div().size(px(9.)).rounded(px(2.)).bg(theme::on_solid())
-            } else {
-                glyph(icon::START, 12.)
+            .when(running, |button| {
+                button.child(div().size(px(8.)).rounded(px(2.)).bg(if usable { theme::on_solid() } else { theme::faint() }))
             })
+            .child(if running { "Stop" } else { "Randomize" })
             .when(usable, |button| {
                 button
                     .tab_index(0)
@@ -737,7 +795,7 @@ fn main() {
             }
         })
         .detach();
-        let first = if Settings::load().game_folder.is_empty() { Page::Folders } else { Page::Items };
+        let first = if Settings::load().game_folder.is_empty() { Page::Folders } else { Page::Seeds };
         let page = Page::ALL
             .iter()
             .find(|(_, title)| title.to_lowercase().starts_with(&wanted.to_lowercase()) && !wanted.is_empty())

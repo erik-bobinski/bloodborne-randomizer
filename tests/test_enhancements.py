@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.bb_enhancements.effects import apply_effects, effect_values
 from tools.bb_enhancements.formats import Bnd4, Dcx, param_rows
@@ -215,6 +216,76 @@ class BridgeTests(unittest.TestCase):
                 os.utime(path, (1, 1))
             self.assertEqual([old], prune_stale_staging(dirs, lambda _line: None))
             self.assertTrue(fresh.is_dir() and build.is_dir())
+
+
+class LibraryTests(unittest.TestCase):
+    FIRST, SECOND = "Bloodborne-Standalone-MY-SEED-" + "a" * 12, "Bloodborne-Standalone-OTHER-" + "b" * 12
+
+    def setUp(self):
+        from tools.bb_standalone_app.library import Library
+
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.mods = Path(temp.name).resolve() / "mods"
+        for name in (self.FIRST, self.SECOND, "Shops - MY-SEED", "Someone's mod", "Skins"):
+            part = "parts/skin.dcx" if name == "Skins" else "param/gameparam/gameparam.parambnd.dcx"
+            path = self.mods / name / "dvdroot_ps4" / part
+            path.parent.mkdir(parents=True)
+            path.write_text(name, encoding="utf-8")
+        self.library = Library(self.mods)
+        self.open = patch("tools.bb_standalone_app.library.bbport_is_open", return_value=False)
+        self.is_open = self.open.start()
+        self.addCleanup(self.open.stop)
+
+    def names(self):
+        return {path.name for path in self.mods.iterdir()}
+
+    def test_switching_seeds_and_returning_to_the_original_game(self):
+        others = {"Someone's mod", "Skins"}
+        self.assertEqual([self.SECOND], self.library.use(self.FIRST))
+        self.assertEqual({self.FIRST, "Shops - MY-SEED"} | others, self.names())
+        self.assertEqual([self.FIRST], self.library.use(self.SECOND))
+        self.assertEqual({self.SECOND} | others, self.names())
+        self.library.use(None)
+        self.assertEqual(others, self.names())
+        self.assertEqual([False, False], [row["active"] for row in self.library.describe()["seeds"]])
+        self.library.use(self.FIRST)
+        self.assertEqual({self.FIRST, "Shops - MY-SEED"} | others, self.names())
+
+    def test_conflicting_mods_are_named_unless_bbport_has_them_off(self):
+        self.library.use(self.FIRST)
+        self.assertEqual(["Someone's mod"], self.library.describe()["conflicts"])
+        self.mods.with_name("mods.json").write_text(
+            json.dumps({"disabled": ["Someone's mod", self.FIRST]}), encoding="utf-8")
+        described = self.library.describe()
+        active = next(row for row in described["seeds"] if row["active"])
+        self.assertEqual((self.FIRST, True, []), (
+            active["name"], active["off_in_bbport"], described["conflicts"]))
+
+    def test_nothing_moves_while_bbport_is_open_or_a_move_fails(self):
+        from tools.bb_standalone_app.install import SetupError
+
+        before = self.names()
+        self.is_open.return_value = True
+        for action in (lambda: self.library.use(None), lambda: self.library.remove(self.FIRST)):
+            with self.assertRaises(SetupError):
+                action()
+        self.is_open.return_value = False
+        rename = Path.rename
+
+        def failing(path, target):
+            if path.name == "Shops - MY-SEED" and Path(target).parent != self.mods:
+                raise PermissionError("in use")
+            return rename(path, target)
+        with patch.object(Path, "rename", failing), self.assertRaises(SetupError):
+            self.library.use(None)
+        self.assertEqual(before, self.names())
+
+    def test_removing_a_seed_leaves_everything_else(self):
+        self.library.use(self.SECOND)
+        self.library.remove(self.FIRST)
+        self.assertEqual({self.SECOND, "Someone's mod", "Skins"}, self.names())
+        self.assertFalse(self.library.off.exists())
 
 
 if __name__ == "__main__":

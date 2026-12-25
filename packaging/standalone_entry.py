@@ -306,7 +306,7 @@ def main(
     if arguments[0] in ("-h", "--help"):
         _print_help()
         return 0
-    if arguments[0] in ("describe", "check", "run"):
+    if arguments[0] in ("describe", "check", "run", "seeds", "use", "remove"):
         from tools.bb_standalone_app.bridge import main as bridge_main
 
         return bridge_main(arguments, package_root or application_root())

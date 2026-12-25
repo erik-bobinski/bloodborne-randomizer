@@ -39,7 +39,6 @@ pub mod icon {
     pub const MAXIMIZE: &str = "\u{E922}";
     pub const RESTORE: &str = "\u{E923}";
     pub const CLOSE: &str = "\u{E8BB}";
-    pub const START: &str = "\u{E74A}";
     pub const ROLL: &str = "\u{E72C}";
     pub const MINUS: &str = "\u{E738}";
     pub const PLUS: &str = "\u{E710}";

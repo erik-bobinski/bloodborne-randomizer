@@ -17,10 +17,23 @@ here, not to them, unless the official release has the same problem.
   projectiles you couldn't see. Their effects now come with them.
 - **No more props as enemies.** Characters without combat AI, such as cutscene Queen Yharnam, are never placed.
 - **Adjustable rules** for prices, shops, enemy choices, sizes and effects, which you can save and share.
-- **A desktop app** in [`app/`](app), written in Rust with GPUI.
+- **A desktop app** in [`app/`](app), written in Rust with GPUI. It keeps a list of your seeds and
+  switches between them, or back to the original game, with one click on BBPort.
 
 It is based on standalone release 1.0.1-rc.7 (source `ef63030`), and the original history is kept.
 Compare with commit `5f8b066` to see every change.
+
+## Use it
+
+1. Close Bloodborne and BBPort, then open the app and choose your game and mods folders.
+2. Change any rules you like and press **Randomize**. The new seed is switched on for you in BBPort.
+   With shadPS4, turn it on in BBLauncher's Mod Manager.
+3. Start a new character.
+
+To undo it, open **Your seeds** and press **Play this** next to **Original game**. Your game files and
+saves are never changed.
+
+![The seed list, with the original game at the top](app/docs/seeds.png)
 
 ## What you need
 

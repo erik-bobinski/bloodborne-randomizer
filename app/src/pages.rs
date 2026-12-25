@@ -3,7 +3,7 @@ use gpui::{AnyElement, Context, Div, div, prelude::*, px};
 
 use crate::{
     Page, Randomizer, act,
-    backend::FolderCheck,
+    backend::{FolderCheck, SeedAction},
     model::{Rules, Settings},
     theme,
     widgets::{Handler, Range, button, chip, choices, row, section, stepper, switch},
@@ -31,12 +31,65 @@ fn amount(cx: &Cx, title: &'static str, detail: &'static str, enabled: bool, val
 impl Randomizer {
     pub fn sections(&self, page: Page, cx: &Cx) -> Vec<Div> {
         match page {
+            Page::Seeds => self.seed_list(cx),
             Page::Items => self.items(cx),
             Page::Shops => self.shops(cx),
             Page::Enemies => self.enemies(cx),
             Page::Bosses => self.bosses(cx),
             Page::Folders => self.folders(cx),
         }
+    }
+
+    fn seed_list(&self, cx: &Cx) -> Vec<Div> {
+        let note = |text: &'static str| div().text_size(px(12.)).text_color(theme::muted()).child(text);
+        if self.settings.runtime != "bbport" {
+            return vec![note("shadPS4 seeds are switched on and off in BBLauncher's Mod Manager. To play the original game, turn your seed off there.")];
+        }
+        let Some(library) = &self.library else {
+            return vec![note("Choose your folders on the Folders page. The seeds you make will be listed here.")];
+        };
+        let ready = !self.library_busy && !self.is_running();
+        let choose = |id: usize, active: bool, action: SeedAction| {
+            if active {
+                div().px(px(10.)).py(px(4.)).text_size(px(12.)).text_color(theme::success()).child("Playing this").into_any_element()
+            } else {
+                button(("use", id), "Play this", ready, act(cx, move |this, _, cx| this.seeds(action.clone(), cx))).into_any_element()
+            }
+        };
+        let original = !library.seeds.iter().any(|seed| seed.active);
+        let mut rows = vec![row("Original game", "No randomizer. Your other mods stay as they are.", true, choose(0, original, SeedAction::UseOriginal))];
+        rows.extend(library.seeds.iter().enumerate().map(|(index, seed)| {
+            let name = seed.name.clone();
+            let asked = self.deleting.as_ref() == Some(&seed.name);
+            let detail = if seed.active && seed.off_in_bbport {
+                "Switched off in BBPort. Turn it on under Mods & patches.".to_owned()
+            } else {
+                format!("Made {}", ago(seed.made))
+            };
+            let delete = button(("delete", index), if asked { "Delete for good" } else { "Delete" }, ready, act(cx, move |this, _, cx| {
+                if asked {
+                    this.seeds(SeedAction::Remove(name.clone()), cx);
+                } else {
+                    this.deleting = Some(name.clone());
+                    cx.notify();
+                }
+            })).when(asked, |button| button.text_color(theme::danger()));
+            row(seed.seed.clone(), detail, true, div().flex().items_center().gap(px(8.))
+                .child(delete)
+                .child(choose(index + 1, seed.active, SeedAction::Use(seed.name.clone()))))
+        }));
+        let mut sections = vec![section("", rows)];
+        if !library.conflicts.is_empty() {
+            sections.push(div().text_size(px(12.)).text_color(theme::danger()).child(format!(
+                "{} changes the same files as your seed, so one of them won't work properly. Turn it off in BBPort under Mods & patches.",
+                library.conflicts.join(" and "))));
+        }
+        sections.push(note(if library.seeds.is_empty() {
+            "Pick what to shuffle on the other pages, or keep the defaults, then press Randomize."
+        } else {
+            "Start a new character for each seed. Your saves are never changed, so before you play an older character, switch back to the seed it was made with."
+        }));
+        sections
     }
 
     fn items(&self, cx: &Cx) -> Vec<Div> {
@@ -207,10 +260,22 @@ impl Randomizer {
                     self.checks.as_ref().map(|c| &c.mods), false),
             ]),
             div().text_size(px(12.)).text_color(theme::muted()).child(
-                if port { "Your game files are never changed. Close BBPort before randomizing. It turns new seeds on by itself, so turn older ones off." }
+                if port { "Your game files are never changed. Close BBPort before you randomize or switch seeds." }
                 else { "Your game files are never changed. Turn the new seed on in BBLauncher's Mod Manager when it's ready." }),
         ]
     }
+}
+
+/// How long ago something happened, in everyday words.
+fn ago(seconds: u64) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let (count, unit) = match now.saturating_sub(seconds) {
+        0..60 => return "just now".into(),
+        past @ 60..3600 => (past / 60, "minute"),
+        past @ 3600..86400 => (past / 3600, "hour"),
+        past => (past / 86400, "day"),
+    };
+    format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
 }
 
 fn flip(set: &mut std::collections::BTreeSet<String>, id: &str) {

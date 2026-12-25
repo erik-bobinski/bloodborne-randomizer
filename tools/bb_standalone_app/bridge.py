@@ -1,4 +1,7 @@
-"""Machine-readable commands for a separate front end (``describe``, ``check`` and ``run``).
+"""Machine-readable commands for a separate front end.
+
+``describe`` lists the choices, ``check`` tests the folders, and ``seeds``, ``use`` and ``remove``
+manage the seeds already made for BBPort.
 
 ``run`` writes one JSON event per line: any number of ``log`` events, then exactly one
 ``done``, ``failed`` or ``cancelled``. Writing ``cancel`` to its input, or closing it,
@@ -15,6 +18,7 @@ from typing import Any, Mapping, Sequence
 
 from tools.bb_enhancements.rules import Rules
 
+from .library import Library, require_closed
 from .pipeline import (
     GOAL_LABELS, BOSS_LABELS, CancelToken, RandomizerPipeline, RandomizerRequest, RunCancelled,
     SetupError, describe_mods_folder, explain_failure, new_run_log, prepare_inputs,
@@ -102,7 +106,10 @@ def run(request: RandomizerRequest, package_root: Path, dirs: AppDirs) -> int:
         cancel.cancel()
     threading.Thread(target=listen, name="cancel", daemon=True).start()
     log = new_run_log(dirs, lambda line: emit("log", line=line))
+    bbport = request.runtime == "bbport"
     try:
+        if bbport:
+            require_closed()
         result = RandomizerPipeline(package_root=package_root, dirs=dirs).run(request, log, cancel)
     except RunCancelled:
         emit("cancelled", message="Stopped. Nothing was added to your mods folder.")
@@ -111,9 +118,17 @@ def run(request: RandomizerRequest, package_root: Path, dirs: AppDirs) -> int:
         log(f"FAILED: {type(error).__name__}: {error}")
         emit("failed", message=explain_failure(error), log=str(log.path))
         return 2
+    # The seed just made is the one to play, so older ones make way for it.
+    turned_off, warning = [], None
+    if bbport:
+        try:
+            turned_off = Library(request.mods_folder).use(result.package_name)
+        except (SetupError, OSError) as error:
+            warning = f"Your older seeds couldn't be switched off. {error}"
+            log(warning)
     spoilers = result.overlay_path / "shops-and-quests.json"
     emit("done", seed=result.seed, package=result.package_name, path=str(result.package_path),
-         reused=result.reused_existing, log=str(log.path),
+         reused=result.reused_existing, log=str(log.path), turned_off=turned_off, warning=warning,
          spoilers=str(spoilers) if spoilers.is_file() else None)
     return 0
 
@@ -123,12 +138,23 @@ def main(arguments: Sequence[str], package_root: Path) -> int:
     if command == "describe" and not rest:
         print(json.dumps(describe(), ensure_ascii=True))
         return 0
-    if command not in ("check", "run") or len(rest) != 1:
-        print("usage: describe | check REQUEST.json | run REQUEST.json", file=sys.stderr)
+    expected = {"check": 1, "run": 1, "seeds": 1, "use": 2, "remove": 2}
+    if expected.get(command) != len(rest):
+        print("usage: describe | check REQUEST.json | run REQUEST.json | seeds REQUEST.json | "
+              "use REQUEST.json NAME (or - for the original game) | remove REQUEST.json NAME",
+              file=sys.stderr)
         return 2
     value = json.loads(Path(rest[0]).read_text(encoding="utf-8"))
     if not isinstance(value, dict):
         raise SetupError("The request must be a JSON object.")
+    if command in ("seeds", "use", "remove"):
+        library = Library(value.get("mods_folder", ""))
+        if command == "use":
+            library.use(None if rest[1] == "-" else rest[1])
+        elif command == "remove":
+            library.remove(rest[1])
+        print(json.dumps(library.describe(), ensure_ascii=True))
+        return 0
     if command == "run":
         try:
             request = parse_request(value)

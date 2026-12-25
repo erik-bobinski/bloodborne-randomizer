@@ -48,11 +48,37 @@ pub struct Checks {
     pub mods: FolderCheck,
 }
 
+/// A seed already made for BBPort.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Seed {
+    pub name: String,
+    pub seed: String,
+    pub active: bool,
+    pub off_in_bbport: bool,
+    /// Seconds since 1970.
+    pub made: u64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Library {
+    pub seeds: Vec<Seed>,
+    /// Other mods that change the same files as the active seed.
+    pub conflicts: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+pub enum SeedAction {
+    List,
+    Use(String),
+    UseOriginal,
+    Remove(String),
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "event", rename_all = "lowercase")]
 pub enum Event {
     Log { line: String },
-    Done { package: String, path: PathBuf, reused: bool, spoilers: Option<PathBuf> },
+    Done { path: PathBuf, spoilers: Option<PathBuf>, warning: Option<String> },
     Failed { message: String, log: Option<PathBuf> },
     Cancelled { message: String },
 }
@@ -97,7 +123,8 @@ impl Backend {
             .context("The randomizer couldn't be started")?;
         if !output.status.success() {
             let errors = String::from_utf8_lossy(&output.stderr);
-            bail!("{}", errors.lines().last().unwrap_or("The randomizer stopped unexpectedly"));
+            let reason = errors.lines().last().unwrap_or("The randomizer stopped unexpectedly");
+            bail!("{}", reason.trim_start_matches("Error: "));
         }
         serde_json::from_slice(&output.stdout).context("The randomizer gave an unexpected answer")
     }
@@ -113,6 +140,17 @@ impl Backend {
     pub fn check(&self, request: Vec<u8>) -> Result<Checks> {
         let file = RequestFile::new(&request)?;
         self.ask(&["check", &file.0.to_string_lossy()])
+    }
+
+    pub fn seeds(&self, request: Vec<u8>, action: &SeedAction) -> Result<Library> {
+        let file = RequestFile::new(&request)?;
+        let path = file.0.to_string_lossy();
+        match action {
+            SeedAction::List => self.ask(&["seeds", &path]),
+            SeedAction::Use(name) => self.ask(&["use", &path, name]),
+            SeedAction::UseOriginal => self.ask(&["use", &path, "-"]),
+            SeedAction::Remove(name) => self.ask(&["remove", &path, name]),
+        }
     }
 
     pub fn run(&self, request: Vec<u8>) -> Result<(Run, async_channel::Receiver<Event>)> {
