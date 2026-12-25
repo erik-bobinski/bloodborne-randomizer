@@ -19,8 +19,7 @@ class Rules:
     # Shops and quest gifts
     shuffle_echo_shop: bool = True
     shuffle_insight_shop: bool = True
-    shuffle_quest_gifts: bool = True
-    shuffle_dlc_quest_gifts: bool = True
+    shuffle_quest_gifts: bool = True      # also what one-time enemies and hunters drop
     keep_basic_supplies: bool = True      # Blood Vials and Quicksilver Bullets stay for sale
     return_armor: bool = True             # put back the armor pickups the item plan drops
     extra_pickups: int = 90               # ordinary world pickups mixed into the pool
@@ -30,6 +29,7 @@ class Rules:
     # Enemies
     effects: str = "all"
     effect_budget_mb: int = 24            # animation effects added per area; projectiles always fit
+    keep_snatcher: bool = True            # the Cathedral Ward Snatcher, a way into Yahar'gul
     exclude_idle_enemies: bool = True     # actors with no combat AI (cutscene Queen Yharnam, ...)
     excluded_models: tuple[str, ...] = ()
     max_size_up: int = 1

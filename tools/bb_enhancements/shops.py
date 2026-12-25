@@ -42,13 +42,30 @@ BASIC_ROWS = frozenset({100000, 100001})
 # route past the Cathedral Ward gate.
 FIXED_ROWS = (frozenset({100607, 200000, 200001, 200070})
               | frozenset(range(100008, 100018)) | frozenset(range(200011, 200026)))
-# Gifts a quest or the ending depends on, multiplayer tools, and repeatable healing blood.
-FIXED_GIFTS = frozenset({10000, 10010, 10011, 10030, 10040, 10050, 14000, 17010, 23000, 24075,
-                         28000, 28040, 30000, 32020, 39000})
+# Gifts a quest or a seed's route depends on, multiplayer tools, and repeatable healing blood.
+FIXED_GIFTS = frozenset({10000, 10010, 10011, 10030, 10040, 10050, 14000, 17010, 23000,
+                         28000, 30000, 32020, 39000})
 # The Old Hunters: keys, brain fluid, oath runes, and the Firing Hammer Badge, whose
 # shop stock is unlocked by this gift's own collected flag.
 FIXED_DLC_GIFTS = frozenset({43000, 43010, 43020, 43021, 43030, 43040, 43120, 43130, 43221,
                              43400, 43500, 43800})
+# What one-time enemies other than hunters drop, such as the Wandering Nightmares' blood
+# stones. The enemy randomizer can move or replace these enemies, so nothing unique is ever
+# put here; their own unique items join the pool instead.
+ENEMY_DROPS = frozenset({
+    11800100, 11800110, 11800120, 11800130, 11800140, 11800150, 11800200, 11800210, 11800220,
+    11800300, 11800400, 11800410, 11800520, 11800700, 11800820, 11800900, 11800910, 11800920,
+    11801000, 11801010, 11801030, 11801100, 11801110, 11801120, 11801130, 11801150, 11801160,
+    11801180, 11801200, 11801220, 11801240, 11801260, 11801270, 11801290, 11801300, 11801310,
+    11801320, 11801340, 11801350, 11801360, 11801390, 11900020, 11900040, 11900050, 11900070,
+    11900090, 12702411})
+DLC_ENEMY_DROPS = frozenset({3401700, 3401710, 3401720, 3501700, 3501710, 3501720, 3601000,
+                             3601100, 11703510})
+# Arianna's child can be replaced too, so its gift is limited in the same way.
+CONSUMABLES_ONLY_GIFTS = frozenset({28040})
+CORDS = frozenset({4320, 4321, 4322, 4323})
+# Stands in for a quest's cord, because the seed already places all four itself.
+CORD_REPLACEMENTS = (1500, 1501, 3010, 3020)
 GIFTS = range(10000, 60000)
 DLC_GIFTS = range(43000, 44000)
 INSIGHT_VALUE = 4000                                    # echoes one insight is worth
@@ -68,7 +85,7 @@ class Item:
 
 @dataclass(eq=False)
 class Slot:
-    kind: str                       # "endless", "single", "gift", "repeat", "dlc", "pickup"
+    kind: str                       # "endless", "single", "gift", "repeat", "drop", "pickup"
     where: str
     group: int = 0                  # shop rows sharing an unlock
     row: int = 0
@@ -132,28 +149,39 @@ def shuffle_shops(
                           "Insight shop" if insight else "Echo shop", gate, row))
         pool.append(Item(*key, CONSUMABLES[ident][1] if kind == 3 else 1))
 
+    rng = random.Random(f"{seed}/shops-and-quests-v2")
     covered = {target["item_lot_id"] for placement in plan["placements"]
                for target in placement["award_targets"]}
+    placed = {(placement["reward"]["item_category"], placement["reward"]["item_id"])
+              for placement in plan["placements"]}
+    dlc = bool(plan["options"]["include_dlc"])
     repeat_items: list[Item] = []
-    dlc_items: list[Item] = []
     if rules.shuffle_quest_gifts:
         # Lots sharing a collected flag are alternatives for one gift.
         gifts: dict[tuple[Any, ...], list[tuple[int, int]]] = {}
         for lot in sorted(lots):
-            if lot not in GIFTS or lot in covered or lot in FIXED_GIFTS | FIXED_DLC_GIFTS:
+            drop = lot in ENEMY_DROPS or dlc and lot in DLC_ENEMY_DROPS
+            if (not (drop or lot in GIFTS) or lot in covered or lot in FIXED_GIFTS | FIXED_DLC_GIFTS
+                    or lot in DLC_GIFTS and not dlc):
                 continue
             filled = [slot for slot in range(8) if _lot(source.data, lots[lot], slot).id > 0]
             if len(filled) != 1:
                 continue
             item = _lot(source.data, lots[lot], filled[0])
             flag = struct.unpack_from("<i", source.data, lots[lot] + 128)[0]
-            gifts.setdefault((lot in DLC_GIFTS, flag if flag > 0 else -lot, item), []).append(
+            if item.category == GOODS and item.id in CORDS:
+                if item.key not in placed:
+                    continue
+                spare = rng.choice(CORD_REPLACEMENTS)
+                item = Item(GOODS, spare, CONSUMABLES[spare][1])
+            limited = drop or lot in CONSUMABLES_ONLY_GIFTS
+            gifts.setdefault((limited, flag if flag > 0 else -lot, item), []).append(
                 (lot, filled[0]))
-        for (dlc, flag, item), targets in gifts.items():
-            if dlc:
-                if flag > 0 and rules.shuffle_dlc_quest_gifts:
-                    slots.append(Slot("dlc", "Quest gift", lots=tuple(targets)))
-                    dlc_items.append(item)
+        for (limited, flag, item), targets in gifts.items():
+            if limited:
+                where = "Enemy drop" if targets[0][0] not in GIFTS else "Quest gift"
+                slots.append(Slot("drop", where, lots=tuple(targets)))
+                pool.append(item)
             elif flag < 0 and item.category != WEAPON:
                 # May be handed out more than once, so only consumables trade here.
                 if item.category == GOODS and item.id in CONSUMABLES:
@@ -163,7 +191,6 @@ def shuffle_shops(
                 slots.append(Slot("gift", "Quest gift", lots=tuple(targets)))
                 pool.append(item)
 
-    rng = random.Random(f"{seed}/shops-and-quests-v1")
     needed = set(plan["tracker_logic"]["items"].values())
     locations = {row["key"]: row["name"] for row in plan["tracker_logic"]["locations"].values()}
     weapons, supplies = [], []
@@ -187,8 +214,6 @@ def shuffle_shops(
                    for placement in plan["placements"] for target in placement["award_targets"]
                    if target["source"]["item_category"] == ARMOR
                    and target["item_lot_id"] in vanilla_lots}
-        placed = {(placement["reward"]["item_category"], placement["reward"]["item_id"])
-                  for placement in plan["placements"]}
         armor = [Item(*key) for key in sorted(dropped - have - placed)
                  if key in names and key[1] in known[ARMOR]]
     rng.shuffle(supplies)
@@ -209,10 +234,8 @@ def shuffle_shops(
             if attempt == ATTEMPTS - 1:
                 raise ValueError(
                     "these shop rules leave too few suitable items; mix in more pickups") from None
-    for kind, items in (("repeat", repeat_items), ("dlc", dlc_items)):
-        mixed = items[:]
-        rng.shuffle(mixed)
-        assignment.update(zip([slot for slot in slots if slot.kind == kind], mixed))
+    rng.shuffle(repeat_items)
+    assignment.update(zip([slot for slot in slots if slot.kind == "repeat"], repeat_items))
 
     def echo_price(item: Item) -> int:
         if item.key in prices:
@@ -261,7 +284,7 @@ def shuffle_shops(
     counts = collections.Counter(slot.kind for slot in slots)
     return source.pack(bytes(data)), {
         "counts": {"shop_rows": counts["endless"] + counts["single"],
-                   "quest_gifts": counts["gift"] + counts["repeat"] + counts["dlc"],
+                   "quest_gifts": counts["gift"] + counts["repeat"] + counts["drop"],
                    "pickups": counts["pickup"], "armor_returned": len(armor)},
         "placements": record}
 
@@ -292,6 +315,14 @@ def _assign(slots: list[Slot], pool: list[Item], rng: random.Random, rules: Rule
             item = remaining.pop(rng.choice(choices))
             sold[slot.group].add(item.key)
             result[slot] = item
+    ordinary = [index for index, item in enumerate(remaining)
+                if item.category == GOODS and item.id in CONSUMABLES]
+    drops = [slot for slot in slots if slot.kind == "drop"]
+    if len(ordinary) < len(drops):
+        raise Unsolvable
+    chosen = rng.sample(ordinary, len(drops))
+    result.update(zip(drops, (remaining[index] for index in chosen)))
+    remaining = [item for index, item in enumerate(remaining) if index not in set(chosen)]
     rest = [slot for slot in slots if slot.kind in ("gift", "pickup")]
     if len(rest) != len(remaining):
         raise ValueError("shop shuffle lost track of its items")

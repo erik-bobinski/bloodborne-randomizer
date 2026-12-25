@@ -46,7 +46,7 @@ def apply_enhancements(
         target.write_bytes(packed)
         report["shops"] = shuffled["counts"]
         _write(stage / SPOILER_NAME, {"seed": seed, **shuffled})
-        log("Shuffled {shop_rows} shop items, {quest_gifts} quest gifts and {pickups} pickups; "
+        log("Shuffled {shop_rows} shop items, {quest_gifts} gifts and one-time drops, and {pickups} pickups; "
             "returned {armor_returned} pieces of armor".format(**shuffled["counts"]))
     if enemy_plan is not None and rules.effects != "off":
         report["effects"] = apply_effects(

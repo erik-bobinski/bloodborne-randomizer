@@ -386,6 +386,10 @@ def build_config(
             include_dlc=request.include_dlc,
             full_item_pool=True,
             goal=request.goal,
+            # Darkbeast Paarl and the kidnapping route count like any other area.
+            alternate_hypogean_gaol_routes=request.rules is not None,
+            snatcher_abduction=(request.rules is None or request.rules.keep_snatcher
+                                or not enemies),
         ),
         enemy_options=EnemyOptions(
             enabled=enemies,

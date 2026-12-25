@@ -97,20 +97,12 @@ impl Randomizer {
         let on = settings.randomize_items;
         vec![
             section("", vec![
-                toggle(cx, "Randomize items", "Shuffles pickups, rewards and hunter badges. Every seed can be finished.", true, on, |s| &mut s.randomize_items),
-                toggle(cx, "Include The Old Hunters", "Also shuffles items found in the DLC areas.", on, settings.include_dlc, |s| &mut s.include_dlc),
+                toggle(cx, "Randomize items", "Shuffles pickups, rewards, keys and hunter badges.", true, on, |s| &mut s.randomize_items),
+                toggle(cx, "Include The Old Hunters", "Items and gifts in the DLC areas join in, and you may need to go there. Turn this off if you don't have the DLC.", on, settings.include_dlc, |s| &mut s.include_dlc),
                 toggle(cx, "Keep armor in the world", "Attire can turn up anywhere. When off, those pickups hold consumables.", on, settings.rules.return_armor, |s| &mut s.rules.return_armor),
             ]),
-            section("Ending", vec![row(
-                "Ending to aim for",
-                "Everything this ending needs is guaranteed to be reachable.",
-                on,
-                choices("goal", &[
-                    ("moon_presence", "Childhood's Beginning"),
-                    ("refuse_gehrman", "Yharnam Sunrise"),
-                    ("submit_to_gehrman", "Honoring Wishes"),
-                ], &settings.goal, on, |goal| set(cx, move |s| s.goal = goal.into())),
-            )]),
+            div().text_size(px(12.)).text_color(theme::muted()).child(
+                "Every seed is checked before you get it: each key item can be reached before the gate that needs it, and every ending is possible."),
         ]
     }
 
@@ -132,9 +124,8 @@ impl Randomizer {
                         |mode| set(cx, move |s| s.rules.price_mode = mode.into()))),
                 amount(cx, "Price level", "Applies to every shuffled shop slot.", shops, rules.price_percent, Range { min: 25, max: 500, step: 25, unit: "%" }, |r| &mut r.price_percent),
             ]),
-            section("Quests", vec![
-                toggle(cx, "Shuffle quest gifts", "Changes what characters give you. Items a quest or the ending needs stay put.", on, rules.shuffle_quest_gifts, |s| &mut s.rules.shuffle_quest_gifts),
-                toggle(cx, "Shuffle gifts in The Old Hunters", "These only trade places with each other.", on && rules.shuffle_quest_gifts, rules.shuffle_dlc_quest_gifts, |s| &mut s.rules.shuffle_dlc_quest_gifts),
+            section("Quests and drops", vec![
+                toggle(cx, "Shuffle gifts and one-time drops", "Changes what characters give you, and what hunters and other enemies that never come back drop. Items a quest needs stay put.", on, rules.shuffle_quest_gifts, |s| &mut s.rules.shuffle_quest_gifts),
                 amount(cx, "World pickups to mix in", "Higher numbers spread shop and quest items further across the world.", any, rules.extra_pickups, Range { min: 0, max: 300, step: 10, unit: "" }, |r| &mut r.extra_pickups),
             ]),
         ]
@@ -163,6 +154,9 @@ impl Randomizer {
                 amount(cx, "Extra effects per area", "Memory for glows and flashes. Projectiles are always included.", on && rules.effects == "all", rules.effect_budget_mb, Range { min: 0, max: 64, step: 4, unit: " MB" }, |r| &mut r.effect_budget_mb),
             ]),
         ];
+        sections.push(section("Other", vec![
+            toggle(cx, "Keep the Cathedral Ward Snatcher", "Being killed by it takes you to Yahar'gul early. When off, it can be replaced like any other enemy, and no seed will rely on that route.", on, rules.keep_snatcher, |s| &mut s.rules.keep_snatcher),
+        ]));
         if let Some(catalog) = &self.catalog {
             let query = self.enemy_search.read(cx).text().trim().to_lowercase();
             let found: Vec<_> = catalog.enemies.iter().enumerate()

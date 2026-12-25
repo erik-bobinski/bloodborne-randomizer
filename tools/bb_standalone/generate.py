@@ -27,6 +27,7 @@ class StandaloneOptions:
     questlines_hold_progression: bool = False
     consumable_quantity_bonus: int = 0
     goal: str = "moon_presence"
+    snatcher_abduction: bool = True
 
     def __post_init__(self) -> None:
         if self.goal not in {"submit_to_gehrman", "refuse_gehrman", "moon_presence"}:
@@ -56,6 +57,7 @@ def _world(options: StandaloneOptions):
         GraphProfile(
             include_dlc=options.include_dlc,
             alternate_gaol=options.alternate_hypogean_gaol_routes,
+            snatcher_abduction=options.snatcher_abduction,
             one_time_enemy_checks=options.one_time_enemy_checks,
             # Original event 12401803 grants this logical capability after
             # Amelia's altar memory. It stays out of the physical item pool.

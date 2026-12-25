@@ -809,6 +809,20 @@ def _file_records(root: Path) -> list[dict[str, Any]]:
     ]
 
 
+def _release_snatcher(source: Path, work: Path) -> Path:
+    """Let the planner replace the Cathedral Ward Snatcher it normally keeps.
+
+    Its scripts use the same operations as the three other Snatchers there, which the
+    contracts release already covers. The item plan drops the kidnapping route with it.
+    """
+    record = _read_object(source, "contracts release")
+    sibling = record["releases"]["m24_00_00_00:c2020_0001"]
+    record["releases"]["m24_00_00_00:c2020_0000"] = {**sibling, "entity_ids": [2400360]}
+    target = work / "release_contracts.json"
+    _write_json(target, record)
+    return target
+
+
 def build(
     config: BuildConfig,
     *,
@@ -914,9 +928,11 @@ def build(
                 planner_command.append("--no-winter-lanterns")
             if config.enemy_options.expanded_coverage:
                 for tranche in releases:
-                    planner_command.extend(
-                        ["--release-file", str(RELEASE_ROOT / f"release_{tranche}.json")]
-                    )
+                    release_path = RELEASE_ROOT / f"release_{tranche}.json"
+                    if (tranche == "contracts" and config.rules is not None
+                            and not config.rules.keep_snatcher):
+                        release_path = _release_snatcher(release_path, work)
+                    planner_command.extend(["--release-file", str(release_path)])
             # Boss composition requires a normalized ordinary plan even when
             # the player declines scaling; the boss builder then removes it.
             if config.enemy_options.normalize_scaling or boss:

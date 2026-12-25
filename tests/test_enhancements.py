@@ -218,6 +218,47 @@ class BridgeTests(unittest.TestCase):
             self.assertTrue(fresh.is_dir() and build.is_dir())
 
 
+class GaolRouteTests(unittest.TestCase):
+    """Darkbeast Paarl is always in the seed; the kidnapping only while its Snatcher is kept."""
+
+    HASHES = {"dvdroot_ps4/param/gameparam/gameparam.parambnd.dcx": "0" * 64,
+              "dvdroot_ps4/paramdef/paramdef.paramdefbnd.dcx": "0" * 64}
+
+    def plan(self, seed, **options):
+        from tools.bb_standalone import StandaloneOptions, generate_plan
+
+        return generate_plan(seed, self.HASHES, StandaloneOptions(
+            include_dlc=True, alternate_hypogean_gaol_routes=True, **options))
+
+    def test_the_kidnapping_route_follows_the_snatcher(self):
+        for kept, routes in ((True, {"Cathedral Ward", "Yahar'gul"}), (False, {"Yahar'gul"})):
+            plan = self.plan("GAOL", snatcher_abduction=kept)
+            with self.subTest(kept=kept):
+                self.assertIn("boss_darkbeast_paarl",
+                              {row["location_key"] for row in plan["placements"]})
+                self.assertEqual(routes, {row["from"] for row in plan["tracker_logic"]["entrances"]
+                                          if row["to"] == "Hypogean Gaol"})
+
+    def test_every_cord_is_placed_once_and_every_spot_is_collectable(self):
+        for index in range(12):
+            plan = self.plan(f"CORDS-{index}", snatcher_abduction=index % 2 == 0)
+            cords = sorted(row["reward"]["item_id"] for row in plan["placements"]
+                           if "umbilical_cord" in row["item_key"])
+            self.assertEqual([4320, 4321, 4322, 4323], cords)
+            self.assertEqual(len(plan["placements"]), plan["verification"]["reachable_placements"])
+
+    def test_releasing_the_snatcher_changes_only_its_own_record(self):
+        from tools.build_standalone_randomizer import RELEASE_ROOT, _release_snatcher
+
+        source = RELEASE_ROOT / "release_contracts.json"
+        before = json.loads(source.read_text(encoding="utf-8"))["releases"]
+        with tempfile.TemporaryDirectory() as folder:
+            after = json.loads(_release_snatcher(source, Path(folder)).read_text(
+                encoding="utf-8"))["releases"]
+        self.assertEqual({"m24_00_00_00:c2020_0000"}, set(after) - set(before))
+        self.assertEqual(before, {key: after[key] for key in before})
+
+
 class LibraryTests(unittest.TestCase):
     FIRST, SECOND = "Bloodborne-Standalone-MY-SEED-" + "a" * 12, "Bloodborne-Standalone-OTHER-" + "b" * 12
 

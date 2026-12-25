@@ -59,6 +59,9 @@ class GraphProfile:
     # Standalone seeds leave the password native: original event 12401803
     # grants it after Amelia's altar memory. AP seeds ship it as a pool item.
     native_password: bool = False
+    # False when the Cathedral Ward Snatcher may be replaced by another enemy: the
+    # Gaol is then only reached through Yahar'gul itself.
+    snatcher_abduction: bool = True
 
 
 @dataclass(frozen=True)
@@ -148,6 +151,7 @@ def active_graph(profile: GraphProfile) -> ActiveGraph:
         entrances.extend(
             entrance for entrance in MODEL.entrances
             if entrance.name in ALTERNATE_GAOL_ENTRANCE_NAMES
+            and (profile.snatcher_abduction or entrance.name != "Snatcher abduction")
         )
     locations = tuple(
         location for location in ALL_NETWORK_LOCATIONS

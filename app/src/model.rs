@@ -12,7 +12,6 @@ pub struct Rules {
     pub shuffle_echo_shop: bool,
     pub shuffle_insight_shop: bool,
     pub shuffle_quest_gifts: bool,
-    pub shuffle_dlc_quest_gifts: bool,
     pub keep_basic_supplies: bool,
     pub return_armor: bool,
     pub extra_pickups: i64,
@@ -21,6 +20,7 @@ pub struct Rules {
     pub price_percent: i64,
     pub effects: String,
     pub effect_budget_mb: i64,
+    pub keep_snatcher: bool,
     pub exclude_idle_enemies: bool,
     pub excluded_models: BTreeSet<String>,
     pub max_size_up: i64,
@@ -35,7 +35,6 @@ impl Default for Rules {
             shuffle_echo_shop: true,
             shuffle_insight_shop: true,
             shuffle_quest_gifts: true,
-            shuffle_dlc_quest_gifts: true,
             keep_basic_supplies: true,
             return_armor: true,
             extra_pickups: 90,
@@ -44,6 +43,7 @@ impl Default for Rules {
             price_percent: 100,
             effects: "all".into(),
             effect_budget_mb: 24,
+            keep_snatcher: true,
             exclude_idle_enemies: true,
             excluded_models: BTreeSet::new(),
             max_size_up: 1,
@@ -60,7 +60,6 @@ pub struct Settings {
     pub game_folder: String,
     pub mods_folder: String,
     pub runtime: String,
-    pub goal: String,
     pub include_dlc: bool,
     pub randomize_items: bool,
     pub randomize_enemies: bool,
@@ -77,8 +76,7 @@ impl Default for Settings {
             game_folder: String::new(),
             mods_folder: String::new(),
             runtime: "bbport".into(),
-            goal: "moon_presence".into(),
-            include_dlc: false,
+            include_dlc: true,
             randomize_items: true,
             randomize_enemies: true,
             randomize_bosses: false,
@@ -121,8 +119,18 @@ impl Settings {
     pub fn load() -> Self {
         std::fs::read(Self::path())
             .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .and_then(|bytes| Self::parse(&bytes))
             .unwrap_or_default()
+    }
+
+    /// Read saved settings, dropping rules this version no longer has instead of losing the rest.
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let mut saved: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let known = serde_json::to_value(Rules::default()).ok()?;
+        if let Some(rules) = saved.get_mut("rules").and_then(|rules| rules.as_object_mut()) {
+            rules.retain(|name, _| known.get(name).is_some());
+        }
+        serde_json::from_value(saved).ok()
     }
 
     pub fn save(&self) -> Result<()> {
@@ -152,7 +160,7 @@ impl Settings {
                 parts.push("shops");
             }
             if self.rules.shuffle_quest_gifts {
-                parts.push("quest gifts");
+                parts.push("gifts");
             }
         }
         if self.randomize_enemies {
@@ -213,6 +221,14 @@ mod tests {
     }
 
     #[test]
+    fn settings_survive_rules_that_were_removed() {
+        let saved = br#"{"game_folder":"G","goal":"old","rules":{"gone":true,"price_percent":50}}"#;
+        let settings = Settings::parse(saved).unwrap();
+        assert_eq!((settings.game_folder.as_str(), settings.rules.price_percent), ("G", 50));
+        assert!(settings.include_dlc);
+    }
+
+    #[test]
     fn seeds_have_the_expected_shape() {
         let seed = roll_seed();
         assert_eq!((seed.len(), seed.as_bytes()[5]), (11, b'-'));
@@ -222,7 +238,7 @@ mod tests {
     #[test]
     fn summary_reads_as_a_sentence() {
         let mut settings = Settings::default();
-        assert_eq!(settings.summary(), "Randomizes items, shops, quest gifts and enemies");
+        assert_eq!(settings.summary(), "Randomizes items, shops, gifts and enemies");
         settings.randomize_items = false;
         assert_eq!(settings.summary(), "Randomizes enemies");
     }
