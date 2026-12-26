@@ -13,7 +13,7 @@ from .effects import apply_effects
 from .rules import Rules
 from .shops import GOODS, item_names, shuffle_shops
 from .spots import apply_spots, unify_team
-from .starters import offer_random_starters
+from .starters import dress_origins, offer_weapons, open_menus
 from .wanderers import give_drops
 
 REPORT_NAME = "enhancements-report.json"
@@ -57,15 +57,22 @@ def apply_enhancements(
         spoilers = {"seed": seed, **shuffled}
         log("Shuffled {shop_rows} shop items, {quest_gifts} gifts and one-time drops, and {pickups} pickups; "
             "returned {armor_returned} pieces of armor".format(**shuffled["counts"]))
-    if item_plan is not None and rules.random_starting_weapons:
+    offers = None
+    if item_plan is not None and (rules.random_starting_weapons or rules.random_starting_clothes):
         if item_text is None:
-            raise ValueError("shuffling starting weapons requires the game's English item names")
-        packed, offers = offer_random_starters(
-            target.read_bytes(), item_text.read_bytes(), seed, bool(item_plan["options"]["include_dlc"]))
-        target.write_bytes(packed)
+            raise ValueError("a random start requires the game's English item names")
+        dlc, text, start = bool(item_plan["options"]["include_dlc"]), item_text.read_bytes(), []
+        if rules.random_starting_weapons:
+            packed, offers, start = offer_weapons(
+                target.read_bytes(), text, seed, dlc, rules.usable_starting_weapons)
+            target.write_bytes(packed)
+        if rules.random_starting_clothes:
+            packed, clothes = dress_origins(target.read_bytes(), text, seed, dlc)
+            target.write_bytes(packed)
+            start = start + clothes
         spoilers = spoilers or {"seed": seed, "counts": {}, "placements": []}
-        spoilers["placements"] = offers + spoilers["placements"]
-        log("Starting weapons: " + ", ".join(offer["item"] for offer in offers))
+        spoilers["placements"] = start + spoilers["placements"]
+        log("Gave every origin a start of its own")
     if enemy_plan is not None:
         removed = rules.no_winter_lanterns
         if enemy_plan["options"]["no_winter_lanterns"] is not removed:
@@ -104,6 +111,8 @@ def apply_enhancements(
     if boss_plan is not None:
         report["arena_ground"] = apply_arena_ground(stage, boss_plan)
         report["curtains"] = draw_curtains(stage, boss_plan)
+    if offers is not None:
+        open_menus(stage, spot_events, offers)
     after = _hashes(stage)
     report["files"] = [{"path": path, "sha256_before": before.get(path), "sha256": digest,
                         "size": (stage / path).stat().st_size}

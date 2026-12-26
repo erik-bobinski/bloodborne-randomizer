@@ -464,32 +464,62 @@ class RealShopTests(unittest.TestCase):
                 self.assertLessEqual(max(by_stage[shops.EARLY]), 10000)
         self.assertEqual(stock["souls"], stock["item"])     # prices never change what is sold
 
-    def test_starting_weapons_suit_every_new_character(self):
-        from tools.bb_enhancements.starters import EVERYONE_HAS, OFFERS, offer_random_starters
+    def starts(self, seed, dlc, usable_only):
+        from tools.bb_enhancements import starters
 
         root = Path(os.environ["BB_TEST_GAME_ROOT"])
         source = (root / "param/gameparam/gameparam.parambnd.dcx").read_bytes()
         text = next(root.glob("msg/eng*/item.msgbnd.dcx")).read_bytes()
-        old = Dcx.read(source).data
-        weapons = param_rows(Bnd4(old), old, "EquipParamWeapon.param", 316)
-        shop = param_rows(Bnd4(old), old, "ShopLineupParam.param", 32)
-        for base, old_hunters in OFFERS.values():
-            self.assertLessEqual({*base, *old_hunters}, set(weapons))
-        for seed in range(12):
-            packed, record = offer_random_starters(source, text, str(seed), dlc=seed % 2 == 0)
-            data = Dcx.read(packed).data
-            offered = [struct.unpack_from("<i", data, shop[row["shop_row"]])[0] for row in record]
-            self.assertEqual(len(set(offered)), 5)
-            for weapon in offered:
-                self.assertTrue(seed % 2 == 0 or weapon < 23_000_000)
-                for level in range(11):
-                    at = weapons[weapon + 100 * level] + 237
-                    needs = tuple(data[at:at + 4])
-                    self.assertEqual(needs, tuple(map(min, needs, EVERYONE_HAS)))
-            def others(table):
-                return {row: table[at + 237:at + 241] for row, at in weapons.items()
-                        if row // 10000 * 10000 not in offered}
-            self.assertEqual(others(data), others(old))
+        pack = Dcx.pack
+        with patch.object(Dcx, "pack", lambda archive, data: pack(archive, data, 1)):    # faster
+            packed, offers, _record = starters.offer_weapons(source, text, seed, dlc, usable_only)
+            dressed, _record = starters.dress_origins(packed, text, seed, dlc)
+        return Dcx.read(source).data, Dcx.read(dressed).data, offers
+
+    def test_every_origin_is_offered_weapons_it_can_use(self):
+        from tools.bb_enhancements import starters
+
+        beyond = 0
+        for seed in range(4):
+            dlc, usable_only = seed % 2 == 0, seed < 2
+            old, new, offers = self.starts(str(seed), dlc, usable_only)
+            weapons = param_rows(Bnd4(new), new, "EquipParamWeapon.param", 316)
+            before = param_rows(Bnd4(old), old, "EquipParamWeapon.param", 316)
+            self.assertEqual({row: new[at:at + 316] for row, at in weapons.items()},
+                             {row: old[at:at + 316] for row, at in before.items()})
+            shop = param_rows(Bnd4(new), new, "ShopLineupParam.param", 32)
+            origins = param_rows(Bnd4(new), new, "CharaInitParam.param", 300)
+            for number, mine in enumerate(offers.seen):
+                self.assertEqual((len(set(mine)), sum(row < 2010 for row in mine)), (5, 3))
+                self.assertLessEqual(set(mine), {*range(2000, 2020)})
+                has = new[origins[2000 + number] + 197:origins[2000 + number] + 201]
+                for row in mine:
+                    weapon, _price, _m, sold, gate = struct.unpack_from("<5i", new, shop[row])
+                    self.assertEqual((weapon, gate), (offers.rows[row], starters.MENU_FLAGS + row - 2000))
+                    # Taking any of them sends the messengers away, as in the original game.
+                    self.assertIn(sold, range(72101000, 72101003) if row < 2010 else (72101010, 72101011))
+                    self.assertTrue(dlc or weapon < 23_000_000)
+                    needs = new[weapons[weapon] + 237:weapons[weapon] + 241]
+                    fits = tuple(needs) == tuple(map(min, needs, has))
+                    self.assertTrue(fits or not usable_only)
+                    beyond += not fits
+        self.assertGreater(beyond, 0)
+
+    def test_every_origin_wakes_up_in_its_own_clothes(self):
+        from tools.bb_enhancements import starters
+
+        for seed in range(2):
+            old, new, _offers = self.starts(str(seed), seed % 2 == 0, True)
+            armor = param_rows(Bnd4(new), new, "EquipParamProtector.param", 268)
+            origins = param_rows(Bnd4(new), new, "CharaInitParam.param", 300)
+            everyone = []
+            for number in range(9):
+                clothes = struct.unpack_from("<4i", new, origins[2000 + number] + 32)
+                self.assertEqual([piece // 1000 % 10 for piece in clothes], [0, 1, 2, 3])
+                self.assertLessEqual(set(clothes), set(armor))
+                self.assertTrue(seed % 2 == 0 or max(clothes) < 330_000)
+                everyone += clothes
+            self.assertEqual(len(set(everyone)), 36)        # no two origins share a piece
 
 
 class LibraryTests(unittest.TestCase):

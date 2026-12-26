@@ -29,6 +29,7 @@ from tools.bb_standalone import StandaloneOptions, generate_plan
 from tools.bb_enhancements.apply import apply_enhancements
 from tools.bb_enhancements.rules import Rules, is_enemy
 from tools.bb_enhancements.spots import SPOTS_FILE
+from tools.bb_enhancements.starters import DREAM
 from tools.bb_standalone.catalog import CATALOG_PATH
 from tools.bb_standalone.schema import GAMEPARAM_PATH, PARAMDEF_PATH
 from tools.bb_enemizer.boss_sources import chalice_requirements, resolve_chalice_maps
@@ -176,6 +177,10 @@ class BuildConfig:
     @property
     def shuffles_shops(self) -> bool:
         return self.rules is not None and self.randomize_items and self.rules.uses_item_names
+
+    @property
+    def offers_weapons(self) -> bool:
+        return self.rules is not None and self.randomize_items and self.rules.random_starting_weapons
 
     @property
     def delivers_effects(self) -> bool:
@@ -418,6 +423,8 @@ def _snapshot(config: BuildConfig) -> tuple[dict[str, str], dict[Path, str]]:
                       for name, path in config.effect_characters.items()})
         extra.update({f"{EVENT_ROOT.as_posix()}/{name}": path
                       for name, path in config.spot_events.items()})
+    elif config.offers_weapons:
+        extra[f"{EVENT_ROOT.as_posix()}/{DREAM}"] = config.spot_events[DREAM]
     for logical, path in sorted(extra.items()):
         digest = physical.get(path) or _hash_file(path)
         if source_hashes.setdefault(logical, digest) != digest:
@@ -461,6 +468,10 @@ def _validate(config: BuildConfig) -> None:
         for path in (*config.effect_banks.values(), *config.effect_characters.values(),
                      *config.spot_events.values()):
             _regular_file(path, "effect or event source")
+    if config.offers_weapons:
+        if DREAM not in config.spot_events:
+            raise ValueError("random starting weapons require the Hunter's Dream's event script")
+        _regular_file(config.spot_events[DREAM], "event source")
     if config.output.exists() or config.output.is_symlink():
         raise ValueError(f"refusing to overwrite existing output: {config.output}")
     for source in (config.gameparam, config.paramdef):

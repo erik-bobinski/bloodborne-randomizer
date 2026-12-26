@@ -77,6 +77,7 @@ def make_game(root: Path, *, split: bool = True, enemies: bool = True,
     write(dvd / GAMEPARAM, b"base gameparam")
     write(dvd / PARAMDEF, b"base paramdef")
     write(dvd / "msg/engus/item.msgbnd.dcx", b"base item names")
+    write(dvd / "event/m21_00_00_00.emevd.dcx", b"base event 21")
     if enemies:
         write(dvd / "map/MapStudio/m21_00_00_00.msb.dcx", b"base map 21")
         write(dvd / "map/MapStudio/m22_00_00_00.msb.dcx", b"base map 22")

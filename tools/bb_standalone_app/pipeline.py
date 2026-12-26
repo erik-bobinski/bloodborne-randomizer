@@ -95,6 +95,10 @@ class RandomizerRequest:
         return self.rules is not None and self.randomize_items and self.rules.uses_item_names
 
     @property
+    def offers_weapons(self) -> bool:
+        return self.rules is not None and self.randomize_items and self.rules.random_starting_weapons
+
+    @property
     def delivers_effects(self) -> bool:
         return self.rules is not None and self.randomize_enemies
 
@@ -198,7 +202,8 @@ def prepare_inputs(
         expanded_coverage=request.randomize_enemies,
         shuffle_bosses=request.shuffle_bosses, boss_pool=pool, boss_selection=selection,
         no_winter_lanterns=request.no_winter_lanterns, supplied=supplied,
-        shuffle_shops=request.shuffles_shops, enemy_effects=request.delivers_effects)
+        shuffle_shops=request.shuffles_shops, enemy_effects=request.delivers_effects,
+        dream_script=request.offers_weapons)
     tools = package_root / "tools"
     bundled = [] if item_writer is not None or not request.randomize_items else [tools / ITEM_WRITER_NAME]
     if (request.randomize_enemies or request.randomize_bosses) and enemy_writer is None:
@@ -322,7 +327,8 @@ def describe_game_folder(settings: AppSettings) -> str:
             shuffle_bosses=bosses, boss_pool=pool, boss_selection=selection,
             no_winter_lanterns=enemies and settings.no_winter_lanterns,
             shuffle_shops=settings.randomize_items and settings.rules().uses_item_names,
-            enemy_effects=enemies)
+            enemy_effects=enemies,
+            dream_script=settings.randomize_items and settings.rules().random_starting_weapons)
     except MissingGameFiles as error:
         count = len(error.missing)
         raise SetupError(
@@ -349,7 +355,7 @@ def describe_mods_folder(selected: str, runtime: str = "shadps4") -> tuple[Path,
 
 
 def _override(request: RandomizerRequest, folder: Path | None, suffix: str) -> dict[str, Path]:
-    if folder is None or not request.delivers_effects:
+    if folder is None or not (request.delivers_effects or request.offers_weapons):
         return {}
     return {path.name: path for path in sorted(folder.glob(f"*{suffix}")) if path.is_file()}
 

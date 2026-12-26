@@ -33,6 +33,7 @@ BUILD_RECEIPT_FORMAT = "bb-standalone-build-receipt-v1"
 EXPORT_RECEIPT_FORMAT = "bb-standalone-bblauncher-export-v1"
 GAMEPARAM_PATH = "dvdroot_ps4/param/gameparam/gameparam.parambnd.dcx"
 WAKEUP_EVENT_PATH = "dvdroot_ps4/event/m24_01_00_00.emevd.dcx"
+DREAM_EVENT_PATH = "dvdroot_ps4/event/m21_00_00_00.emevd.dcx"    # the first weapons' menus
 BOSS_REPORT_NAME = "boss-encounters-report.json"
 BOSS_PLAN_NAME = "bb-enemizer-plan.json"
 BOSS_AI_REPORT_PATH = "dvdroot_ps4/script.json"
@@ -271,7 +272,7 @@ def _is_native_payload_path(relative: str, *, bosses: bool = False,
     Boss builds additionally carry the reviewed boss writer's map event files
     and effect banks, with the exact names the AP launcher's ingress accepts.
     """
-    if relative in (GAMEPARAM_PATH, WAKEUP_EVENT_PATH):
+    if relative in (GAMEPARAM_PATH, WAKEUP_EVENT_PATH, DREAM_EVENT_PATH):
         return True
     if effects and relative == ANIMATIONS:
         return True
@@ -416,6 +417,8 @@ def validate_overlay(path: Path | str) -> ValidatedOverlay:
     elif WAKEUP_EVENT_PATH in by_name or wakeup is not None:
         raise ValueError("standalone wakeup event has no planned fallback")
 
+    if (DREAM_EVENT_PATH in by_name and DREAM_EVENT_PATH not in enhanced and bosses is None):
+        raise ValueError("standalone build carries an unexplained Hunter's Dream script")
     game_records = tuple(
         record for record in records if record.path.startswith("dvdroot_ps4/")
     )

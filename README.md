@@ -10,11 +10,12 @@ file writers are their work.
 
 - **Shops, character gifts and one-time enemy drops** are shuffled together with ordinary pickups.
   Hunter badges still unlock stock.
-- **Random starting weapons.** The messengers in the Hunter's Dream offer three random trick weapons and
-  two random guns that any new character can use.
+- **A different start for every origin.** Each one wakes up in a random mix of clothes, and the messengers
+  in the Hunter's Dream offer it three random trick weapons and two random guns it has the stats for. You can
+  also allow any weapon. The idea comes from [HotPocketRemix's Dark Souls Item
+  Randomizer](https://github.com/HotPocketRemix/DarkSoulsItemRandomizer).
 - **Dark Souls style prices.** What a shop slot costs depends on how early or late it opens, not on what it
-  sells. The idea comes from [HotPocketRemix's Dark Souls Item
-  Randomizer](https://github.com/HotPocketRemix/DarkSoulsItemRandomizer). Other price rules are a click away.
+  sells, as in the same randomizer. Other price rules are a click away.
 - **Wandering Nightmares always drop something**, wherever they end up: one random item each, once.
 - **No early hints.** A moved boss's stage effects, such as the Living Failures' starry sky, wait for its
   fight to start.

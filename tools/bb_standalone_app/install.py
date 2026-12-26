@@ -37,6 +37,7 @@ MAP_DIR = "map/MapStudio"
 SCRIPT_DIR = "script"
 WAKEUP_EVENT = "event/m24_01_00_00.emevd.dcx"
 COMMON_EVENT = "common.emevd.dcx"
+DREAM_EVENT = "m21_00_00_00.emevd.dcx"      # the first weapons' menus
 EVENT_DIR = "event"
 SFX_DIR = "sfx"
 CHARACTER_DIR = "chr"
@@ -311,7 +312,7 @@ def check_game_inputs(
     shuffle_bosses: bool = False, boss_pool: str = "reviewed",
     no_winter_lanterns: bool = False, supplied: Collection[str] = (),
     boss_selection: Collection[str] = (),
-    shuffle_shops: bool = False, enemy_effects: bool = False,
+    shuffle_shops: bool = False, enemy_effects: bool = False, dream_script: bool = False,
 ) -> GameInputs:
     """Confirm every original file the selected options need is present.
 
@@ -368,6 +369,12 @@ def check_game_inputs(
             extras["spot_events"] = _named_files(folders, EVENT_DIR, ".emevd.dcx", EVENT_NAME)
             if COMMON_EVENT not in extras["spot_events"]:
                 missing.append(f"{DVDROOT}/{EVENT_DIR}/*.emevd.dcx")
+    elif dream_script and "events" not in supplied:
+        dream = folders.find_file(f"{EVENT_DIR}/{DREAM_EVENT}")
+        if dream is None:
+            missing.append(f"{DVDROOT}/{EVENT_DIR}/{DREAM_EVENT}")
+        else:
+            extras["spot_events"] = {DREAM_EVENT: dream}
     if missing:
         raise MissingGameFiles(
             "The game folder is missing files the randomizer needs:\n  "

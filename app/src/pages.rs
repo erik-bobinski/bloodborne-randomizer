@@ -120,7 +120,9 @@ impl Randomizer {
             section("", vec![
                 toggle(cx, "Randomize items", "Shuffles pickups, rewards, keys and hunter badges.", true, on, |s| &mut s.randomize_items),
                 toggle(cx, "Include The Old Hunters", "Items and gifts in the DLC areas join in, and you may need to go there. Turn this off if you don't have the DLC.", on, settings.include_dlc, |s| &mut s.include_dlc),
-                toggle(cx, "Random starting weapons", "The messengers in the Hunter's Dream offer three random trick weapons and two random guns on your first visit. Any new character can use them.", on, settings.rules.random_starting_weapons, |s| &mut s.rules.random_starting_weapons),
+                toggle(cx, "Random starting weapons", "On your first visit to the Hunter's Dream, the messengers offer three random trick weapons and two random guns. Each origin gets its own.", on, settings.rules.random_starting_weapons, |s| &mut s.rules.random_starting_weapons),
+                toggle(cx, "Only weapons you can use", "The offers fit the stats your origin starts with. When off, any weapon can show up, even one you need to level up for.", on && settings.rules.random_starting_weapons, settings.rules.usable_starting_weapons, |s| &mut s.rules.usable_starting_weapons),
+                toggle(cx, "Random starting clothes", "Each origin starts in its own mix of clothes. Every piece is picked separately, from everything you can wear in the game. You'll see it once you wake up.", on, settings.rules.random_starting_clothes, |s| &mut s.rules.random_starting_clothes),
                 toggle(cx, "Keep armor in the world", "Attire can turn up anywhere. When off, those pickups hold consumables.", on, settings.rules.return_armor, |s| &mut s.rules.return_armor),
             ]),
             note("Every seed is checked before you get it: each key item can be reached before the gate that needs it, and every ending is possible."),

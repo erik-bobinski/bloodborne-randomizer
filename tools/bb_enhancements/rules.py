@@ -30,6 +30,8 @@ class Rules:
     shuffle_insight_shop: bool = True
     shuffle_chalice_shops: bool = True    # the messengers and Patches in the Chalice Dungeons
     random_starting_weapons: bool = True  # what the messengers in the Hunter's Dream offer first
+    usable_starting_weapons: bool = True  # only offer what the origin has the stats for
+    random_starting_clothes: bool = True  # every origin wakes up in clothes of its own
     shuffle_quest_gifts: bool = True      # also what one-time enemies and hunters drop
     keep_basic_supplies: bool = True      # Blood Vials and Quicksilver Bullets stay for sale
     return_armor: bool = True             # put back the armor pickups the item plan drops
@@ -72,7 +74,7 @@ class Rules:
 
     @property
     def uses_item_names(self) -> bool:
-        return self.any_shuffle or self.random_starting_weapons
+        return self.any_shuffle or self.random_starting_weapons or self.random_starting_clothes
 
     def record(self) -> dict[str, Any]:
         return {**asdict(self), "excluded_models": list(self.excluded_models)}
