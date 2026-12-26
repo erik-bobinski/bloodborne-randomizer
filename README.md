@@ -1,16 +1,12 @@
-# Bloodborne Randomizer (fork)
+# Bloodborne Item/Enemy Randomizer
 
 **This is a fork of [Peliarch's Bloodborne randomizer](https://git.peliarch.ca/alaric/bb-archipelago-public) by 4laric.**
 The item, enemy and boss randomizers, the logic that keeps seeds finishable, and the native
-file writers are their work. Get the official release from [peliarch.ca](https://peliarch.ca/downloads)
-or [Nexus Mods](https://www.nexusmods.com/bloodborne/mods/582).
-
-This fork is unofficial and isn't endorsed by the original author. Please report problems with it
-here, not to them, unless the official release has the same problem.
-
-![Choosing which enemies can appear](app/docs/enemies.png)
+file writers are their work.
 
 ## What this fork adds
+
+![Choosing which enemies can appear](app/docs/enemies.png)
 
 - **Shops, character gifts and one-time enemy drops** are shuffled together with ordinary pickups.
   Hunter badges still unlock stock.
