@@ -163,6 +163,8 @@ def main(arguments: Sequence[str], package_root: Path) -> int:
             library.use(None if rest[1] == "-" else rest[1])
         elif command == "remove":
             library.remove(rest[1])
+        else:
+            library.match_patch()       # a seed that is on gets this version's fixes as the app opens
         print(json.dumps(library.describe(), ensure_ascii=True))
         return 0
     if command == "run":

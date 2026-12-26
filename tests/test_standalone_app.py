@@ -641,7 +641,7 @@ class PipelineTests(AppFixture):
     def test_builds_exports_inactive_and_verifies_with_receipt_outside_bblauncher(self):
         result = self.run_pipeline(randomize_enemies=True)
         self.assertEqual(self.mods, result.package_path.parent)
-        self.assertTrue(result.package_name.startswith("Bloodborne-Standalone-Moon-1-"))
+        self.assertTrue(result.package_name.startswith("Bloodborne-Randomizer-Moon-1-"))
         self.assertEqual(self.dirs.receipts, result.receipt_path.parent)
         self.assertEqual(self.dirs.overlays, result.overlay_path.parent)
         self.assertFalse(result.reused_existing)

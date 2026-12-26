@@ -12,7 +12,7 @@ from .curtain import draw_curtains
 from .effects import apply_effects
 from .rules import Rules
 from .shops import GOODS, item_names, shuffle_shops
-from .spots import apply_spots, unify_team
+from .spots import apply_spots, ready_to_move
 from .starters import dress_origins, offer_weapons, open_menus
 from .wanderers import give_drops
 
@@ -93,7 +93,9 @@ def apply_enhancements(
         report["effects"] = apply_effects(
             plan=enemy_plan, gameparam=lanterns.patch_attacks(gameparam.read_bytes(), frenzy),
             sfx=sfx, characters=characters, stage=stage, log=log)
-        target.write_bytes(unify_team(target.read_bytes(), enemy_plan))
+        # Adding bosses to the plan numbers the scaled copies anew.
+        final = enemy_plan if boss_plan is None else boss_plan
+        target.write_bytes(ready_to_move(target.read_bytes(), final["scaling"]))
         report["spots"] = apply_spots(stage, spot_events, enemy_plan)
         log("Adapted the scripts of {} enemy spots".format(
             sum(row["spots"] for row in report["spots"].values())))

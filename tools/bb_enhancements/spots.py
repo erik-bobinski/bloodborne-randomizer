@@ -26,6 +26,10 @@ SPOTS_FILE = Path(__file__).with_name("spots.json")
 EVENT_ROOT = "dvdroot_ps4/event"
 COMMON = "common.emevd.dcx"
 NPC_ROW, NPC_TEAM, ORDINARY_TEAM = 388, 303, 23
+NPC_NEVER_SCALED = (0, 4, 8, 280)    # variation, resistances and textures: a copy has its source's
+NPC_TEXTURES = 282      # the number of a character file with textures only, 65535 for none
+BEAST_PATIENT_TEXTURES = 1099
+UNNAMED_TEXTURES = (100060, 205230)
 
 # Instruction -> offset of the character it directs.
 DIRECTIONS: dict[Key, int] = {
@@ -67,22 +71,34 @@ EACH_PLAYER: Key = (2000, 2)    # with 0: co-op leaves the event to each player'
 WAIT_SECONDS: Key = (1001, 0)
 
 
-def unify_team(gameparam: bytes, enemy_plan: Mapping[str, Any]) -> bytes:
-    """Put the newcomers on the ordinary enemies' team.
+def ready_to_move(gameparam: bytes, scaling: Mapping[str, Any]) -> bytes:
+    """What some enemies need to stand anywhere, in their rows and the scaled copies ``scaling`` lists.
 
-    Boars and the beasts of the Hunter's Nightmare belong to teams of their own and would fight
-    whatever they are placed next to. The planner's scaled copies of their rows change as well.
+    - Boars and the beasts of the Hunter's Nightmare belong to teams of their own and would fight
+      whatever they are placed next to: they join the ordinary enemies' team.
+    - Two kinds of Beast Patient do not name the file their textures are in. At home others of
+      their kind load it; elsewhere they were black.
     """
     newcomers = json.loads(SPOTS_FILE.read_text(encoding="utf-8"))["newcomers"]
-    ours = {int(key.split(":")[1]) for key in newcomers}
-    copies = {change["cloned_npc_param_id"] for change in enemy_plan["scaling"]["changes"]
-              if change["source_npc_param_id"] in ours}
     archive = Dcx.read(gameparam)
     data = bytearray(archive.data)
     rows = param_rows(Bnd4(archive.data), archive.data, "NpcParam.param", NPC_ROW)
-    for row in ours | copies:
-        if row in rows:
-            data[rows[row] + NPC_TEAM] = ORDINARY_TEAM
+
+    def with_copies(ours: set[int]) -> list[int]:
+        found = {row: rows[row] for row in ours if row in rows}
+        for change in scaling["changes"]:
+            row, source = change["cloned_npc_param_id"], change["source_npc_param_id"]
+            if source in ours:
+                if row not in rows or any(archive.data[rows[row] + at:rows[row] + at + 4]
+                                          != archive.data[rows[source] + at:rows[source] + at + 4]
+                                          for at in NPC_NEVER_SCALED):
+                    raise ValueError(f"NpcParam {row} is not the copy of {source} the plan says it is")
+                found[row] = rows[row]
+        return list(found.values())
+    for offset in with_copies({int(key.split(":")[1]) for key in newcomers}):
+        data[offset + NPC_TEAM] = ORDINARY_TEAM
+    for offset in with_copies(set(UNNAMED_TEXTURES)):
+        struct.pack_into("<H", data, offset + NPC_TEXTURES, BEAST_PATIENT_TEXTURES)
     return archive.pack(bytes(data))
 
 

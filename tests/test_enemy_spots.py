@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import struct
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ from tools.bb_enemizer.route_repairs import repair_route
 from tools.bb_enhancements import spots
 from tools.bb_enhancements.arena_ground import LIFT, OFFSTAGE, ground, load_floors
 from tools.bb_enhancements.events import Event, Instruction, Parameter, Script
+from tools.bb_enhancements.formats import Bnd4, Dcx, param_rows
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -124,6 +126,36 @@ class FreedSpotTests(unittest.TestCase):
             self.assertIn(key, tags)
             self.assertIn(key.split(":")[0], roster["enemies"])
         self.assertNotIn("m24_00_00_00:c2020_0000", document["spots"])
+
+
+@unittest.skipUnless(os.environ.get("BB_TEST_GAME_ROOT"), "needs BB_TEST_GAME_ROOT, a 1.09 dvdroot_ps4")
+class RealEnemyTests(unittest.TestCase):
+    def test_the_beast_patients_name_the_file_their_textures_are_in(self):
+        root = Path(os.environ["BB_TEST_GAME_ROOT"])
+        archive = Dcx.read((root / "param/gameparam/gameparam.parambnd.dcx").read_bytes())
+        rows = param_rows(Bnd4(archive.data), archive.data, "NpcParam.param", spots.NPC_ROW)
+        # 109000 stands in for the planner's scaled copy of the first one.
+        before, copy = bytearray(archive.data), rows[100060]
+        before[rows[109000]:rows[109000] + spots.NPC_ROW] = archive.data[copy:copy + spots.NPC_ROW]
+        packed = archive.pack(bytes(before))
+
+        def scaling(clone):
+            return {"changes": [{"source_npc_param_id": 100060, "cloned_npc_param_id": clone}]}
+        after = Dcx.read(spots.ready_to_move(packed, scaling(109000))).data
+        with self.assertRaisesRegex(ValueError, "109010 is not the copy of 100060"):
+            spots.ready_to_move(packed, scaling(109010))        # a list from before the rows were renumbered
+        for row in (100060, 205230, 109000):
+            self.assertEqual((65535, 1099), tuple(struct.unpack_from(
+                "<H", data, rows[row] + spots.NPC_TEXTURES)[0] for data in (before, after)))
+        allowed = {offset + at for offset in rows.values()
+                   for at in (spots.NPC_TEXTURES, spots.NPC_TEXTURES + 1, spots.NPC_TEAM)}
+        self.assertEqual(len(before), len(after))
+        self.assertLessEqual({at for at in range(len(after)) if before[at] != after[at]}, allowed)
+
+        def files(name):
+            return {entry.name for entry in Bnd4(Dcx.read((root / "chr" / name).read_bytes()).data).entries}
+        self.assertNotIn("c1090.tpf", files("c1090.chrbnd.dcx"))
+        self.assertIn("c1099.tpf", files("c1099.chrbnd.dcx"))
 
 
 class ArenaGroundTests(unittest.TestCase):

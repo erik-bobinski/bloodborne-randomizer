@@ -32,9 +32,10 @@ RESOURCE = re.compile(r"s(\d+)(?:_[a-z])?\.(?:tpf|flver|anibnd)\Z")
 MIN_ANIMATION_EFFECT = 100_000
 MIN_CHILD_EFFECT = 100_000
 MIN_RESOURCE = 10
-# Animation effects added to one area. Builds have needed at most 23 MB, so this only guards the
-# game's memory; projectiles are always added.
-ANIMATION_LIMIT = 64_000_000
+# Animation effects added to one area. Builds have needed at most 23 MB; with this limit a bank still
+# fits the 96 MiB the game can unpack a file into (see PATCH in bb_standalone_app/library.py).
+# Projectiles are always added.
+ANIMATION_LIMIT = 40_000_000
 WORKERS = 4
 
 

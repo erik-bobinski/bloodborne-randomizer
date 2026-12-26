@@ -21,10 +21,16 @@ from typing import Any
 from .install import SetupError, resolve_bbport_mods_folder
 
 OFF_FOLDER = "Randomizer seeds (off)"
-PACKAGE = re.compile(r"Bloodborne-Standalone-(?P<seed>.+)-[0-9a-f]{12}")
+# Seeds made before 0.1.8 say Standalone.
+PACKAGE = re.compile(r"Bloodborne-(?:Randomizer|Standalone)-(?P<seed>.+)-[0-9a-f]{12}")
 BBPORT_PROGRAMS = ("bloodborne.exe", "bb-probe.exe", "bb-probe-seamless.exe")
 CREATE_NO_WINDOW = 0x08000000
-# The character creation screen dresses a hidden copy of the figure when an origin is picked, but
+# 1. The game unpacks an area's files one after the other into 48 MiB, of which 32.5 can be used. A
+# larger file goes to a second place that other things use too; without a large enough free piece
+# there the loading screen stays for good. The areas' effect files take up to 42 MiB in a seed (19 in
+# the original game), so the first place gets 112 MiB: one number in the program's table of heap
+# sizes (image offset 0x4736e78).
+# 2. The character creation screen dresses a hidden copy of the figure when an origin is picked, but
 # only swaps it in when the face data changed. This makes picking an origin (0x1b96910 in the 1.09
 # program) also count up a byte of the face data that nothing reads, in place of cleaning up an
 # object that has nothing to clean up: inc byte ptr [rbx+0x51b]; jmp past it.
@@ -35,8 +41,9 @@ PATCH = """<?xml version="1.0" encoding="utf-8"?>
         <ID>CUSA03173</ID>
         <ID>CUSA00900</ID>
     </TitleID>
-    <Metadata Title="Bloodborne" Name="Show each origin's clothes" Note="The character creation screen shows an origin's clothes as soon as you pick it. Added by Bloodborne Randomizer while a seed is on." Author="Bloodborne Randomizer" PatchVer="1.0" AppVer="01.09" AppElf="eboot.bin" isEnabled="true">
+    <Metadata Title="Bloodborne" Name="Bloodborne Randomizer" Note="Needed while a randomizer seed is on: room to load its larger files, and each origin's clothes in character creation. The randomizer adds and removes this file." Author="Bloodborne Randomizer" PatchVer="1.0" AppVer="01.09" AppElf="eboot.bin" isEnabled="true">
         <PatchList>
+            <Line Type="bytes" Address="0x04b36e78" Value="0000000700000000"/>
             <Line Type="bytes" Address="0x01f969a2" Value="fe831b050000eb1b90"/>
         </PatchList>
     </Metadata>
@@ -118,8 +125,8 @@ class Library:
                          if path not in own and path.name not in disabled and files & _files(path)]
         return {"seeds": seeds, "conflicts": conflicts}
 
-    def _match_patch(self) -> None:
-        """Keep the patch file while a seed is on. A seed plays fine without it."""
+    def match_patch(self) -> None:
+        """Keep this version's patch file while a seed is on, and only then."""
         folder = self.mods.with_name("patches")
         with contextlib.suppress(OSError):
             if not any(path.parent == self.mods for path in self._seeds().values()):
@@ -156,7 +163,7 @@ class Library:
                 _move(target, path)
             raise SetupError("The seed's files are in use, so nothing was changed. "
                              "Close BBPort and try again.") from error
-        self._match_patch()
+        self.match_patch()
         return turned_off
 
     def remove(self, name: str) -> None:
@@ -166,6 +173,6 @@ class Library:
         for root in (self.mods, self.off):
             for path in self._with_add_ons(name, root):
                 shutil.rmtree(path)
-        self._match_patch()
+        self.match_patch()
         if self.off.is_dir() and not any(self.off.iterdir()):
             self.off.rmdir()

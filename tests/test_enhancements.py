@@ -527,7 +527,8 @@ class RealShopTests(unittest.TestCase):
 
 
 class LibraryTests(unittest.TestCase):
-    FIRST, SECOND = "Bloodborne-Standalone-MY-SEED-" + "a" * 12, "Bloodborne-Standalone-OTHER-" + "b" * 12
+    # the second as versions before 0.1.8 named it
+    FIRST, SECOND = "Bloodborne-Randomizer-MY-SEED-" + "a" * 12, "Bloodborne-Standalone-OTHER-" + "b" * 12
 
     def setUp(self):
         from tools.bb_standalone_app.library import Library
@@ -617,6 +618,8 @@ class LibraryTests(unittest.TestCase):
         self.library.use(self.SECOND)
         meta, = ElementTree.parse(ours).getroot().iter("Metadata")
         self.assertEqual(("true", "01.09"), (meta.get("isEnabled"), meta.get("AppVer")))
+        room, = (line.get("Value") for line in meta.iter("Line") if line.get("Address") == "0x04b36e78")
+        self.assertEqual(112 << 20, int.from_bytes(bytes.fromhex(room), "little"))
         self.library.use(None)
         self.assertFalse(ours.exists())
         self.library.use(self.FIRST)
@@ -624,6 +627,23 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue(ours.exists())
         self.library.remove(self.FIRST)
         self.assertEqual(["Bloodborne.xml"], [path.name for path in patches.iterdir()])
+
+    def test_opening_the_app_renews_the_patch_file_of_an_older_version(self):
+        import contextlib
+        import io
+
+        from tools.bb_standalone_app import bridge
+        from tools.bb_standalone_app.library import PATCH, PATCH_FILE
+
+        ours = self.mods.with_name("patches") / PATCH_FILE
+        ours.parent.mkdir()
+        ours.write_text("an older version's", encoding="utf-8")
+        request = self.mods.with_name("request.json")
+        request.write_text(json.dumps({"mods_folder": str(self.mods)}), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(0, bridge.main(["seeds", str(request)], self.mods))
+        self.assertEqual({"MY-SEED", "OTHER"}, {row["seed"] for row in json.loads(said.getvalue())["seeds"]})
+        self.assertEqual(PATCH, ours.read_text(encoding="utf-8"))
 
     def test_removing_a_seed_leaves_everything_else(self):
         self.library.use(self.SECOND)

@@ -49,7 +49,8 @@ BOSS_POOLS = ("reviewed", "good", "custom")
 _BOSS_EVENT = re.compile(r"m\d{2}_\d{2}_\d{2}_\d{2}\.emevd\.dcx\Z")
 _BOSS_SFX = re.compile(r"frpg_sfxbnd_(?:m\d{2}(?:_\d{2})?|m29[a-d])\.ffxbnd\.dcx\Z")
 ACTIVE_MODS_DIR_NAME = "Mods-Active (DO NOT DELETE)"
-PACKAGE_PREFIX = "Bloodborne-Standalone-"
+PACKAGE_PREFIX = "Bloodborne-Randomizer-"
+OLD_PACKAGE_PREFIX = "Bloodborne-Standalone-"      # before 0.1.8
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
@@ -805,8 +806,8 @@ def load_export_receipt(path: Path | str) -> dict[str, Any]:
         raise ValueError("standalone BBLauncher export receipt has invalid options")
     bosses = _boss_options(receipt["options"])
     identity_digest = _require_sha256(identity_digest, "export build identity sha256")
-    expected_name = f"{PACKAGE_PREFIX}{_safe_seed(receipt['seed'])}-{identity_digest[:12]}"
-    if receipt.get("package_name") != expected_name:
+    expected = f"{_safe_seed(receipt['seed'])}-{identity_digest[:12]}"
+    if receipt.get("package_name") not in (PACKAGE_PREFIX + expected, OLD_PACKAGE_PREFIX + expected):
         raise ValueError("standalone BBLauncher export receipt has an invalid package name")
     if receipt.get("display_name") != f"Bloodborne Standalone Randomizer — {receipt['seed']}":
         raise ValueError("standalone BBLauncher export receipt has an invalid display name")
