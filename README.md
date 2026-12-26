@@ -10,6 +10,13 @@ file writers are their work.
 
 - **Shops, character gifts and one-time enemy drops** are shuffled together with ordinary pickups.
   Hunter badges still unlock stock.
+- **Random starting weapons.** The messengers in the Hunter's Dream offer three random trick weapons and
+  two random guns that any new character can use.
+- **Dark Souls style prices.** What a shop slot costs depends on how early or late it opens, not on what it
+  sells. The idea comes from [HotPocketRemix's Dark Souls Item
+  Randomizer](https://github.com/HotPocketRemix/DarkSoulsItemRandomizer). Other price rules are a click away.
+- **Wandering Nightmares always drop something**, wherever they end up: one random item each, once.
+- **No spoilers.** Nothing of a moved boss can be seen or heard before its fight starts.
 - **Darkbeast Paarl and the Yahar'gul kidnapping** count like any other area and route.
 - **Every boss arena and every ordinary enemy takes part**, including Gehrman, The One Reborn, Living
   Failures, Maneater Boars and the ghosts of Cainhurst. Bosses that bring helpers or teleport keep them

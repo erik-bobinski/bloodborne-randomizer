@@ -175,7 +175,7 @@ class BuildConfig:
 
     @property
     def shuffles_shops(self) -> bool:
-        return self.rules is not None and self.randomize_items and self.rules.any_shuffle
+        return self.rules is not None and self.randomize_items and self.rules.uses_item_names
 
     @property
     def delivers_effects(self) -> bool:

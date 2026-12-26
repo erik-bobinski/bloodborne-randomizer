@@ -8,10 +8,13 @@ from typing import Any, Callable, Mapping
 
 from . import lanterns
 from .arena_ground import apply_arena_ground
+from .curtain import draw_curtains
 from .effects import apply_effects
 from .rules import Rules
-from .shops import shuffle_shops
+from .shops import GOODS, item_names, shuffle_shops
 from .spots import apply_spots, unify_team
+from .starters import offer_random_starters
+from .wanderers import give_drops
 
 REPORT_NAME = "enhancements-report.json"
 SPOILER_NAME = "shops-and-quests.json"
@@ -40,7 +43,9 @@ def apply_enhancements(
     before, target = _hashes(stage), stage / GAMEPARAM
     report: dict[str, Any] = {"format": REPORT_FORMAT, "applied": True,
                               "rules": rules.record(), "shops": None, "effects": None,
-                              "winter_lanterns": None, "spots": None, "arena_ground": None}
+                              "winter_lanterns": None, "spots": None, "arena_ground": None,
+                              "wandering_nightmares": None, "curtains": None}
+    spoilers: dict[str, Any] | None = None
     if item_plan is not None and rules.any_shuffle:
         if item_text is None:
             raise ValueError("shuffling shops requires the game's English item names")
@@ -49,9 +54,18 @@ def apply_enhancements(
             item_text=item_text.read_bytes(), plan=item_plan, seed=seed, rules=rules)
         target.write_bytes(packed)
         report["shops"] = shuffled["counts"]
-        _write(stage / SPOILER_NAME, {"seed": seed, **shuffled})
+        spoilers = {"seed": seed, **shuffled}
         log("Shuffled {shop_rows} shop items, {quest_gifts} gifts and one-time drops, and {pickups} pickups; "
             "returned {armor_returned} pieces of armor".format(**shuffled["counts"]))
+    if item_plan is not None and rules.random_starting_weapons:
+        if item_text is None:
+            raise ValueError("shuffling starting weapons requires the game's English item names")
+        packed, offers = offer_random_starters(
+            target.read_bytes(), item_text.read_bytes(), seed, bool(item_plan["options"]["include_dlc"]))
+        target.write_bytes(packed)
+        spoilers = spoilers or {"seed": seed, "counts": {}, "placements": []}
+        spoilers["placements"] = offers + spoilers["placements"]
+        log("Starting weapons: " + ", ".join(offer["item"] for offer in offers))
     if enemy_plan is not None:
         removed = rules.no_winter_lanterns
         if enemy_plan["options"]["no_winter_lanterns"] is not removed:
@@ -76,8 +90,20 @@ def apply_enhancements(
         report["spots"] = apply_spots(stage, spot_events, enemy_plan)
         log("Adapted the scripts of {} enemy spots".format(
             sum(row["spots"] for row in report["spots"].values())))
+        drops = give_drops(stage, target, enemy_plan, seed,
+                           shuffled=item_plan is not None and rules.shuffle_quest_gifts)
+        report["wandering_nightmares"] = len(drops)
+        if spoilers is not None:
+            names = item_names(item_text.read_bytes())
+            spoilers["placements"] += [
+                {"kind": "Enemy drop", "location": f"{drop['enemy']} ({drop['spot']})",
+                 "item": names[GOODS, drop["item"]], "amount": drop["amount"],
+                 "item_lots": drop["item_lots"]} for drop in drops]
+    if spoilers is not None:
+        _write(stage / SPOILER_NAME, spoilers)
     if boss_plan is not None:
         report["arena_ground"] = apply_arena_ground(stage, boss_plan)
+        report["curtains"] = draw_curtains(stage, boss_plan)
     after = _hashes(stage)
     report["files"] = [{"path": path, "sha256_before": before.get(path), "sha256": digest,
                         "size": (stage / path).stat().st_size}

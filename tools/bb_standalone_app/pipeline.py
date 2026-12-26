@@ -92,7 +92,7 @@ class RandomizerRequest:
 
     @property
     def shuffles_shops(self) -> bool:
-        return self.rules is not None and self.randomize_items and self.rules.any_shuffle
+        return self.rules is not None and self.randomize_items and self.rules.uses_item_names
 
     @property
     def delivers_effects(self) -> bool:
@@ -321,7 +321,7 @@ def describe_game_folder(settings: AppSettings) -> str:
             folders, randomize_enemies=enemies, expanded_coverage=enemies,
             shuffle_bosses=bosses, boss_pool=pool, boss_selection=selection,
             no_winter_lanterns=enemies and settings.no_winter_lanterns,
-            shuffle_shops=settings.randomize_items and settings.rules().any_shuffle,
+            shuffle_shops=settings.randomize_items and settings.rules().uses_item_names,
             enemy_effects=enemies)
     except MissingGameFiles as error:
         count = len(error.missing)

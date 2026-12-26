@@ -120,6 +120,7 @@ impl Randomizer {
             section("", vec![
                 toggle(cx, "Randomize items", "Shuffles pickups, rewards, keys and hunter badges.", true, on, |s| &mut s.randomize_items),
                 toggle(cx, "Include The Old Hunters", "Items and gifts in the DLC areas join in, and you may need to go there. Turn this off if you don't have the DLC.", on, settings.include_dlc, |s| &mut s.include_dlc),
+                toggle(cx, "Random starting weapons", "The messengers in the Hunter's Dream offer three random trick weapons and two random guns on your first visit. Any new character can use them.", on, settings.rules.random_starting_weapons, |s| &mut s.rules.random_starting_weapons),
                 toggle(cx, "Keep armor in the world", "Attire can turn up anywhere. When off, those pickups hold consumables.", on, settings.rules.return_armor, |s| &mut s.rules.return_armor),
             ]),
             note("Every seed is checked before you get it: each key item can be reached before the gate that needs it, and every ending is possible."),
@@ -140,13 +141,13 @@ impl Randomizer {
                 amount(cx, "Weapons in shops", "Chance that a slot with unlimited stock sells a weapon.", shops, rules.shop_weapon_share, Range { min: 0, max: 100, step: 5, unit: "%" }, |r| &mut r.shop_weapon_share),
             ]),
             section("Prices", vec![
-                row("Set prices by", "Item keeps each item's usual price. Slot keeps the price of whatever was there before.", shops,
-                    choices("price", &[("item", "Item"), ("slot", "Slot"), ("random", "Random")], &rules.price_mode, shops,
+                row("Set prices by", "Dark Souls rolls a price by how late a slot opens, whatever it sells. Item keeps each item's usual price. Slot keeps the price of what was there before. Random moves the usual price up or down.", shops,
+                    choices("price", &[("souls", "Dark Souls"), ("item", "Item"), ("slot", "Slot"), ("random", "Random")], &rules.price_mode, shops,
                         |mode| set(cx, move |s| s.rules.price_mode = mode.into()))),
                 amount(cx, "Price level", "Applies to every shuffled shop slot.", shops, rules.price_percent, Range { min: 25, max: 500, step: 25, unit: "%" }, |r| &mut r.price_percent),
             ]),
             section("Quests and drops", vec![
-                toggle(cx, "Shuffle gifts and one-time drops", "Changes what characters give you, and what hunters and other enemies that never come back drop. Items a quest needs stay put.", on, rules.shuffle_quest_gifts, |s| &mut s.rules.shuffle_quest_gifts),
+                toggle(cx, "Shuffle gifts and one-time drops", "Changes what characters give you, and what hunters, Wandering Nightmares and other one-time enemies drop. Items a quest needs stay put.", on, rules.shuffle_quest_gifts, |s| &mut s.rules.shuffle_quest_gifts),
                 amount(cx, "World pickups to mix in", "Higher numbers spread shop and quest items further across the world.", any, rules.extra_pickups, Range { min: 0, max: 300, step: 10, unit: "" }, |r| &mut r.extra_pickups),
             ]),
         ]

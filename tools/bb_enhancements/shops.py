@@ -73,6 +73,32 @@ CORD_REPLACEMENTS = (1500, 1501, 3010, 3020)
 GIFTS = range(10000, 60000)
 DLC_GIFTS = range(43000, 44000)
 INSIGHT_VALUE = 4000                                    # echoes one insight is worth
+BLOOD_STONES = frozenset({3000, 3010, 3020, 3030})
+
+# "souls" prices, after HotPocketRemix's Dark Souls Item Randomizer: what a slot costs depends on
+# how late it opens, not on what it sells, so an early shelf can hold a bargain. As pairs of
+# (echoes, weight). The slots are sorted by when their badge or boss comes up in the original game.
+EARLY, MIDDLE, LATE = range(3)
+EARLY_GATES = frozenset({-1, 12101000, 12101004, 5901, 5910, 5912})
+LATE_GATES = frozenset({12101001, 12101003, 12101007, 12101009, 5903, 5904, 6675, 6681,
+                        *range(6683, 6698)})
+SLOT_PRICES = {
+    EARLY: ((10, 3), (50, 4), (100, 10), (200, 10), (300, 10), (500, 20), (750, 10), (1000, 15),
+            (2000, 12), (5000, 5), (10000, 1)),
+    MIDDLE: ((300, 1), (500, 3), (750, 5), (1000, 10), (2000, 11), (3000, 11), (5000, 20),
+             (7500, 11), (10000, 11), (15000, 11), (20000, 4), (50000, 1), (1_000_000, 1)),
+    LATE: ((1000, 1), (2000, 2), (4000, 5), (5000, 9), (7500, 9), (10000, 11), (15000, 11),
+           (20000, 20), (30000, 11), (40000, 10), (50000, 6), (75000, 4), (1_000_000, 1)),
+}
+# Supplies with unlimited stock are bought by the dozen.
+SUPPLY_PRICES = {
+    EARLY: ((20, 15), (50, 20), (100, 35), (250, 15), (500, 10), (1000, 5)),
+    MIDDLE: ((50, 10), (100, 20), (200, 30), (500, 25), (1000, 10), (2000, 5)),
+    LATE: ((100, 5), (250, 15), (500, 30), (1000, 30), (2000, 15), (5000, 5)),
+}
+CHALICE_STAGES = (EARLY, MIDDLE, MIDDLE, LATE)          # one per depth
+WEAPON_LEVELS, WEAPON_LEVEL_STEP = 11, 100
+WEAPON_SELLS, GOODS_SELLS = 28, 16                      # offset of what the shops pay for one
 ATTEMPTS = 25
 
 
@@ -110,6 +136,38 @@ def _variant_gate(gate: int) -> bool:
     return 5100 <= gate < 5300 or 5500 <= gate < 5600
 
 
+def _stage(gate: int) -> int:
+    return EARLY if gate in EARLY_GATES else LATE if gate in LATE_GATES else MIDDLE
+
+
+def _drawn_price(rng: random.Random, stage: int, item: Item, endless: bool) -> int | None:
+    """A price for the slot, or None where the item keeps its own.
+
+    Blood stones without a stock limit do, or upgrades would cost next to nothing.
+    """
+    if endless and item.category == GOODS and item.id in BLOOD_STONES:
+        return None
+    table = (SUPPLY_PRICES if endless and item.category == GOODS else SLOT_PRICES)[stage]
+    return rng.choices([price for price, _weight in table], [weight for _price, weight in table])[0]
+
+
+def _stop_resale(data: bytearray, binder: Bnd4, source: bytes,
+                 cheapest: Mapping[tuple[int, int], int]) -> None:
+    """Never let the shops pay more for something than its price on an endless shelf."""
+    for category, name, size in _equipment_tables(binder, source):
+        sells = {WEAPON: WEAPON_SELLS, GOODS: GOODS_SELLS}.get(category)
+        if sells is None:
+            continue
+        rows = param_rows(binder, source, name, size)
+        for (kind, ident), price in cheapest.items():
+            if kind != category:
+                continue
+            levels = WEAPON_LEVELS if category == WEAPON else 1
+            for row in range(ident, ident + WEAPON_LEVEL_STEP * levels, WEAPON_LEVEL_STEP):
+                if row in rows and struct.unpack_from("<i", data, rows[row] + sells)[0] > price:
+                    struct.pack_into("<i", data, rows[row] + sells, price)
+
+
 def shuffle_shops(
     *, gameparam: bytes, original_gameparam: bytes, item_text: bytes,
     plan: Mapping[str, Any], seed: str, rules: Rules,
@@ -124,7 +182,7 @@ def shuffle_shops(
     vanilla_lots = param_rows(before, original, "ItemLotParam.param", LOT_ROW)
     known = {category: set(param_rows(binder, source.data, name, size))
              for category, name, size in _equipment_tables(binder, source.data)}
-    names = _names(item_text)
+    names = item_names(item_text)
 
     def shop_row(row: int) -> tuple[int, ...]:
         return struct.unpack_from("<iiiiihBB", source.data, shop[row])
@@ -250,9 +308,16 @@ def shuffle_shops(
             return 8000 if item.id // 1000 % 10 == 1 else 4000
         return 10000 if item.category == WEAPON else 6000
 
+    # Its own generator, so the prices never change the rest of a seed.
+    price_rng = random.Random(f"{seed}/shelf-prices-v1")
+
     def price(slot: Slot, item: Item) -> int:
         insight = slot.row >= 200000
-        if rules.price_mode == "slot":
+        drawn = (_drawn_price(price_rng, _stage(slot.group), item, slot.kind == "endless")
+                 if rules.price_mode == "souls" else None)
+        if drawn is not None:
+            value = max(1, round(drawn / INSIGHT_VALUE)) if insight else drawn
+        elif rules.price_mode == "slot":
             value = shop_row(slot.row)[1]
         elif insight:
             value = insight_prices.get(item.key) or max(1, round(echo_price(item) / INSIGHT_VALUE))
@@ -263,6 +328,7 @@ def shuffle_shops(
         return max(1, min(99 if insight else 9_999_999, round(value * rules.price_percent / 100)))
 
     record = []
+    cheapest: dict[tuple[int, int], int] = {}           # what unlimited stock costs, in echoes
     for slot in slots:
         item = assignment[slot]
         if item.category in known and item.id not in known[item.category]:
@@ -271,6 +337,9 @@ def shuffle_shops(
                "item": names.get(item.key, f"Caryll Rune or Blood Gem {item.id}")}
         if slot.kind in ("endless", "single"):
             cost = price(slot, item)
+            if slot.kind == "endless":
+                echoes = cost * (INSIGHT_VALUE if slot.row >= 200000 else 1)
+                cheapest[item.key] = min(echoes, cheapest.get(item.key, echoes))
             for cycle in range(NEW_GAME_CYCLES):
                 offset = shop[slot.row + 10000 * cycle]
                 struct.pack_into("<ii", data, offset, item.id, cost)
@@ -285,8 +354,10 @@ def shuffle_shops(
             row |= {"location": slot.where, "amount": item.amount,
                     "item_lots": [lot for lot, _index in slot.lots]}
         record.append(row)
-    chalice = _stock_chalice_shops(data, shop, shop_row, echo_price, names, seed, rules, dlc)
+    chalice = _stock_chalice_shops(data, shop, shop_row, echo_price, names, seed, rules, dlc,
+                                   cheapest)
     record += chalice
+    _stop_resale(data, binder, source.data, cheapest)
     counts = collections.Counter(slot.kind for slot in slots)
     return source.pack(bytes(data)), {
         "counts": {"shop_rows": counts["endless"] + counts["single"] + len(chalice),
@@ -296,7 +367,7 @@ def shuffle_shops(
 
 
 def _stock_chalice_shops(data, shop, shop_row, echo_price, names, seed: str, rules: Rules,
-                         dlc: bool) -> list[dict[str, Any]]:
+                         dlc: bool, cheapest: dict[tuple[int, int], int]) -> list[dict[str, Any]]:
     """Give the Chalice Dungeon shops a random stock.
 
     Many players never enter these dungeons, so nothing is moved out of the main game to
@@ -307,6 +378,7 @@ def _stock_chalice_shops(data, shop, shop_row, echo_price, names, seed: str, rul
         return []
     # Its own generator, so this choice never changes the rest of a seed.
     rng = random.Random(f"{seed}/chalice-shops-v1")
+    price_rng = random.Random(f"{seed}/chalice-prices-v1")
     weapons = set()
     for row in shop:
         if 100000 <= row < (102000 if dlc else 101110):
@@ -333,11 +405,15 @@ def _stock_chalice_shops(data, shop, shop_row, echo_price, names, seed: str, rul
             costs = []
             for depth in range(CHALICE_DEPTHS):
                 offset = shop[row + 10000 * depth]
-                value = (shop_row(row + 10000 * depth)[1] if rules.price_mode == "slot"
+                drawn = (_drawn_price(price_rng, CHALICE_STAGES[depth], item, True)
+                         if rules.price_mode == "souls" else None)
+                value = (drawn if drawn is not None
+                         else shop_row(row + 10000 * depth)[1] if rules.price_mode == "slot"
                          else echo_price(item) * spread)
                 costs.append(max(1, min(9_999_999, round(value * rules.price_percent / 100))))
                 struct.pack_into("<ii", data, offset, item.id, costs[-1])
                 data[offset + 23] = LOT_TO_SHOP[item.category]
+            cheapest[item.key] = min(*costs, cheapest.get(item.key, costs[0]))
             record.append({"kind": where, "item": names.get(item.key, str(item.id)),
                            "shop_row": row, "unlock_flag": -1, "price": costs[0]})
     return record
@@ -395,7 +471,7 @@ def _equipment_tables(binder: Bnd4, data: bytes) -> list[tuple[int, str, int]]:
     return tables
 
 
-def _names(item_text: bytes) -> dict[tuple[int, int], str]:
+def item_names(item_text: bytes) -> dict[tuple[int, int], str]:
     archive = Dcx.read(item_text).data
     binder = Bnd4(archive)
     names = {}

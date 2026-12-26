@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 FORMAT = "bb-randomizer-rules-v1"
-PRICE_MODES = ("item", "slot", "random")
+PRICE_MODES = ("souls", "item", "slot", "random")
 # Models that stand in the world like enemies but are not enemies on their own: Queen Yharnam's
 # quest and cutscene actors, the feelers a Celestial grows (a ball of hair without the Celestial),
 # and the snake the Shadows of Yharnam summon (it waits underground).
@@ -29,12 +29,14 @@ class Rules:
     shuffle_echo_shop: bool = True
     shuffle_insight_shop: bool = True
     shuffle_chalice_shops: bool = True    # the messengers and Patches in the Chalice Dungeons
+    random_starting_weapons: bool = True  # what the messengers in the Hunter's Dream offer first
     shuffle_quest_gifts: bool = True      # also what one-time enemies and hunters drop
     keep_basic_supplies: bool = True      # Blood Vials and Quicksilver Bullets stay for sale
     return_armor: bool = True             # put back the armor pickups the item plan drops
     extra_pickups: int = 90               # ordinary world pickups mixed into the pool
     shop_weapon_share: int = 75           # % chance an endless shop row prefers a weapon
-    price_mode: str = "item"              # item: price follows the item; slot: stays with the row
+    # souls: drawn by how late the slot opens; item: follows the item; slot: stays with the row
+    price_mode: str = "souls"
     price_percent: int = 100
     # Enemies
     keep_snatcher: bool = True            # the Cathedral Ward Snatcher, a way into Yahar'gul
@@ -67,6 +69,10 @@ class Rules:
     def any_shuffle(self) -> bool:
         return (self.shuffle_echo_shop or self.shuffle_insight_shop or self.shuffle_chalice_shops
                 or self.shuffle_quest_gifts)
+
+    @property
+    def uses_item_names(self) -> bool:
+        return self.any_shuffle or self.random_starting_weapons
 
     def record(self) -> dict[str, Any]:
         return {**asdict(self), "excluded_models": list(self.excluded_models)}

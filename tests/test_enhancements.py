@@ -407,7 +407,7 @@ class RealShopTests(unittest.TestCase):
 
         root = Path(os.environ["BB_TEST_GAME_ROOT"])
         source = (root / "param/gameparam/gameparam.parambnd.dcx").read_bytes()
-        text = (root / "msg/engus/item.msgbnd.dcx").read_bytes()
+        text = next(root.glob("msg/eng*/item.msgbnd.dcx")).read_bytes()
         plan = {"options": {"include_dlc": True}, "placements": [],
                 "tracker_logic": {"items": {}, "locations": {}}}
         data = Dcx.read(source).data
@@ -430,6 +430,66 @@ class RealShopTests(unittest.TestCase):
             item = struct.unpack_from("<i", original[row], 0)[0]
             if unlock != -1 or item in (900, 1000):
                 self.assertEqual(original[row], on[row])
+
+    def test_souls_prices_follow_the_slot_and_never_pay_for_resale(self):
+        from tools.bb_enhancements import shops
+
+        root = Path(os.environ["BB_TEST_GAME_ROOT"])
+        source = (root / "param/gameparam/gameparam.parambnd.dcx").read_bytes()
+        text = next(root.glob("msg/eng*/item.msgbnd.dcx")).read_bytes()
+        plan = {"options": {"include_dlc": True}, "placements": [],
+                "tracker_logic": {"items": {}, "locations": {}}}
+        stock = {}
+        for mode in ("souls", "item"):
+            packed, record = shops.shuffle_shops(
+                gameparam=source, original_gameparam=source, item_text=text, plan=plan, seed="S",
+                rules=Rules(shuffle_quest_gifts=False, return_armor=False, price_mode=mode))
+            stock[mode] = [(row["shop_row"], row["item"]) for row in record["placements"]]
+            data = Dcx.read(packed).data
+            rows = {name: param_rows(Bnd4(data), data, name, size) for name, size in (
+                ("ShopLineupParam.param", 32), ("EquipParamWeapon.param", 316),
+                ("EquipParamGoods.param", 108))}
+            by_stage = {stage: [] for stage in range(3)}
+            for row, _item in stock[mode]:
+                offset = rows["ShopLineupParam.param"][row]
+                ident, cost, _m, _f, gate, left, _t, kind = struct.unpack_from("<iiiiihBB", data, offset)
+                if row < 102000 and left == -1 and kind == 0:
+                    by_stage[shops._stage(gate)].append(cost)
+                if left == -1 and kind in (0, 3) and ident not in shops.BLOOD_STONES:
+                    name, at = (("EquipParamWeapon.param", 28) if kind == 0
+                                else ("EquipParamGoods.param", 16))
+                    pays = struct.unpack_from("<i", data, rows[name][ident] + at)[0]
+                    self.assertLessEqual(pays, cost * (4000 if 200000 <= row < 201000 else 1))
+            if mode == "souls":
+                self.assertLessEqual(max(by_stage[shops.EARLY]), 10000)
+        self.assertEqual(stock["souls"], stock["item"])     # prices never change what is sold
+
+    def test_starting_weapons_suit_every_new_character(self):
+        from tools.bb_enhancements.starters import EVERYONE_HAS, OFFERS, offer_random_starters
+
+        root = Path(os.environ["BB_TEST_GAME_ROOT"])
+        source = (root / "param/gameparam/gameparam.parambnd.dcx").read_bytes()
+        text = next(root.glob("msg/eng*/item.msgbnd.dcx")).read_bytes()
+        old = Dcx.read(source).data
+        weapons = param_rows(Bnd4(old), old, "EquipParamWeapon.param", 316)
+        shop = param_rows(Bnd4(old), old, "ShopLineupParam.param", 32)
+        for base, old_hunters in OFFERS.values():
+            self.assertLessEqual({*base, *old_hunters}, set(weapons))
+        for seed in range(12):
+            packed, record = offer_random_starters(source, text, str(seed), dlc=seed % 2 == 0)
+            data = Dcx.read(packed).data
+            offered = [struct.unpack_from("<i", data, shop[row["shop_row"]])[0] for row in record]
+            self.assertEqual(len(set(offered)), 5)
+            for weapon in offered:
+                self.assertTrue(seed % 2 == 0 or weapon < 23_000_000)
+                for level in range(11):
+                    at = weapons[weapon + 100 * level] + 237
+                    needs = tuple(data[at:at + 4])
+                    self.assertEqual(needs, tuple(map(min, needs, EVERYONE_HAS)))
+            def others(table):
+                return {row: table[at + 237:at + 241] for row, at in weapons.items()
+                        if row // 10000 * 10000 not in offered}
+            self.assertEqual(others(data), others(old))
 
 
 class LibraryTests(unittest.TestCase):

@@ -13,6 +13,7 @@ pub struct Rules {
     pub shuffle_echo_shop: bool,
     pub shuffle_insight_shop: bool,
     pub shuffle_chalice_shops: bool,
+    pub random_starting_weapons: bool,
     pub shuffle_quest_gifts: bool,
     pub keep_basic_supplies: bool,
     pub return_armor: bool,
@@ -36,12 +37,13 @@ impl Default for Rules {
             shuffle_echo_shop: true,
             shuffle_insight_shop: true,
             shuffle_chalice_shops: true,
+            random_starting_weapons: true,
             shuffle_quest_gifts: true,
             keep_basic_supplies: true,
             return_armor: true,
             extra_pickups: 90,
             shop_weapon_share: 75,
-            price_mode: "item".into(),
+            price_mode: "souls".into(),
             price_percent: 100,
             keep_snatcher: true,
             winter_lantern_frenzy: true,
@@ -92,8 +94,8 @@ pub struct Settings {
     pub rules: Rules,
 }
 
-/// 2 turned boss shuffle on.
-const DEFAULTS: u32 = 2;
+/// 2 turned boss shuffle on; 3 brought the Dark Souls prices.
+const DEFAULTS: u32 = 3;
 
 fn first_defaults() -> u32 {
     1
@@ -148,6 +150,10 @@ impl Settings {
         let mut settings: Self = serde_json::from_value(saved).ok()?;
         if settings.defaults < 2 {
             settings.randomize_bosses = true;
+        }
+        // Whoever kept the old default gets the new one; any other choice was made on purpose.
+        if settings.defaults < 3 && settings.rules.price_mode == "item" {
+            settings.rules.price_mode = Rules::default().price_mode;
         }
         settings.defaults = DEFAULTS;
         Some(settings)
@@ -331,6 +337,14 @@ mod tests {
         let saved = serde_json::to_vec(&settings).unwrap();
         assert!(!Settings::parse(&saved).unwrap().randomize_bosses);
         assert!(!String::from_utf8(settings.request("S").unwrap()).unwrap().contains("defaults"));
+    }
+
+    #[test]
+    fn the_new_price_default_reaches_old_settings_once() {
+        let mode = |saved: &[u8]| Settings::parse(saved).unwrap().rules.price_mode;
+        assert_eq!(mode(br#"{"defaults":2,"rules":{"price_mode":"item"}}"#), "souls");
+        assert_eq!(mode(br#"{"defaults":2,"rules":{"price_mode":"slot"}}"#), "slot");
+        assert_eq!(mode(br#"{"defaults":3,"rules":{"price_mode":"item"}}"#), "item");
     }
 
     #[test]

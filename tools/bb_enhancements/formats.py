@@ -122,6 +122,37 @@ def param_rows(binder: Bnd4, data: bytes, name: str, size: int) -> dict[int, int
     return {ident: offset for ident, offset in rows.items() if ident not in repeated}
 
 
+def add_rows(table: bytes, size: int, rows: dict[int, bytes]) -> bytes:
+    """Return the PARAM with ``rows`` (id -> ``size``-byte record, no name) put in by id."""
+    count = struct.unpack_from("<H", table, 10)[0]
+    old = [struct.unpack_from("<Iiqq", table, 64 + 24 * index) for index in range(count)]
+    if set(rows) & {row[0] for row in old} or any(len(data) != size for data in rows.values()):
+        raise ValueError("new rows must have new ids and the table's own row size")
+    if count + len(rows) > 0xFFFF:
+        raise ValueError("too many rows for one table")
+    records = [(ident, pad, table[offset:offset + size], name) for ident, pad, offset, name in old]
+    for ident, data in sorted(rows.items()):
+        # Not all of the game's own tables are in order, so this only has to be tidy.
+        place = next((index for index, row in enumerate(records) if row[0] > ident), len(records))
+        records.insert(place, (ident, 0, data, 0))
+    start = min(row[2] for row in old)
+    tail = max(row[2] for row in old) + size            # row names
+    new_start = start + 24 * len(rows)
+    moved = new_start + size * len(records) - tail
+    out = bytearray(table[:64])
+    struct.pack_into("<H", out, 10, len(records))
+    if struct.unpack_from("<I", table, 0)[0] == tail:
+        struct.pack_into("<I", out, 0, tail + moved)
+    if struct.unpack_from("<q", table, 48)[0] == start:
+        struct.pack_into("<q", out, 48, new_start)
+    for index, (ident, pad, _data, name) in enumerate(records):
+        out += struct.pack("<Iiqq", ident, pad, new_start + size * index, name + moved if name else 0)
+    out += table[64 + 24 * count:start]
+    for _ident, _pad, data, _name in records:
+        out += data
+    return bytes(out + table[tail:])
+
+
 def fmg_text(data: bytes) -> dict[int, str]:
     groups, strings = struct.unpack_from("<i", data, 12)[0], struct.unpack_from("<q", data, 24)[0]
     text = {}
