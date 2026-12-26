@@ -522,11 +522,8 @@ class RealShopTests(unittest.TestCase):
                     self.assertEqual(clothes, struct.unpack_from("<4i", new, origins[row] + 32))
                 everyone += clothes
             self.assertEqual(len(set(everyone)), 36)        # no two origins share a piece
-            lines = param_rows(Bnd4(new), new, "CharMakeMenuTopParam.param", 32)
-            bare = {row for row, at in lines.items() if new[at:at + 32] != old[at:at + 32]}
-            self.assertEqual(bare, {row for row, at in lines.items() if new[at + 20] == 1})
-            captions = {struct.unpack_from("<i", new, lines[row] + 4)[0] for row in bare}
-            self.assertEqual(captions, {421100, 422100, *range(422210, 422251, 10)})    # body only
+            menu = Bnd4(new).offsets["CharMakeMenuTopParam.param"]
+            self.assertEqual(new[menu[0]:sum(menu)], old[menu[0]:sum(menu)])    # its pages stay as they are
 
 
 class LibraryTests(unittest.TestCase):
@@ -588,9 +585,23 @@ class LibraryTests(unittest.TestCase):
             if path.name == "Shops - MY-SEED" and Path(target).parent != self.mods:
                 raise PermissionError("in use")
             return rename(path, target)
-        with patch.object(Path, "rename", failing), self.assertRaises(SetupError):
+        with (patch.object(Path, "rename", failing), patch("time.sleep") as waited,
+              self.assertRaises(SetupError)):
             self.library.use(None)
         self.assertEqual(before, self.names())
+        self.assertGreater(waited.call_count, 2)
+
+    def test_a_file_that_is_only_briefly_in_use_stops_nothing(self):
+        rename, tries = Path.rename, []
+
+        def busy_at_first(path, target):
+            tries.append(path)
+            if len(tries) < 3:
+                raise PermissionError("in use")
+            return rename(path, target)
+        with patch.object(Path, "rename", busy_at_first), patch("time.sleep"):
+            self.library.use(None)
+        self.assertEqual({"Someone's mod", "Skins"}, self.names())
 
     def test_the_patch_file_is_only_there_while_a_seed_is_on(self):
         from xml.etree import ElementTree

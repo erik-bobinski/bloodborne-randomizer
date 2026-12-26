@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +66,18 @@ def _folders(root: Path) -> list[Path]:
 def _files(folder: Path) -> set[str]:
     root = folder / "dvdroot_ps4" if (folder / "dvdroot_ps4").is_dir() else folder
     return {path.relative_to(root).as_posix().casefold() for path in root.rglob("*") if path.is_file()}
+
+
+def _move(folder: Path, target: Path) -> None:
+    """Rename a folder. Windows refuses while a virus scanner still reads a file in it, so try again."""
+    for wait in (0.1, 0.3, 0.6, 1.0, None):
+        try:
+            folder.rename(target)
+            return
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 class Library:
@@ -136,11 +149,11 @@ class Library:
                 if target.exists():
                     # The same package name means the same build, so one copy is enough.
                     shutil.rmtree(target)
-                path.rename(target)
+                _move(path, target)
                 done.append((path, target))
         except OSError as error:
             for path, target in reversed(done):
-                target.rename(path)
+                _move(target, path)
             raise SetupError("The seed's files are in use, so nothing was changed. "
                              "Close BBPort and try again.") from error
         self._match_patch()

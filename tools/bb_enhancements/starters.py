@@ -20,17 +20,13 @@ from typing import Any
 from .events import INITIALIZE, Event, Instruction, Script, read_script
 from .formats import Bnd4, Dcx, Entry, add_rows, param_rows
 from .shops import ARMOR, SHOP_ROW, WEAPON, item_names
-from .spots import EVENT_ROOT, drop_event
+from .spots import EACH_PLAYER, EVENT_ROOT, drop_event
 
 # In the order of the game's own class numbers.
 ORIGINS = ("Milquetoast", "Lone Survivor", "Troubled Childhood", "Violent Past", "Professional",
            "Military Veteran", "Noble Scion", "Cruel Fate", "Waste of Skin")
 ORIGIN_ROW, FIRST_ORIGIN = 300, 2000
 FIRST_SHOWN, SHOWN_FIRST = 3000, (3500, 3501)   # the figure on the character creation screen
-# That screen's Build and Scale Adjustment lines, and how the figure poses for them: 0 is dressed,
-# 2 a close-up without clothes (the face and skin lines), and 1, which the game never uses, the
-# whole body without clothes.
-MENU_ROW, BODY_LINES, POSE, BARE_BODY = 32, range(4, 11), 20, 1
 CLOTHES, STATS = 32, 197            # four pieces; strength, skill, bloodtinge and arcane
 WEAPON_ROW, NEEDS = 316, 237
 M = 1_000_000
@@ -44,7 +40,11 @@ MENUS = {
            (33 * M, 34 * M, 35 * M, 36 * M)),
 }
 SHOP_GATE = 16                      # offset of the flag that makes a shop row appear
-MENU_FLAGS = 72_101_100             # one per row; the game never mentions these numbers
+# One per row, among the Hunter's Dream's own flags that every visit resets, where neither the game nor a
+# moved boss uses any. Seamless co-op leaves those to each player's game, so everyone sees the menu of
+# their own origin. (It has a range for each player's own flags, but there it also refuses what the
+# player's own scripts set.)
+MENU_FLAGS = 12_105_500
 DREAM = "m21_00_00_00.emevd.dcx"
 ATTEMPTS = 1000
 
@@ -143,7 +143,8 @@ def menu_event(ident: int, offers: Offers) -> Event:
         return Instruction(2003, 2, struct.pack("<iB3x", MENU_FLAGS + row - FIRST_ORIGIN, 1))
 
     last = MENU_FLAGS + len(MENUS) * ROOM - 1
-    steps = [Instruction(2003, 22, struct.pack("<iiB3x", MENU_FLAGS, last, 0))]
+    steps = [Instruction(*EACH_PLAYER, bytes(4)),
+             Instruction(2003, 22, struct.pack("<iiB3x", MENU_FLAGS, last, 0))]
     steps += [Instruction(4, 11, struct.pack("<bB2x", number + 1, number))
               for number in range(len(offers.seen))]
     for number, mine in enumerate(offers.seen):
@@ -166,6 +167,11 @@ def add_menu_event(script: Script, offers: Offers) -> int:
     zero = script.event(0)
     if zero is None:
         raise ValueError("event script has no start event")
+    taken = set(range(MENU_FLAGS, MENU_FLAGS + len(MENUS) * ROOM))
+    if any(event.ident in taken or taken.intersection(struct.unpack_from(
+            f"<{len(step.args) // 4}i", step.args)) for event in script.events
+           for step in event.instructions):
+        raise ValueError("the first menus' flags are in use")
     ident = drop_event(DREAM[:12], script, 1)
     script.events.append(menu_event(ident, offers))
     zero.instructions.append(Instruction(*INITIALIZE, struct.pack("<3i", 0, ident, 0)))
@@ -188,8 +194,7 @@ def dress_origins(gameparam: bytes, item_text: bytes, seed: str, dlc: bool
 
     Every piece is drawn on its own, and no two origins share one. The character creation screen
     reads its figure's clothes from rows of its own: one per origin, and one per gender for when it
-    opens with the first origin chosen. Those clothes can hide the body, so the figure takes them
-    off while the player shapes it, as it already does for the face.
+    opens with the first origin chosen.
     """
     archive = Dcx.read(gameparam)
     data, names = bytearray(archive.data), item_names(item_text)
@@ -203,7 +208,4 @@ def dress_origins(gameparam: bytes, item_text: bytes, seed: str, dlc: bool
             struct.pack_into("<4i", data, origins[row] + CLOTHES, *worn)
         record.append({"kind": "Starting clothes", "location": origin,
                        "item": ", ".join(names[ARMOR, piece] for piece in worn)})
-    lines = param_rows(Bnd4(archive.data), archive.data, "CharMakeMenuTopParam.param", MENU_ROW)
-    for line in BODY_LINES:
-        data[lines[line] + POSE] = BARE_BODY
     return archive.pack(bytes(data)), record

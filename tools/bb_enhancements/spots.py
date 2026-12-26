@@ -61,8 +61,9 @@ HAS_MESSAGE: Key = (4, 8)       # a signal from the character's own animation
 BRING_TO: Key = (2004, 42)      # warp one character to a point on another
 LOCK_ON_POINT = 220             # the point every enemy model has; without one nobody is moved
 SET_TEAM: Key = (2004, 2)
-AWARD_LOT: Key = (2003, 4)
+AWARD_LOT: Key = (2003, 36)     # also gives it to a co-op guest, unlike (2003, 4)
 END_IF_FLAG: Key = (1003, 2)
+EACH_PLAYER: Key = (2000, 2)    # with 0: co-op leaves the event to each player's own game
 WAIT_SECONDS: Key = (1001, 0)
 
 
@@ -212,17 +213,18 @@ def drop_event(map_name: str, script: Script, slots: int) -> int:
 
 
 def _drop_handler(ident: int) -> Event:
-    """END IF the item was already given; wait for the death; give the item."""
+    """END IF the item was already given; wait for the death; give the item. In co-op everyone gets it."""
     event = Event(ident, 0)
     event.instructions = [
+        Instruction(*EACH_PLAYER, bytes(4)),
         Instruction(*END_IF_FLAG, struct.pack("<BBBxi", 0, 1, 0, 0)),
         Instruction(*CHARACTER_DEAD, struct.pack("<b3xib3x", 0, 0, 0)),
         Instruction(*CHARACTER_DEAD, struct.pack("<b3xib3x", 0, 0, 1)),
         Instruction(*WAIT_SECONDS, struct.pack("<f", 1.0)),
         Instruction(*AWARD_LOT, struct.pack("<i", 0)),
     ]
-    event.parameters = [Parameter(0, 4, 8, 4), Parameter(1, 4, 0, 4), Parameter(2, 4, 0, 4),
-                        Parameter(4, 0, 4, 4)]
+    event.parameters = [Parameter(1, 4, 8, 4), Parameter(2, 4, 0, 4), Parameter(3, 4, 0, 4),
+                        Parameter(5, 0, 4, 4)]
     return event
 
 

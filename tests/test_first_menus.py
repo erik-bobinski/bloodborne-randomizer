@@ -8,7 +8,7 @@ from pathlib import Path
 
 from test_enemy_spots import script
 from tools.bb_enhancements import starters
-from tools.bb_enhancements.events import Event, Script
+from tools.bb_enhancements.events import Event, Instruction, Script
 
 OFFERS = starters.Offers({2000: 1, 2001: 2, 2003: 3, 2010: 4},
                          ((2000, 2010), (2001, 2010), (2000, 2001, 2003)))
@@ -43,6 +43,14 @@ class MenuTests(unittest.TestCase):
             with self.subTest(origin=origin):
                 self.assertEqual(play(event, origin), {
                     starters.MENU_FLAGS + row - 2000 for row in mine})
+
+    def test_in_co_op_everyone_keeps_their_own_menu(self):
+        self.assertEqual((2000, 2), starters.menu_event(12104000, OFFERS).instructions[0].key)
+        flags = range(starters.MENU_FLAGS, starters.MENU_FLAGS + len(starters.MENUS) * starters.ROOM)
+        self.assertTrue(set(flags) <= set(range(12_105_000, 12_106_000)))   # reset by every visit
+        with self.assertRaises(ValueError):
+            starters.add_menu_event(script(Event(0), Event(12104300, 0, [
+                Instruction(2003, 2, struct.pack("<iB3x", starters.MENU_FLAGS + 3, 1))])), OFFERS)
 
     def test_the_dream_starts_it(self):
         built = script(Event(0))

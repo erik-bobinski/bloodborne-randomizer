@@ -111,7 +111,7 @@ class FreedSpotTests(unittest.TestCase):
                          [[0, 2700100, 11, 22], [1, 2700101, 33, 44]])
         handler = built.event(added[0].number(4))
         self.assertEqual([i.key for i in handler.instructions],
-                         [(1003, 2), (4, 0), (4, 0), (1001, 0), (2003, 4)])
+                         [(2000, 2), (1003, 2), (4, 0), (4, 0), (1001, 0), (2003, 36)])
         self.assertTrue(12704000 < handler.ident < 12706000)
         self.assertEqual((report["drops"], report["teams"]), (2, 1))
 
