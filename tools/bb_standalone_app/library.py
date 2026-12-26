@@ -3,9 +3,12 @@
 BBPort loads every folder in its mods folder. A seed is therefore switched off by moving it to a
 folder beside that one, and on by moving it back. Nothing else in the mods folder is touched, and
 the game's own files are never involved.
+
+While a seed is on, one small patch file sits in BBPort's patches folder (see ``PATCH``).
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -20,6 +23,24 @@ OFF_FOLDER = "Randomizer seeds (off)"
 PACKAGE = re.compile(r"Bloodborne-Standalone-(?P<seed>.+)-[0-9a-f]{12}")
 BBPORT_PROGRAMS = ("bloodborne.exe", "bb-probe.exe", "bb-probe-seamless.exe")
 CREATE_NO_WINDOW = 0x08000000
+# The character creation screen dresses a hidden copy of the figure when an origin is picked, but
+# only swaps it in when the face data changed. This makes picking an origin (0x1b96910 in the 1.09
+# program) also count up a byte of the face data that nothing reads, in place of cleaning up an
+# object that has nothing to clean up: inc byte ptr [rbx+0x51b]; jmp past it.
+PATCH_FILE = "Bloodborne Randomizer.xml"
+PATCH = """<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+    <TitleID>
+        <ID>CUSA03173</ID>
+        <ID>CUSA00900</ID>
+    </TitleID>
+    <Metadata Title="Bloodborne" Name="Show each origin's clothes" Note="The character creation screen shows an origin's clothes as soon as you pick it. Added by Bloodborne Randomizer while a seed is on." Author="Bloodborne Randomizer" PatchVer="1.0" AppVer="01.09" AppElf="eboot.bin" isEnabled="true">
+        <PatchList>
+            <Line Type="bytes" Address="0x01f969a2" Value="fe831b050000eb1b90"/>
+        </PatchList>
+    </Metadata>
+</Patch>
+"""
 
 
 def bbport_is_open() -> bool:
@@ -84,6 +105,15 @@ class Library:
                          if path not in own and path.name not in disabled and files & _files(path)]
         return {"seeds": seeds, "conflicts": conflicts}
 
+    def _match_patch(self) -> None:
+        """Keep the patch file while a seed is on. A seed plays fine without it."""
+        folder = self.mods.with_name("patches")
+        with contextlib.suppress(OSError):
+            if not any(path.parent == self.mods for path in self._seeds().values()):
+                (folder / PATCH_FILE).unlink(missing_ok=True)
+            elif folder.is_dir():
+                (folder / PATCH_FILE).write_text(PATCH, encoding="utf-8")
+
     def use(self, name: str | None) -> list[str]:
         """Switch on one seed and every other off; ``None`` plays the original game."""
         seeds = self._seeds()
@@ -113,6 +143,7 @@ class Library:
                 target.rename(path)
             raise SetupError("The seed's files are in use, so nothing was changed. "
                              "Close BBPort and try again.") from error
+        self._match_patch()
         return turned_off
 
     def remove(self, name: str) -> None:
@@ -122,5 +153,6 @@ class Library:
         for root in (self.mods, self.off):
             for path in self._with_add_ons(name, root):
                 shutil.rmtree(path)
+        self._match_patch()
         if self.off.is_dir() and not any(self.off.iterdir()):
             self.off.rmdir()

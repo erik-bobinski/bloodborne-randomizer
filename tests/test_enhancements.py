@@ -518,8 +518,15 @@ class RealShopTests(unittest.TestCase):
                 self.assertEqual([piece // 1000 % 10 for piece in clothes], [0, 1, 2, 3])
                 self.assertLessEqual(set(clothes), set(armor))
                 self.assertTrue(seed % 2 == 0 or max(clothes) < 330_000)
+                for row in (3000 + number, *((3500, 3501) if number == 0 else ())):     # as shown
+                    self.assertEqual(clothes, struct.unpack_from("<4i", new, origins[row] + 32))
                 everyone += clothes
             self.assertEqual(len(set(everyone)), 36)        # no two origins share a piece
+            lines = param_rows(Bnd4(new), new, "CharMakeMenuTopParam.param", 32)
+            bare = {row for row, at in lines.items() if new[at:at + 32] != old[at:at + 32]}
+            self.assertEqual(bare, {row for row, at in lines.items() if new[at + 20] == 1})
+            captions = {struct.unpack_from("<i", new, lines[row] + 4)[0] for row in bare}
+            self.assertEqual(captions, {421100, 422100, *range(422210, 422251, 10)})    # body only
 
 
 class LibraryTests(unittest.TestCase):
@@ -584,6 +591,28 @@ class LibraryTests(unittest.TestCase):
         with patch.object(Path, "rename", failing), self.assertRaises(SetupError):
             self.library.use(None)
         self.assertEqual(before, self.names())
+
+    def test_the_patch_file_is_only_there_while_a_seed_is_on(self):
+        from xml.etree import ElementTree
+
+        from tools.bb_standalone_app.library import PATCH_FILE
+
+        patches = self.mods.with_name("patches")
+        self.library.use(self.FIRST)
+        self.assertFalse(patches.exists())      # not a BBPort folder that takes patches
+        patches.mkdir()
+        (patches / "Bloodborne.xml").write_text("BBPort's own", encoding="utf-8")
+        ours = patches / PATCH_FILE
+        self.library.use(self.SECOND)
+        meta, = ElementTree.parse(ours).getroot().iter("Metadata")
+        self.assertEqual(("true", "01.09"), (meta.get("isEnabled"), meta.get("AppVer")))
+        self.library.use(None)
+        self.assertFalse(ours.exists())
+        self.library.use(self.FIRST)
+        self.library.remove(self.SECOND)
+        self.assertTrue(ours.exists())
+        self.library.remove(self.FIRST)
+        self.assertEqual(["Bloodborne.xml"], [path.name for path in patches.iterdir()])
 
     def test_removing_a_seed_leaves_everything_else(self):
         self.library.use(self.SECOND)

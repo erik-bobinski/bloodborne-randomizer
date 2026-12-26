@@ -26,6 +26,11 @@ from .spots import EVENT_ROOT, drop_event
 ORIGINS = ("Milquetoast", "Lone Survivor", "Troubled Childhood", "Violent Past", "Professional",
            "Military Veteran", "Noble Scion", "Cruel Fate", "Waste of Skin")
 ORIGIN_ROW, FIRST_ORIGIN = 300, 2000
+FIRST_SHOWN, SHOWN_FIRST = 3000, (3500, 3501)   # the figure on the character creation screen
+# That screen's Build and Scale Adjustment lines, and how the figure poses for them: 0 is dressed,
+# 2 a close-up without clothes (the face and skin lines), and 1, which the game never uses, the
+# whole body without clothes.
+MENU_ROW, BODY_LINES, POSE, BARE_BODY = 32, range(4, 11), 20, 1
 CLOTHES, STATS = 32, 197            # four pieces; strength, skill, bloodtinge and arcane
 WEAPON_ROW, NEEDS = 316, 237
 M = 1_000_000
@@ -182,7 +187,9 @@ def dress_origins(gameparam: bytes, item_text: bytes, seed: str, dlc: bool
     """Return the new parameter archive and a readable record of who wears what.
 
     Every piece is drawn on its own, and no two origins share one. The character creation screen
-    has one outfit for all origins, so it can't show this.
+    reads its figure's clothes from rows of its own: one per origin, and one per gender for when it
+    opens with the first origin chosen. Those clothes can hide the body, so the figure takes them
+    off while the player shapes it, as it already does for the face.
     """
     archive = Dcx.read(gameparam)
     data, names = bytearray(archive.data), item_names(item_text)
@@ -191,7 +198,12 @@ def dress_origins(gameparam: bytes, item_text: bytes, seed: str, dlc: bool
     drawn = zip(*(rng.sample(pieces, len(ORIGINS)) for pieces in wardrobe(dlc)))
     record = []
     for number, (origin, worn) in enumerate(zip(ORIGINS, drawn)):
-        struct.pack_into("<4i", data, origins[FIRST_ORIGIN + number] + CLOTHES, *worn)
+        shown = (FIRST_SHOWN + number, *(SHOWN_FIRST if number == 0 else ()))
+        for row in (FIRST_ORIGIN + number, *shown):
+            struct.pack_into("<4i", data, origins[row] + CLOTHES, *worn)
         record.append({"kind": "Starting clothes", "location": origin,
                        "item": ", ".join(names[ARMOR, piece] for piece in worn)})
+    lines = param_rows(Bnd4(archive.data), archive.data, "CharMakeMenuTopParam.param", MENU_ROW)
+    for line in BODY_LINES:
+        data[lines[line] + POSE] = BARE_BODY
     return archive.pack(bytes(data)), record
