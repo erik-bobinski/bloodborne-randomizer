@@ -85,6 +85,15 @@ class BossScriptProvenanceTests(unittest.TestCase):
         self.validate(enhanced=False)
         self.validate(enhanced=True)
 
+    def test_what_an_earlier_writer_reported_is_the_file_before_the_edit(self):
+        from tools.export_standalone_mod import FileRecord, _before_enhancing
+
+        record = FileRecord(WAKEUP_EVENT_PATH, 1, "after")
+        self.assertEqual("after", _before_enhancing(record, {}))
+        self.assertEqual("before", _before_enhancing(
+            record, {WAKEUP_EVENT_PATH: {"sha256_before": "before", "sha256": "after"}}))
+        self.assertIsNone(_before_enhancing(record, {WAKEUP_EVENT_PATH: {"sha256_before": None}}))
+
     def test_an_edit_that_did_not_start_from_the_boss_writers_script_is_refused(self):
         with self.assertRaises(ValueError):
             self.validate(enhanced=True, before=b"something else")

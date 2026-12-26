@@ -259,6 +259,11 @@ def _validate_enhancements(root: Path, identity: Mapping[str, Any],
     return changed
 
 
+def _before_enhancing(record: "FileRecord", enhanced: Mapping[str, Mapping[str, Any]]) -> str | None:
+    """The hash an earlier writer reported: enemy spots edit event scripts after it is done."""
+    return enhanced[record.path].get("sha256_before") if record.path in enhanced else record.sha256
+
+
 def _is_native_payload_path(relative: str, *, bosses: bool = False,
                             effects: bool = False) -> bool:
     """Game paths a standalone build may install.
@@ -406,7 +411,7 @@ def validate_overlay(path: Path | str) -> ValidatedOverlay:
                 or report.get("wakeup_fallbacks") != fallbacks
                 or report.get("source_event_sha256") != source_hashes.get(WAKEUP_EVENT_PATH)
                 or WAKEUP_EVENT_PATH not in source_hashes
-                or report.get("output_event_sha256") != event.sha256):
+                or report.get("output_event_sha256") != _before_enhancing(event, enhanced)):
             raise ValueError("standalone wakeup receipt differs from its plan, source or output")
     elif WAKEUP_EVENT_PATH in by_name or wakeup is not None:
         raise ValueError("standalone wakeup event has no planned fallback")
@@ -515,12 +520,9 @@ def _validate_boss_records(
         name = row.get("destination_event_file") if isinstance(row, dict) else None
         path = f"dvdroot_ps4/event/{name}"
         record = by_name.get(path)
-        # The enemy pass edits these scripts after the boss writer; its report names what it got.
-        written = (enhanced[path].get("sha256_before") if path in enhanced
-                   else record.sha256 if record is not None else None)
         if (not isinstance(name, str) or record is None or name in events
                 or row.get("original_event_sha256") != source_hashes.get(path)
-                or written is None or row.get("output_event_sha256") != written):
+                or row.get("output_event_sha256") != _before_enhancing(record, enhanced)):
             raise ValueError(f"standalone boss event provenance does not match: {name}")
         events.add(name)
 
