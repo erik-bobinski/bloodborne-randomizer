@@ -16,7 +16,8 @@ file writers are their work.
   sells. The idea comes from [HotPocketRemix's Dark Souls Item
   Randomizer](https://github.com/HotPocketRemix/DarkSoulsItemRandomizer). Other price rules are a click away.
 - **Wandering Nightmares always drop something**, wherever they end up: one random item each, once.
-- **No spoilers.** Nothing of a moved boss can be seen or heard before its fight starts.
+- **No early hints.** A moved boss's stage effects, such as the Living Failures' starry sky, wait for its
+  fight to start.
 - **Darkbeast Paarl and the Yahar'gul kidnapping** count like any other area and route.
 - **Every boss arena and every ordinary enemy takes part**, including Gehrman, The One Reborn, Living
   Failures, Maneater Boars and the ghosts of Cainhurst. Bosses that bring helpers or teleport keep them
