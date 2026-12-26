@@ -95,8 +95,9 @@ class InspectCommandTests(unittest.TestCase):
         for name in (ITEM_WRITER_NAME, ENEMY_WRITER_NAME):
             (tools / name).write_bytes(b"writer")
         output = self.root / "out" / "overlay"
-        with patch("tools.build_standalone_randomizer.build",
-                   return_value={"files": [{}]}) as build, \
+        with patch("tools.export_standalone_mod.validate_overlay"), \
+                patch("tools.build_standalone_randomizer.build",
+                      return_value={"files": [{}]}) as build, \
                 contextlib.redirect_stdout(io.StringIO()):
             standalone_entry.main(["build", "--game-root", str(game.parent), "--seed", "s",
                                    "--output", str(output), *options], package_root=self.package)

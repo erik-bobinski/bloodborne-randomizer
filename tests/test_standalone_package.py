@@ -69,7 +69,8 @@ class CommandLineBuildTests(unittest.TestCase):
         game = game or make_game(self.root / "games")
         arguments = ["build", "--game-root", str(game), "--seed", "cli-seed",
                      "--output", str(self.output), *options]
-        with patch("tools.build_standalone_randomizer.build", side_effect=self.capture), \
+        with patch("tools.export_standalone_mod.validate_overlay"), \
+                patch("tools.build_standalone_randomizer.build", side_effect=self.capture), \
                 redirect_stdout(StringIO()) as printed:
             result = standalone_entry.main(arguments, package_root=self.package)
         self.assertEqual(0, result)
